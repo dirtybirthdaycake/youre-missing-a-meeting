@@ -10,7 +10,7 @@ import (
 
 func TestReminderSummary_Empty(t *testing.T) {
 	got := reminder_summary(nil)
-	want := "5 min reminder"
+	want := "5 min"
 	if got != want {
 		t.Errorf("reminder_summary(nil) = %q, want %q", got, want)
 	}
@@ -18,7 +18,7 @@ func TestReminderSummary_Empty(t *testing.T) {
 
 func TestReminderSummary_Single(t *testing.T) {
 	got := reminder_summary([]int{10})
-	want := "10 min reminder"
+	want := "10 min"
 	if got != want {
 		t.Errorf("reminder_summary([10]) = %q, want %q", got, want)
 	}
@@ -26,7 +26,7 @@ func TestReminderSummary_Single(t *testing.T) {
 
 func TestReminderSummary_Multiple(t *testing.T) {
 	got := reminder_summary([]int{5, 10, 15})
-	want := "5 min, 10 min, 15 min reminder"
+	want := "15, 10, 5 min"
 	if got != want {
 		t.Errorf("reminder_summary([5,10,15]) = %q, want %q", got, want)
 	}

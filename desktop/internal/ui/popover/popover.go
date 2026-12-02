@@ -1,0 +1,524 @@
+// Package popover is the small panel that opens from the tray icon (design
+// language section 7): the next meeting, the rest of today, pause and
+// per-calendar mute.
+package popover
+
+import (
+	"image/color"
+
+	"strconv"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
+)
+
+// Width is the popover's fixed width in device-independent pixels.
+const Width float32 = 360
+
+// MaxHeight caps the popover; the agenda scrolls beyond it.
+const MaxHeight float32 = 560
+
+// inner_width is the width inside the 16 px side gutters.
+const inner_width = Width - 28
+
+const prefs_later_open = "popover.later_open"
+
+// Source is the part of the engine the popover reads and controls.
+type Source interface {
+	UpcomingMeetings() []calendar.Meeting
+	Status() (engine.Status, error)
+	PauseState() (paused bool, until time.Time, forever bool)
+	PauseUntil(t time.Time)
+	SetPaused(paused bool)
+	Resume()
+	Snooze(key string, d time.Duration)
+	Refresh()
+	CalendarMuted(url string) bool
+	SetCalendarMuted(url string, muted bool)
+}
+
+// Options wires the popover to the rest of the app.
+type Options struct {
+	Source     Source
+	Calendars  func() []config.CalendarConfig
+	OnSettings func()
+	OnOpenURL  func(url string)
+	// UpdateVersion returns a newer release tag, or "" when up to date.
+	UpdateVersion func() string
+	OnUpdate      func()
+	Prefs         fyne.Preferences // may be nil
+	Now           func() time.Time // nil means time.Now
+	// OnLayout is called after the content changes height, so the window
+	// can be resized to Height.
+	OnLayout func()
+}
+
+// pause_choice is the duration chip last picked while paused.
+type pause_choice int
+
+const (
+	pause_30m pause_choice = iota
+	pause_1h
+	pause_today
+	pause_forever
+)
+
+// Popover owns the panel's widgets. All methods must run on the Fyne
+// goroutine.
+type Popover struct {
+	opts Options
+	root *fyne.Container
+
+	refresh_btn *w.IconButton
+	count       *w.Text
+	count_sub   *w.Text
+	hero_panel  *w.Panel
+
+	toast       string
+	toast_until time.Time
+	choice      pause_choice
+	later_open  bool
+	snooze_mins int
+	hero_key    string
+	fetching    bool
+}
+
+// New builds the popover.
+func New(opts Options) *Popover {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	p := &Popover{opts: opts, choice: pause_1h, later_open: true}
+	if opts.Prefs != nil {
+		p.later_open = opts.Prefs.BoolWithFallback(prefs_later_open, true)
+	}
+	p.root = w.NewVStack(0)
+	p.Update()
+	return p
+}
+
+// Content is the popover's root object, to set as the window content.
+func (p *Popover) Content() fyne.CanvasObject {
+	return p.root
+}
+
+// Height is the window height the current content needs.
+func (p *Popover) Height() float32 {
+	h := p.root.MinSize().Height
+	if h > MaxHeight {
+		return MaxHeight
+	}
+	return h
+}
+
+// Tick updates the countdown and the busy refresh icon. Call it every second
+// while the popover is visible.
+func (p *Popover) Tick() {
+	now := p.opts.Now()
+	all := p.opts.Source.UpcomingMeetings()
+	a := build_agenda(all, now)
+	key := ""
+	if a.hero != nil {
+		key = a.hero.Key()
+	}
+	st, _ := p.opts.Source.Status()
+	fetching := st == engine.StatusFetching
+	done_fetching := p.fetching && !fetching
+	p.fetching = fetching
+	if key != p.hero_key || done_fetching || (p.toast != "" && now.After(p.toast_until)) {
+		p.Update()
+		return
+	}
+	if a.hero != nil && p.count != nil {
+		big, sub := countdown(*a.hero, now)
+		p.count.SetText(big)
+		p.count_sub.SetText(sub)
+		p.style_hero(*a.hero, now)
+	}
+	if p.refresh_btn != nil {
+		p.refresh_btn.SetBusy(fetching)
+	}
+}
+
+func (p *Popover) layout_changed() {
+	if p.opts.OnLayout != nil {
+		p.opts.OnLayout()
+	}
+}
+
+func (p *Popover) calendars() []config.CalendarConfig {
+	if p.opts.Calendars == nil {
+		return nil
+	}
+	return p.opts.Calendars()
+}
+
+func (p *Popover) paused() bool {
+	paused, _, _ := p.opts.Source.PauseState()
+	return paused
+}
+
+func (p *Popover) style_hero(m calendar.Meeting, now time.Time) {
+	urgent := imminent(m, p.calendars(), now) && !p.paused()
+	if urgent {
+		p.hero_panel.SetFill(theme.ColorAlertSoft)
+		p.count.SetToken(theme.ColorAlert)
+		return
+	}
+	p.hero_panel.SetFill(theme.ColorSurface2)
+	p.count.SetToken(theme.ColorFg)
+}
+
+// Update rebuilds the whole panel from the engine's current state.
+func (p *Popover) Update() {
+	now := p.opts.Now()
+	all := p.opts.Source.UpcomingMeetings()
+	a := build_agenda(all, now)
+	cals := p.calendars()
+
+	if p.toast != "" && now.After(p.toast_until) {
+		p.toast = ""
+	}
+	p.hero_key = ""
+	if a.hero != nil {
+		p.hero_key = a.hero.Key()
+	}
+
+	parts := []fyne.CanvasObject{
+		w.Inset(p.build_header(), 12, 12, 8, 16),
+	}
+	if banner := p.build_paused_banner(now); banner != nil {
+		parts = append(parts, w.Inset(banner, 0, 12, 8, 12))
+	}
+	parts = append(parts, w.Inset(p.build_hero(a, all, cals, now), 0, 12, 0, 12))
+	if len(a.later) > 0 {
+		parts = append(parts, p.build_later(a.later, cals))
+	} else {
+		parts = append(parts, w.Inset(canvas.NewRectangle(color.Transparent), 6, 0, 0, 0))
+	}
+	if status := p.build_status(); status != nil {
+		parts = append(parts, w.Inset(status, 2, 16, 4, 16))
+	}
+	parts = append(parts, w.NewDivider(), w.Inset(p.build_footer(cals), 10, 12, 12, 16))
+
+	p.root.Objects = parts
+	p.root.Refresh()
+	p.layout_changed()
+}
+
+func (p *Popover) build_header() fyne.CanvasObject {
+	title := w.NewStyledText("Up next", theme.TextTitle, theme.ColorFg)
+	title.Bold = true
+	p.refresh_btn = w.NewIconButton(theme.IconRefresh, func() {
+		p.opts.Source.Refresh()
+		p.fetching = true
+		p.refresh_btn.SetBusy(true)
+	})
+	gear := w.NewIconButton(theme.IconGear, func() {
+		if p.opts.OnSettings != nil {
+			p.opts.OnSettings()
+		}
+	})
+	return w.NewHStack(8, w.Grow(title), p.refresh_btn, gear)
+}
+
+func (p *Popover) build_paused_banner(now time.Time) fyne.CanvasObject {
+	paused, until, forever := p.opts.Source.PauseState()
+	if !paused {
+		return nil
+	}
+	bell := canvas.NewImageFromResource(theme.Icon(theme.IconBell, theme.ColorFg2))
+	bell.SetMinSize(fyne.NewSize(14, 14))
+	text := w.NewStyledText(pause_text(until, forever, now), theme.TextSmall, theme.ColorFg2)
+	text.Ellipsis = true
+	row := w.NewHStack(8, bell, w.Grow(text))
+	return w.NewPanel(row, theme.ColorSurface3, theme.RadiusControl, 12, 8)
+}
+
+func (p *Popover) build_hero(a agenda, all []calendar.Meeting, cals []config.CalendarConfig, now time.Time) fyne.CanvasObject {
+	if a.hero == nil {
+		p.count = nil
+		title := w.NewStyledText("No more meetings today", theme.TextTitle, theme.ColorFg)
+		title.Bold = true
+		rows := []fyne.CanvasObject{title}
+		if a.next_day != nil {
+			next := w.NewStyledText("Next: "+next_day_label(*a.next_day, now)+" · "+a.next_day.Summary, theme.TextSmall, theme.ColorFg2)
+			next.Ellipsis = true
+			rows = append(rows, next)
+		}
+		p.hero_panel = w.NewPanel(w.NewVStack(6, rows...), theme.ColorSurface2, theme.RadiusCard, 14, 14)
+		return p.hero_panel
+	}
+	m := *a.hero
+
+	big, sub := countdown(m, now)
+	p.count = w.NewStyledText(big, theme.TextCount, theme.ColorFg)
+	p.count.Mono = true
+	p.count_sub = w.NewStyledText(sub, theme.TextSmall, theme.ColorFg3)
+	top := w.NewHStack(8, p.count, p.count_sub)
+
+	title := w.NewStyledText(m.Summary, theme.TextTitle, theme.ColorFg)
+	title.Bold = true
+	title.Ellipsis = true
+
+	meta, conflict := meta_line(m, all, cals)
+	meta_text := w.NewStyledText(meta, theme.TextSmall, theme.ColorFg2)
+	meta_items := []fyne.CanvasObject{meta_text}
+	if conflict != "" {
+		c := w.NewStyledText("· "+conflict, theme.TextSmall, theme.ColorAlert)
+		c.Ellipsis = true
+		meta_items = append(meta_items, w.Grow(c))
+	} else {
+		meta_text.Ellipsis = true
+		meta_items[0] = w.Grow(meta_text)
+	}
+	meta_row := w.NewHStack(4, meta_items...)
+
+	var join fyne.CanvasObject
+	if m.JoinURL != "" {
+		join_url := m.JoinURL
+		join = w.NewIconTextButton(join_label(join_url), theme.IconVideo, w.ButtonPrimary, func() {
+			if p.opts.OnOpenURL != nil {
+				p.opts.OnOpenURL(join_url)
+			}
+		})
+	}
+	key := m.Key()
+	chip_for := func(mins int) *w.Chip {
+		c := w.NewChip(itoa(mins)+"m", nil)
+		c.Selected = p.snooze_mins == mins && p.toast != ""
+		c.OnTapped = func() {
+			p.opts.Source.Snooze(key, time.Duration(mins)*time.Minute)
+			p.snooze_mins = mins
+			p.toast = snooze_text(mins)
+			p.toast_until = p.opts.Now().Add(8 * time.Second)
+			p.Update()
+		}
+		return c
+	}
+	label := w.NewStyledText("Remind me in", theme.TextCaption, theme.ColorFg3)
+	actions := new_actions_row(join, label, chip_for(5), chip_for(10), chip_for(30))
+
+	rows := []fyne.CanvasObject{top, title, meta_row, actions}
+	if p.toast != "" {
+		toast := w.NewStyledText(p.toast, theme.TextCaption, theme.ColorFg2)
+		toast.Ellipsis = true
+		rows = append(rows, toast)
+	}
+	p.hero_panel = w.NewPanel(w.NewVStack(10, rows...), theme.ColorSurface2, theme.RadiusCard, 14, 14)
+	p.style_hero(m, now)
+	return p.hero_panel
+}
+
+func next_day_label(m calendar.Meeting, now time.Time) string {
+	tomorrow := end_of_day(now)
+	if m.Start.Before(end_of_day(tomorrow)) {
+		return "tomorrow " + clock(m.Start)
+	}
+	return m.Start.Format("Mon 2 Jan") + " " + clock(m.Start)
+}
+
+func (p *Popover) build_later(later []calendar.Meeting, cals []config.CalendarConfig) fyne.CanvasObject {
+	list := w.NewVStack(0)
+	for _, m := range later {
+		list.Add(p.agenda_row(m, cals))
+	}
+	toggle := w.NewSectionToggle("Later today", p.later_open, nil)
+	toggle.SetCount(itoa(len(later)))
+	inset_list := w.Inset(list, 0, 8, 4, 8)
+	if !p.later_open {
+		inset_list.Hide()
+	}
+	toggle.OnToggle = func(open bool) {
+		p.later_open = open
+		if p.opts.Prefs != nil {
+			p.opts.Prefs.SetBool(prefs_later_open, open)
+		}
+		if open {
+			inset_list.Show()
+		} else {
+			inset_list.Hide()
+		}
+		p.root.Refresh()
+		p.layout_changed()
+	}
+	return w.NewVStack(0, w.Inset(toggle, 12, 16, 6, 16), inset_list)
+}
+
+func (p *Popover) agenda_row(m calendar.Meeting, cals []config.CalendarConfig) fyne.CanvasObject {
+	when := clock(m.Start)
+	if m.IsAllDay {
+		when = "All day"
+	}
+	var on_join func()
+	if m.JoinURL != "" {
+		u := m.JoinURL
+		on_join = func() {
+			if p.opts.OnOpenURL != nil {
+				p.opts.OnOpenURL(u)
+			}
+		}
+	}
+	return new_agenda_row(when, m.Summary, calendar_name(cals, m.CalendarIdx), on_join)
+}
+
+func (p *Popover) build_status() fyne.CanvasObject {
+	var items []fyne.CanvasObject
+	st, err := p.opts.Source.Status()
+	if st == engine.StatusFetchFail && err != nil {
+		t := w.NewStyledText("Couldn't refresh "+err.Error(), theme.TextCaption, theme.ColorAlert)
+		t.Ellipsis = true
+		items = append(items, t)
+	}
+	if p.opts.UpdateVersion != nil {
+		if v := p.opts.UpdateVersion(); v != "" {
+			items = append(items, w.NewButton("Update available: "+v, w.ButtonLink, func() {
+				if p.opts.OnUpdate != nil {
+					p.opts.OnUpdate()
+				}
+			}))
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	return w.NewVStack(4, items...)
+}
+
+func (p *Popover) build_footer(cals []config.CalendarConfig) fyne.CanvasObject {
+	paused, _, _ := p.opts.Source.PauseState()
+	sw := w.NewSwitch(paused, nil)
+	sw.Alert = true
+	sw.OnChanged = func(on bool) {
+		if on {
+			p.apply_pause(p.choice)
+		} else {
+			p.opts.Source.Resume()
+		}
+		p.Update()
+	}
+	title := w.NewText("Pause alerts")
+	sub := w.NewStyledText("Desktop and webhooks", theme.TextCaption, theme.ColorFg3)
+	pause_row := w.NewHStack(10, w.Grow(w.NewVStack(0, title, sub)), sw)
+
+	rows := []fyne.CanvasObject{pause_row}
+	if paused {
+		labels := []struct {
+			c     pause_choice
+			label string
+		}{{pause_30m, "30m"}, {pause_1h, "1h"}, {pause_today, "Rest of today"}, {pause_forever, "Until resumed"}}
+		var chips []fyne.CanvasObject
+		for _, l := range labels {
+			choice := l.c
+			chip := w.NewChip(l.label, func() {
+				p.choice = choice
+				p.apply_pause(choice)
+				p.Update()
+			})
+			chip.Selected = p.choice == choice
+			chips = append(chips, chip)
+		}
+		rows = append(rows, w.NewFlow(6, inner_width, chips...))
+	}
+	if len(cals) > 0 {
+		var pills []fyne.CanvasObject
+		for i, c := range cals {
+			url := c.URL
+			pills = append(pills, w.NewCalendarPill(calendar_name(cals, i), !p.opts.Source.CalendarMuted(url), func(active bool) {
+				p.opts.Source.SetCalendarMuted(url, !active)
+			}))
+		}
+		rows = append(rows, w.NewFlow(6, inner_width, pills...))
+	}
+	return w.NewVStack(10, rows...)
+}
+
+func (p *Popover) apply_pause(c pause_choice) {
+	now := p.opts.Now()
+	switch c {
+	case pause_30m:
+		p.opts.Source.PauseUntil(now.Add(30 * time.Minute))
+	case pause_1h:
+		p.opts.Source.PauseUntil(now.Add(time.Hour))
+	case pause_today:
+		p.opts.Source.PauseUntil(end_of_day(now))
+	default:
+		p.opts.Source.SetPaused(true)
+	}
+}
+
+func itoa(n int) string {
+	return strconv.Itoa(n)
+}
+
+// ---- actions row ---------------------------------------------------------
+
+// actions_layout puts the join button on the left and the snooze chips on
+// the right, dropping the "Remind me in" caption when it does not fit.
+type actions_layout struct {
+	join  fyne.CanvasObject // may be nil
+	label fyne.CanvasObject
+	chips []fyne.CanvasObject
+}
+
+const actions_gap = 6
+
+func (l *actions_layout) chips_width() float32 {
+	cw := float32(0)
+	for _, c := range l.chips {
+		cw += c.MinSize().Width
+	}
+	return cw + actions_gap*float32(len(l.chips)-1)
+}
+
+func (l *actions_layout) MinSize([]fyne.CanvasObject) fyne.Size {
+	w := l.chips_width()
+	h := float32(theme.HeightChip)
+	if l.join != nil {
+		w += l.join.MinSize().Width + actions_gap
+		h = l.join.MinSize().Height
+	}
+	return fyne.NewSize(w, h)
+}
+
+func (l *actions_layout) Layout(_ []fyne.CanvasObject, size fyne.Size) {
+	x := size.Width
+	for i := len(l.chips) - 1; i >= 0; i-- {
+		m := l.chips[i].MinSize()
+		x -= m.Width
+		l.chips[i].Resize(m)
+		l.chips[i].Move(fyne.NewPos(x, (size.Height-m.Height)/2))
+		x -= actions_gap
+	}
+	left := float32(0)
+	if l.join != nil {
+		m := l.join.MinSize()
+		l.join.Resize(m)
+		l.join.Move(fyne.NewPos(0, (size.Height-m.Height)/2))
+		left = m.Width + actions_gap
+	}
+	lm := l.label.MinSize()
+	if x-lm.Width >= left+4 {
+		l.label.Show()
+		l.label.Resize(lm)
+		l.label.Move(fyne.NewPos(x-lm.Width-2, (size.Height-lm.Height)/2))
+	} else {
+		l.label.Hide()
+	}
+}
+
+func new_actions_row(join, label fyne.CanvasObject, chips ...fyne.CanvasObject) fyne.CanvasObject {
+	l := &actions_layout{join: join, label: label, chips: chips}
+	objs := append([]fyne.CanvasObject{label}, chips...)
+	if join != nil {
+		objs = append(objs, join)
+	}
+	return &fyne.Container{Layout: l, Objects: objs}
+}

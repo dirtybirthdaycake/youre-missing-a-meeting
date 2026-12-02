@@ -3,13 +3,11 @@ package settings
 import (
 	"testing"
 
-	"fyne.io/fyne/v2/test"
-
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
 func TestShow_OpensAndCloses(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -33,7 +31,7 @@ func TestShow_OpensAndCloses(t *testing.T) {
 }
 
 func TestShow_EmptyConfig(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	win := Show(a, config.DefaultSettings(), func(config.Settings) error { return nil })
@@ -44,7 +42,7 @@ func TestShow_EmptyConfig(t *testing.T) {
 }
 
 func TestShow_ManyCalendarsAndWebhooks(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -70,7 +68,7 @@ func TestShow_ManyCalendarsAndWebhooks(t *testing.T) {
 
 // TestShow_SaveCallback verifies that clicking Save propagates settings correctly.
 func TestShow_SaveCallback(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -93,7 +91,7 @@ func TestShow_SaveCallback(t *testing.T) {
 // TestShow_WebhookWithAdvancedOpen exercises the webhook dialog accordion
 // pre-open path (when headers or calendar scopes are already set).
 func TestShow_WebhookWithAdvancedOpen(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -119,7 +117,7 @@ func TestShow_WebhookWithAdvancedOpen(t *testing.T) {
 // TestShow_CalendarWithAuth exercises the calendar dialog bearer/basic auth
 // path by pre-populating auth credentials.
 func TestShow_CalendarWithAuth(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -143,7 +141,7 @@ func TestShow_CalendarWithAuth(t *testing.T) {
 
 // TestShow_CalendarWithBasicAuth exercises the basic auth credential path.
 func TestShow_CalendarWithBasicAuth(t *testing.T) {
-	a := test.NewApp()
+	a := new_themed_app()
 	defer a.Quit()
 
 	cfg := config.DefaultSettings()
@@ -160,82 +158,5 @@ func TestShow_CalendarWithBasicAuth(t *testing.T) {
 	if win == nil {
 		t.Fatal("Show() returned nil window")
 	}
-	win.Close()
-}
-
-// ---- dialog function coverage ----
-
-// TestShowCalendarDialog_Cancel opens the add-calendar dialog and cancels it.
-func TestShowCalendarDialog_Cancel(t *testing.T) {
-	a := test.NewApp()
-	defer a.Quit()
-	win := a.NewWindow("test")
-
-	done := make(chan struct{}, 1)
-	cal := config.CalendarConfig{ReminderMinutes: []int{5}}
-	show_calendar_dialog(win, &cal, "Add Calendar", func() {
-		done <- struct{}{}
-	})
-
-	win.Close()
-}
-
-// TestShowCalendarDialog_ExistingCal opens a pre-populated calendar for editing.
-func TestShowCalendarDialog_ExistingCal(t *testing.T) {
-	a := test.NewApp()
-	defer a.Quit()
-	win := a.NewWindow("test")
-
-	cal := config.CalendarConfig{
-		URL:             "https://example.com/cal.ics",
-		Name:            "Work",
-		ReminderMinutes: []int{1, 5, 15},
-		BearerToken:     "tok",
-		SkipFree:        true,
-		SkipAllDay:      false,
-	}
-	show_calendar_dialog(win, &cal, "Edit Calendar", func() {})
-	win.Close()
-}
-
-// TestShowWebhookDialog_Cancel opens the add-webhook dialog and cancels it.
-func TestShowWebhookDialog_Cancel(t *testing.T) {
-	a := test.NewApp()
-	defer a.Quit()
-	win := a.NewWindow("test")
-
-	cals := []config.CalendarConfig{{Name: "Work"}, {Name: "Personal"}}
-	wh := config.WebhookConfig{Format: config.FormatDiscord}
-	show_webhook_dialog(win, &wh, "Add Webhook", cals, func() {})
-	win.Close()
-}
-
-// TestShowWebhookDialog_WithAdvanced opens a webhook dialog that pre-opens the
-// advanced section (has existing headers and calendar scope).
-func TestShowWebhookDialog_WithAdvanced(t *testing.T) {
-	a := test.NewApp()
-	defer a.Quit()
-	win := a.NewWindow("test")
-
-	cals := []config.CalendarConfig{{Name: "Work"}}
-	wh := config.WebhookConfig{
-		URL:       "https://hooks.example.com/xyz",
-		Format:    config.FormatSlack,
-		Calendars: []int{1},
-		Headers:   map[string]string{"X-Token": "abc"},
-	}
-	show_webhook_dialog(win, &wh, "Edit Webhook", cals, func() {})
-	win.Close()
-}
-
-// TestShowWebhookDialog_NoCals opens a webhook dialog with no calendars configured
-// (the calendar scope section is hidden).
-func TestShowWebhookDialog_NoCals(t *testing.T) {
-	a := test.NewApp()
-	defer a.Quit()
-	win := a.NewWindow("test")
-
-	wh := config.WebhookConfig{Format: config.FormatNtfy}
-	show_webhook_dialog(win, &wh, "Add Webhook", nil, func() {})
 	win.Close()
 }

@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 	// Windows ships no IANA zone database, so without the embedded copy every
 	// TZID in a feed fails to resolve and meeting times silently fall back to UTC.
@@ -24,6 +25,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/tray"
 	uisettings "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/settings"
+	uitheme "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/updater"
 )
 
@@ -96,6 +98,15 @@ func main() {
 	a := app.NewWithID("com.dirtybirthdaycake.ymm")
 	// Used for the settings window and as the picture in notifications.
 	a.SetIcon(assets.IconNormal())
+	a.Settings().SetTheme(uitheme.New())
+
+	// cfg is replaced by on_save while the tray reads it from the UI thread.
+	var cfg_mu sync.Mutex
+	current_calendars := func() []config.CalendarConfig {
+		cfg_mu.Lock()
+		defer cfg_mu.Unlock()
+		return append([]config.CalendarConfig(nil), cfg.Calendars...)
+	}
 
 	var settings_win fyne.Window
 	var tray_mgr *tray.Manager
@@ -136,7 +147,9 @@ func main() {
 				log.Printf("autostart: %v", as_err)
 			}
 		}
+		cfg_mu.Lock()
 		cfg = new_cfg
+		cfg_mu.Unlock()
 		eng.Stop()
 		apply_timezone(new_cfg.Timezone)
 		eng.UpdateSettings(new_cfg)
@@ -153,11 +166,17 @@ func main() {
 			settings_win.RequestFocus()
 			return
 		}
-		settings_win = uisettings.Show(a, cfg, on_save)
+		cfg_mu.Lock()
+		snapshot := cfg
+		cfg_mu.Unlock()
+		settings_win = uisettings.ShowWithExtras(a, snapshot, on_save, uisettings.Extras{
+			IsMuted: eng.CalendarMuted,
+			Version: version,
+		})
 		settings_win.SetOnClosed(func() { settings_win = nil })
 	}
 
-	tray_mgr = tray.New(a, eng, on_settings)
+	tray_mgr = tray.New(a, eng, on_settings, current_calendars)
 	tray_mgr.StartPeriodicUpdate()
 
 	// Background update checker: waits 15 s then polls every 24 h.

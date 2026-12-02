@@ -304,3 +304,22 @@ Matches the Epic / Story / Task templates in `.github/ISSUE_TEMPLATE`.
 - Task: Per-calendar mute in config and dispatch.
 - Task: Public refresh-now on the engine.
 - Task: Expose conflict partner meeting to the UI.
+
+## 13. Implementation notes
+
+Where the first implementation differs from the text above, and why:
+
+- **Webhook format** is a row of single-select chips, not a dropdown. Four
+  options fit on one line and save a click.
+- **Times** use the 24-hour clock everywhere ("15:04"), as in the mockup.
+- **"Remind me in"** before the snooze chips is dropped when the hero card is
+  too narrow to fit it beside the join button.
+- **Calendar mute** is stored in `controls.json` next to `snooze.json`, with
+  pause state, instead of in the settings file. Muting is a quick tray
+  control, so it should not rewrite the user's config or trigger a settings
+  save.
+- **Single-line inputs** hide their inner scroll bar and edge shadow; long
+  values are clipped at the rounded border.
+- **Previews**: `go test -tags preview ./internal/ui/preview/` with
+  `YMM_PREVIEW_DIR` set renders the popover and every settings pane, light
+  and dark, to PNG with Fyne's software renderer.

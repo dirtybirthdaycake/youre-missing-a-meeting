@@ -1,0 +1,158 @@
+package settings
+
+import (
+	"fmt"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+)
+
+// reminder_summary lists reminder minutes for a calendar row subtitle,
+// largest first: "15, 5, 0 min".
+func reminder_summary(mins []int) string {
+	if len(mins) == 0 {
+		return "5 min"
+	}
+	sorted := append([]int(nil), mins...)
+	sort.Sort(sort.Reverse(sort.IntSlice(sorted)))
+	return int_slice_to_str(sorted) + " min"
+}
+
+// format_display_name returns a human-friendly label for a webhook format.
+func format_display_name(f config.WebhookFormat) string {
+	switch f {
+	case config.FormatJSON:
+		return "JSON"
+	case config.FormatDiscord:
+		return "Discord"
+	case config.FormatSlack:
+		return "Slack"
+	case config.FormatNtfy:
+		return "ntfy"
+	default:
+		return string(f)
+	}
+}
+
+// webhook_scope_summary returns a readable string for which calendars a webhook covers.
+func webhook_scope_summary(cal_indices []int, cals []config.CalendarConfig) string {
+	if len(cal_indices) == 0 {
+		return "All calendars"
+	}
+	names := make([]string, 0, len(cal_indices))
+	for _, idx := range cal_indices {
+		if idx >= 1 && idx <= len(cals) && cals[idx-1].Name != "" {
+			names = append(names, cals[idx-1].Name)
+		} else {
+			names = append(names, fmt.Sprintf("Calendar %d", idx))
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// display_name_to_format converts a Select display name back to a WebhookFormat.
+func display_name_to_format(name string) config.WebhookFormat {
+	switch name {
+	case "Discord":
+		return config.FormatDiscord
+	case "Slack":
+		return config.FormatSlack
+	case "ntfy":
+		return config.FormatNtfy
+	default:
+		return config.FormatJSON
+	}
+}
+
+// reindex_after_delete fixes up a webhook's 1-indexed calendar list after
+// calendar number deleted has been removed: the reference to it is dropped
+// and every later calendar moves down one. A webhook that targeted only the
+// deleted calendar ends up with an empty list, which means "all calendars".
+func reindex_after_delete(indices []int, deleted int) []int {
+	if len(indices) == 0 {
+		return indices
+	}
+	out := make([]int, 0, len(indices))
+	for _, idx := range indices {
+		switch {
+		case idx < deleted:
+			out = append(out, idx)
+		case idx > deleted:
+			out = append(out, idx-1)
+		}
+	}
+	return out
+}
+
+// mask_url shows only scheme+host so URLs with tokens are not fully exposed.
+func mask_url(raw string) string {
+	if raw == "" {
+		return "(none)"
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		if len(raw) > 40 {
+			return raw[:38] + "…"
+		}
+		return raw
+	}
+	return u.Scheme + "://" + u.Host + "/…"
+}
+
+func int_slice_to_str(nums []int) string {
+	parts := make([]string, len(nums))
+	for i, n := range nums {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func str_to_int_slice(s string) []int {
+	var out []int
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if n, err := strconv.Atoi(part); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// format_headers_text serialises a headers map as newline-separated "Key: Value" lines.
+// Newlines (not commas) are used so that values containing commas are preserved correctly.
+func format_headers_text(h map[string]string) string {
+	if len(h) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(h))
+	for k, v := range h {
+		parts = append(parts, k+": "+v)
+	}
+	return strings.Join(parts, "\n")
+}
+
+// parse_headers_text parses newline-separated "Key: Value" lines into a map.
+func parse_headers_text(s string) map[string]string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(s, "\n") {
+		idx := strings.IndexByte(line, ':')
+		if idx < 0 {
+			continue
+		}
+		k := strings.TrimSpace(line[:idx])
+		v := strings.TrimSpace(line[idx+1:])
+		if k != "" {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}

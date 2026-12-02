@@ -8,7 +8,6 @@ import (
 	"os"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
@@ -66,7 +65,9 @@ type Engine struct {
 	wg     sync.WaitGroup
 	wake   chan struct{} // nudges the loop to re-evaluate its sleep
 
-	paused        atomic.Bool
+	ctlMu         sync.Mutex
+	ctl           controls // pause and mute; see controls.go
+	controls_file string   // "" = no persistence
 	snoozeMu      sync.Mutex
 	snoozed       map[string]time.Time // Meeting.Key() → remind again at
 	snooze_file   string               // path for persistent snooze state; "" = no persistence
@@ -78,14 +79,17 @@ type Engine struct {
 // pass an empty string to disable persistence.
 func New(settings config.Settings, state *calendar.State, notify NotifyFunc, snooze_file string) *Engine {
 	e := &Engine{
-		settings:    settings,
-		state:       state,
-		notify:      notify,
-		wake:        make(chan struct{}, 1),
-		snoozed:     make(map[string]time.Time),
-		snooze_file: snooze_file,
+		settings:      settings,
+		state:         state,
+		notify:        notify,
+		wake:          make(chan struct{}, 1),
+		snoozed:       make(map[string]time.Time),
+		snooze_file:   snooze_file,
+		controls_file: controls_path(snooze_file),
+		ctl:           controls{Muted: map[string]bool{}},
 	}
 	e.load_snooze()
+	e.load_controls()
 	return e
 }
 
@@ -142,14 +146,6 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 	e.meetingsMu.Unlock()
 	e.setStatus(StatusIdle, nil)
 }
-
-// SetPaused turns alert delivery on or off. While paused the engine keeps
-// fetching so the tray stays current, but reminders that come due are dropped
-// rather than queued up for a burst on resume.
-func (e *Engine) SetPaused(paused bool) { e.paused.Store(paused) }
-
-// Paused reports whether alerts are currently paused.
-func (e *Engine) Paused() bool { return e.paused.Load() }
 
 // Snooze asks for the meeting identified by key (Meeting.Key()) to be
 // announced again once d has elapsed. Regular reminders for that meeting are
@@ -342,8 +338,9 @@ func (e *Engine) dispatch(ctx context.Context, r calendar.Reminder) {
 	e.snoozeMu.Unlock()
 
 	// A snoozed meeting is announced by fire_expired_snoozes instead, and a
-	// paused engine drops the alert. Either way the reminder is consumed.
-	if !is_snoozed && !e.paused.Load() {
+	// paused engine or muted calendar drops the alert. Either way the
+	// reminder is consumed.
+	if !is_snoozed && !e.Paused() && !e.meeting_muted(r.Meeting) {
 		e.deliver(ctx, r)
 	}
 
@@ -410,7 +407,7 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 	}
 	e.save_snooze()
 
-	if e.paused.Load() {
+	if e.Paused() {
 		return
 	}
 	sort.Strings(expired)
@@ -418,6 +415,9 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 		for _, m := range meetings {
 			if m.Key() != key {
 				continue
+			}
+			if e.meeting_muted(m) {
+				break
 			}
 			// Not worth announcing once the meeting itself is over.
 			if now.Before(m.End) || !now.After(m.Start.Add(time.Minute)) {
@@ -457,7 +457,7 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 		}
 		e.agendaSentDay = fire_at.YearDay()
 
-		if e.paused.Load() || !e.settings.DesktopNotifications || e.notify == nil {
+		if e.Paused() || !e.settings.DesktopNotifications || e.notify == nil {
 			continue
 		}
 		today := e.agenda_meetings(fire_at)
@@ -475,7 +475,7 @@ func (e *Engine) agenda_meetings(ref time.Time) []calendar.Meeting {
 	for _, m := range meetings_for_day(e.UpcomingMeetings(), ref) {
 		if m.CalendarIdx >= 0 && m.CalendarIdx < len(e.settings.Calendars) {
 			cal := e.settings.Calendars[m.CalendarIdx]
-			if (cal.SkipFree && m.ShowAs == calendar.ShowAsFree) || (cal.SkipAllDay && m.IsAllDay) {
+			if (cal.SkipFree && m.ShowAs == calendar.ShowAsFree) || (cal.SkipAllDay && m.IsAllDay) || e.CalendarMuted(cal.URL) {
 				continue
 			}
 		}
