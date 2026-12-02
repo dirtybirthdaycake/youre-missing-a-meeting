@@ -10,7 +10,7 @@ package placement
 // ymm_place_near_pointer moves the window under the menu bar (or above the
 // Dock) next to the pointer. Cocoa's origin is the bottom-left of the main
 // screen, so "top" is the larger y.
-static void ymm_place_near_pointer(void *handle) {
+static void ymm_place_near_pointer(uintptr_t handle) {
 	NSWindow *win = (NSWindow *)handle;
 	NSPoint m = [NSEvent mouseLocation];
 	NSScreen *screen = [NSScreen mainScreen];
@@ -36,16 +36,12 @@ static void ymm_place_near_pointer(void *handle) {
 */
 import "C"
 
-import (
-	"unsafe"
-
-	"fyne.io/fyne/v2/driver"
-)
+import "fyne.io/fyne/v2/driver"
 
 func place_native(ctx any) {
 	mc, ok := ctx.(driver.MacWindowContext)
 	if !ok || mc.NSWindow == 0 {
 		return
 	}
-	C.ymm_place_near_pointer(unsafe.Pointer(mc.NSWindow))
+	C.ymm_place_near_pointer(C.uintptr_t(mc.NSWindow))
 }
