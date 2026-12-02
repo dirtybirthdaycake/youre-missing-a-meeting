@@ -117,6 +117,8 @@ func TestParseFormat_AllValues(t *testing.T) {
 	}{
 		{"discord", FormatDiscord},
 		{"slack", FormatSlack},
+		{"ntfy", FormatNtfy},
+		{"NTFY", FormatNtfy},
 		{"json", FormatJSON},
 		{"unknown", FormatJSON},
 		{"", FormatJSON},

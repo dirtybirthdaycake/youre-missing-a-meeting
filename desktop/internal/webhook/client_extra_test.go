@@ -80,7 +80,7 @@ func TestBuildMessage_WithLocation(t *testing.T) {
 		},
 		MinutesBefore: 5,
 	}
-	msg := buildMessage(r)
+	msg := buildMessage(Payload{Reminder: r})
 	if !strings.Contains(msg, "Conference Room A") {
 		t.Errorf("expected location in message, got %q", msg)
 	}
@@ -94,7 +94,7 @@ func TestBuildMessage_WithJoinURL(t *testing.T) {
 		},
 		MinutesBefore: 5,
 	}
-	msg := buildMessage(r)
+	msg := buildMessage(Payload{Reminder: r})
 	if !strings.Contains(msg, "zoom.us") {
 		t.Errorf("expected JoinURL in message, got %q", msg)
 	}

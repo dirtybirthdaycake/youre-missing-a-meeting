@@ -114,6 +114,12 @@ func main() {
 	// Called from the engine goroutine; Fyne calls must go through fyne.Do.
 	notify_fn := func(title, body string) {
 		fyne.Do(func() {
+			// A panic here would unwind the UI loop and kill the app.
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("desktop notification failed: %v", r)
+				}
+			}()
 			a.SendNotification(&fyne.Notification{
 				Title:   title,
 				Content: body,

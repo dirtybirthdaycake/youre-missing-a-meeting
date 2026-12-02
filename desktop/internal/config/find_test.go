@@ -129,7 +129,16 @@ func TestFindEnvFile_FindsFileinCwd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != env_path {
+	// os.Getwd resolves symlinks in the temp dir (macOS: /var → /private/var).
+	got_real, err := filepath.EvalSymlinks(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want_real, err := filepath.EvalSymlinks(env_path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got_real != want_real {
 		t.Errorf("FindEnvFile() = %q, want %q", got, env_path)
 	}
 }
