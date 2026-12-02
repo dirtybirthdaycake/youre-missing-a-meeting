@@ -79,15 +79,21 @@ func PendingReminders(
 			continue
 		}
 
-		// Collect all reminders that are due for this meeting.
+		// Collect all reminders that are due for this meeting. A reminder
+		// that was already sent still counts: once a more urgent one has gone
+		// out, the less urgent ones behind it must never fire afterwards.
 		key := m.Key()
 		var dueMinutes []int
+		most_urgent_sent := -1
 		for _, mins := range calCfg.ReminderMinutes {
 			fireAt := m.Start.Add(-time.Duration(mins) * time.Minute)
 			if now.Before(fireAt) {
 				continue
 			}
 			if alreadySent(key, mins) {
+				if most_urgent_sent < 0 || mins < most_urgent_sent {
+					most_urgent_sent = mins
+				}
 				continue
 			}
 			dueMinutes = append(dueMinutes, mins)
@@ -100,6 +106,9 @@ func PendingReminders(
 		// Keep only the most urgent (smallest minutes before = closest to start).
 		sort.Ints(dueMinutes)
 		mins := dueMinutes[0]
+		if most_urgent_sent >= 0 && most_urgent_sent < mins {
+			continue
+		}
 		out = append(out, Reminder{
 			Meeting:       m,
 			MinutesBefore: mins,
