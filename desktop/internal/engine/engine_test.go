@@ -44,6 +44,20 @@ func TestNew_CreatesEngine(t *testing.T) {
 	}
 }
 
+func TestStop_NeverStartedReturns(t *testing.T) {
+	e := New(test_settings(), test_state(t), nil, "")
+	stopped := make(chan struct{})
+	go func() {
+		e.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Stop on a never-started engine blocked")
+	}
+}
+
 func TestNew_LoadsSnoozeFromFile(t *testing.T) {
 	dir := t.TempDir()
 	snooze_file := filepath.Join(dir, "snooze.json")

@@ -103,6 +103,12 @@ func main() {
 	// Called from the engine goroutine; Fyne calls must go through fyne.Do.
 	notify_fn := func(title, body string) {
 		fyne.Do(func() {
+			// A panic in the platform notifier must not take the app down.
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("desktop notification failed: %v", r)
+				}
+			}()
 			a.SendNotification(&fyne.Notification{
 				Title:   title,
 				Content: body,
@@ -177,7 +183,7 @@ func main() {
 	if len(validation_errs) == 0 {
 		eng.Start()
 	} else {
-		log.Printf("ymm %s: config invalid, opening settings", version)
+		log.Printf("ymm %s: config invalid, opening settings: %v", version, errors.Join(validation_errs...))
 		on_settings()
 	}
 

@@ -19,6 +19,25 @@ func TestIsNewer_NewerVersion(t *testing.T) {
 	}
 }
 
+func TestIsNewer_Ordering(t *testing.T) {
+	cases := []struct {
+		latest, current string
+		want            bool
+	}{
+		{"v0.1.0", "0.2.0-rc1", false},
+		{"v0.1.0", "0.1.0-rc1", true},
+		{"v0.1.0-rc2", "0.1.0-rc1", true},
+		{"v1.10.0", "1.9.0", true},
+		{"v1.2.3", "v1.2.4", false},
+		{"not-a-version", "1.0.0", false},
+	}
+	for _, c := range cases {
+		if got := IsNewer(c.latest, c.current); got != c.want {
+			t.Errorf("IsNewer(%q, %q) = %v, want %v", c.latest, c.current, got, c.want)
+		}
+	}
+}
+
 func TestIsNewer_EmptyLatest(t *testing.T) {
 	if IsNewer("", "1.0.0") {
 		t.Error("empty latest should not be newer")

@@ -40,6 +40,17 @@ func (r Reminder) Title(now time.Time) string {
 	}
 }
 
+// MinutesLeft returns the whole minutes from now until the meeting starts,
+// rounded up, so a reminder delivered late states the real time remaining.
+// It is 0 once the meeting has started.
+func (r Reminder) MinutesLeft(now time.Time) int {
+	left := r.Meeting.Start.Sub(now)
+	if left <= 0 {
+		return 0
+	}
+	return int((left + time.Minute - 1) / time.Minute)
+}
+
 // PendingReminders returns reminders that should fire now.
 //
 // Rules:
@@ -79,15 +90,21 @@ func PendingReminders(
 			continue
 		}
 
-		// Collect all reminders that are due for this meeting.
+		// Collect all reminders that are due for this meeting. A reminder
+		// that was already sent still counts: once a more urgent one has gone
+		// out, the less urgent ones behind it must never fire afterwards.
 		key := m.Key()
 		var dueMinutes []int
+		most_urgent_sent := -1
 		for _, mins := range calCfg.ReminderMinutes {
 			fireAt := m.Start.Add(-time.Duration(mins) * time.Minute)
 			if now.Before(fireAt) {
 				continue
 			}
 			if alreadySent(key, mins) {
+				if most_urgent_sent < 0 || mins < most_urgent_sent {
+					most_urgent_sent = mins
+				}
 				continue
 			}
 			dueMinutes = append(dueMinutes, mins)
@@ -100,6 +117,9 @@ func PendingReminders(
 		// Keep only the most urgent (smallest minutes before = closest to start).
 		sort.Ints(dueMinutes)
 		mins := dueMinutes[0]
+		if most_urgent_sent >= 0 && most_urgent_sent < mins {
+			continue
+		}
 		out = append(out, Reminder{
 			Meeting:       m,
 			MinutesBefore: mins,

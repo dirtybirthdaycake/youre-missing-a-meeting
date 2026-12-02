@@ -120,6 +120,16 @@ func TestValidate_WebhookUnknownFormat(t *testing.T) {
 	}
 }
 
+func TestValidate_WebhookAllKnownFormats(t *testing.T) {
+	for _, f := range []WebhookFormat{FormatJSON, FormatDiscord, FormatSlack, FormatNtfy} {
+		s := valid_settings()
+		s.Webhooks = []WebhookConfig{{URL: "https://example.com/hook", Format: f}}
+		if errs := Validate(s); len(errs) != 0 {
+			t.Errorf("format %q: unexpected errors %v", f, errs)
+		}
+	}
+}
+
 func TestValidate_WebhookCalendarIdxOutOfRange(t *testing.T) {
 	s := valid_settings()
 	s.Webhooks = []WebhookConfig{
