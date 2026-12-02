@@ -197,6 +197,7 @@ func SaveSettings(ef *EnvFile, s Settings, path string) error {
 // calendar_env_keys names the .env keys for one calendar.
 type calendar_env_keys struct {
 	url, name, reminder, skip_free, skip_all_day, muted, bearer, username, password string
+	free_busy, free_busy_include_away, free_busy_first_only, labels                 string
 }
 
 // calendar_keys returns the keys for calendar n (1-indexed). The first
@@ -213,6 +214,11 @@ func calendar_keys(n int) calendar_env_keys {
 			bearer:       "OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN",
 			username:     "OUTLOOK_ALERTS_CALENDAR_USERNAME",
 			password:     "OUTLOOK_ALERTS_CALENDAR_PASSWORD",
+
+			free_busy:              "OUTLOOK_ALERTS_CALENDAR_FREEBUSY",
+			free_busy_include_away: "OUTLOOK_ALERTS_CALENDAR_FREEBUSY_INCLUDE_AWAY",
+			free_busy_first_only:   "OUTLOOK_ALERTS_CALENDAR_FREEBUSY_FIRST_ONLY",
+			labels:                 "OUTLOOK_ALERTS_CALENDAR_LABELS",
 		}
 	}
 	p := fmt.Sprintf("OUTLOOK_ALERTS_CALENDAR_%d_", n)
@@ -226,11 +232,19 @@ func calendar_keys(n int) calendar_env_keys {
 		bearer:       p + "BEARER_TOKEN",
 		username:     p + "USERNAME",
 		password:     p + "PASSWORD",
+
+		free_busy:              p + "FREEBUSY",
+		free_busy_include_away: p + "FREEBUSY_INCLUDE_AWAY",
+		free_busy_first_only:   p + "FREEBUSY_FIRST_ONLY",
+		labels:                 p + "LABELS",
 	}
 }
 
 func (k calendar_env_keys) all() []string {
-	return []string{k.url, k.name, k.reminder, k.skip_free, k.skip_all_day, k.muted, k.bearer, k.username, k.password}
+	return []string{
+		k.url, k.name, k.reminder, k.skip_free, k.skip_all_day, k.muted, k.bearer, k.username, k.password,
+		k.free_busy, k.free_busy_include_away, k.free_busy_first_only, k.labels,
+	}
 }
 
 func settingsFromEnv(ef *EnvFile) Settings {
@@ -251,6 +265,11 @@ func settingsFromEnv(ef *EnvFile) Settings {
 			BearerToken: ef.get(k.bearer),
 			Username:    ef.get(k.username),
 			Password:    ef.get(k.password),
+
+			FreeBusy:          parseFreeBusyMode(ef.get(k.free_busy)),
+			IncludeAway:       parseBool(ef.get(k.free_busy_include_away)),
+			FirstOfBackToBack: parseBool(ef.get(k.free_busy_first_only)),
+			Labels:            parseLabelRules(ef.get(k.labels)),
 		}
 		if rem := ef.get(k.reminder); rem != "" {
 			c.ReminderMinutes = parseIntList(rem)
@@ -335,6 +354,10 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 		setOrDelete(k.bearer, c.BearerToken)
 		setOrDelete(k.username, c.Username)
 		setOrDelete(k.password, c.Password)
+		setOrDelete(k.free_busy, formatFreeBusyMode(c.FreeBusy))
+		setOrDelete(k.free_busy_include_away, format_optional_bool(c.IncludeAway))
+		setOrDelete(k.free_busy_first_only, format_optional_bool(c.FirstOfBackToBack))
+		setOrDelete(k.labels, formatLabelRules(c.Labels))
 	}
 
 	writeWebhook := func(urlKey, fmtKey, headersKey, calsKey string, w WebhookConfig) {
@@ -395,6 +418,15 @@ func formatBool(b bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// format_optional_bool writes only true, so options most people never touch
+// do not add a line to every calendar.
+func format_optional_bool(b bool) string {
+	if b {
+		return "true"
+	}
+	return ""
 }
 
 func parseIntList(v string) []int {

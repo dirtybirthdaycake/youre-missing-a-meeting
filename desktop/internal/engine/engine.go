@@ -296,7 +296,7 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 				Password:    cal.Password,
 			}
 		}
-		meetings, err := fetch_one(ctx, cal.URL, auth, i)
+		meetings, err := fetch_one(ctx, cal, auth, i)
 		if err != nil {
 			if first_err == nil {
 				first_err = fmt.Errorf("%s: %w", calendar_label(cal, i), err)
@@ -314,9 +314,9 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 	return all, first_err
 }
 
-func fetch_one(ctx context.Context, url string, auth *calendar.FetchAuth, idx int) ([]calendar.Meeting, error) {
+func fetch_one(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int) ([]calendar.Meeting, error) {
 	// calendar.Fetch already strips the URL from its errors.
-	data, err := calendar.Fetch(ctx, url, auth)
+	data, err := calendar.Fetch(ctx, cal.URL, auth)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +324,7 @@ func fetch_one(ctx context.Context, url string, auth *calendar.FetchAuth, idx in
 	if err != nil {
 		return nil, fmt.Errorf("parse failed: %w", err)
 	}
-	return meetings, nil
+	return calendar.ApplyFreeBusy(meetings, cal, idx), nil
 }
 
 func calendar_label(cal config.CalendarConfig, idx int) string {
@@ -361,7 +361,7 @@ func (e *Engine) deliver(ctx context.Context, r calendar.Reminder) {
 	now := time.Now()
 
 	if e.settings.DesktopNotifications && e.notify != nil {
-		e.notify(r.Title(now), r.Meeting.Summary)
+		e.notify(r.Title(now), r.Body())
 	}
 
 	for _, wh := range e.settings.Webhooks {

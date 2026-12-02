@@ -159,3 +159,28 @@ func TestFormat_LateReminderStatesTimeRemaining(t *testing.T) {
 			body["minutes_before"], body["minutes_until_start"])
 	}
 }
+
+func free_busy_payload() Payload {
+	start := time.Date(2026, time.December, 8, 10, 0, 0, 0, time.Local)
+	m := calendar.Meeting{Summary: "Busy block on Work", Start: start, End: start.Add(30 * time.Minute), IsFreeBusy: true}
+	return Payload{Reminder: calendar.Reminder{Meeting: m, MinutesBefore: 5}, Now: start.Add(-5 * time.Minute)}
+}
+
+func TestBuildMessage_FreeBusy(t *testing.T) {
+	got := buildMessage(free_busy_payload())
+	want := "Busy block on Work starts in 5 min (10:00 AM–10:30 AM, 30 min)"
+	if got != want {
+		t.Errorf("buildMessage = %q, want %q", got, want)
+	}
+}
+
+func TestFormatNtfy_FreeBusy(t *testing.T) {
+	data, err := formatNtfy(free_busy_payload())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	if !strings.Contains(s, `"title":"Busy block on Work starts in 5 min"`) || !strings.Contains(s, `"message":"10:00 AM–10:30 AM, 30 min"`) {
+		t.Errorf("ntfy body = %s", s)
+	}
+}

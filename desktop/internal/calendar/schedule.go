@@ -27,9 +27,22 @@ type Reminder struct {
 // Title is the notification headline, phrased from how far away the meeting
 // really is at now rather than from the configured lead time (a reminder
 // delivered late should not claim "in 15 min" three minutes before the start).
+//
+// A free/busy block has no title of its own, so its generated name leads:
+// "Busy block on Work starts in 5 min".
 func (r Reminder) Title(now time.Time) string {
 	until := r.Meeting.Start.Sub(now)
 	mins := MinutesUntil(r.Meeting.Start, now)
+	if r.Meeting.IsFreeBusy {
+		name := r.Meeting.Summary
+		if until >= 30*time.Second {
+			return fmt.Sprintf("%s starts in %d min", name, mins)
+		}
+		if until > -time.Minute {
+			return name + " starting now"
+		}
+		return fmt.Sprintf("%s started %d min ago", name, int(-until/time.Minute))
+	}
 	switch {
 	case until >= 30*time.Second:
 		return fmt.Sprintf("Meeting in %d min", mins)
@@ -38,6 +51,15 @@ func (r Reminder) Title(now time.Time) string {
 	default:
 		return fmt.Sprintf("Meeting started %d min ago", int(-until/time.Minute))
 	}
+}
+
+// Body is the notification text under the title: the meeting's title, or for
+// a free/busy block (whose name is already in the title) its time range.
+func (r Reminder) Body() string {
+	if r.Meeting.IsFreeBusy {
+		return TimeRange(r.Meeting)
+	}
+	return r.Meeting.Summary
 }
 
 // MinutesUntil returns the time from now until start rounded to the nearest
@@ -57,6 +79,8 @@ func MinutesUntil(start, now time.Time) int {
 //     only the most urgent one (smallest MinutesBefore) is returned; the rest
 //     are reported in Reminder.Superseded.
 //   - A skipFree / skipAllDay filter is applied per calendar settings.
+//   - On a free/busy calendar with FirstOfBackToBack set, a block that starts
+//     exactly when another one ends is not reminded.
 //
 // alreadySent is called with Meeting.Key(), not the bare UID.
 func PendingReminders(
@@ -79,10 +103,10 @@ func PendingReminders(
 
 		calCfg := calendarConfig(settings, m.CalendarIdx)
 
-		if calCfg.SkipFree && m.ShowAs == ShowAsFree {
+		if !is_remindable(m, calCfg) {
 			continue
 		}
-		if calCfg.SkipAllDay && m.IsAllDay {
+		if m.IsFreeBusy && calCfg.FirstOfBackToBack && follows_back_to_back(m, meetings, calCfg) {
 			continue
 		}
 
@@ -133,6 +157,14 @@ func NextCheckTime(meetings []Meeting, now time.Time, settings config.Settings) 
 		}
 	}
 	return next
+}
+
+// is_remindable applies the per-calendar skip-free and skip-all-day filters.
+func is_remindable(m Meeting, cal config.CalendarConfig) bool {
+	if cal.SkipFree && m.ShowAs == ShowAsFree {
+		return false
+	}
+	return !cal.SkipAllDay || !m.IsAllDay
 }
 
 func calendarConfig(s config.Settings, idx int) config.CalendarConfig {

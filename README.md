@@ -119,6 +119,17 @@ OUTLOOK_ALERTS_SKIP_ALL_DAY=true
 # desktop or webhook alerts. Numbered calendars use OUTLOOK_ALERTS_CALENDAR_N_MUTED.
 OUTLOOK_ALERTS_CALENDAR_MUTED=false
 
+# Free/busy-only feeds (every event is just "Busy", "Tentative", ...): auto
+# detects them, on/off overrides. Blocks are announced as e.g.
+# "Busy block on Work starts in 5 min".
+OUTLOOK_ALERTS_CALENDAR_FREEBUSY=auto
+# Out-of-office and working-elsewhere blocks are skipped unless this is true.
+OUTLOOK_ALERTS_CALENDAR_FREEBUSY_INCLUDE_AWAY=false
+# Only remind for the first of back-to-back blocks.
+OUTLOOK_ALERTS_CALENDAR_FREEBUSY_FIRST_ONLY=false
+# Name recurring slots: weekday, 24-hour start, optional /minutes, then the label.
+OUTLOOK_ALERTS_CALENDAR_LABELS=Tue 10:00/60=Sprint planning; Mon 09:30=Standup
+
 # Morning agenda digest
 OUTLOOK_ALERTS_DAILY_AGENDA=true
 OUTLOOK_ALERTS_DAILY_AGENDA_TIME=08:00

@@ -39,6 +39,13 @@ type Meeting struct {
 	IsAllDay    bool
 	CalendarIdx int // 0-indexed calendar this was fetched from
 	Sequence    int // SEQUENCE value; higher wins on duplicates
+	// IsFreeBusy marks an anonymous block from a free/busy-only feed. Its
+	// Summary is a generated display name, not the feed's placeholder.
+	IsFreeBusy bool
+
+	// is_placeholder is true when the event carried nothing but a
+	// placeholder title ("Busy", "Tentative", ...) and times.
+	is_placeholder bool
 }
 
 // Key identifies one occurrence of a meeting. Every occurrence of a recurring

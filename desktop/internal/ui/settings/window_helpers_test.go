@@ -151,3 +151,14 @@ func TestCalendarSummary_Muted(t *testing.T) {
 		t.Errorf("muted summary = %q", got)
 	}
 }
+
+func TestFreeBusyMode_LabelRoundTrip(t *testing.T) {
+	for _, m := range []config.FreeBusyMode{config.FreeBusyAuto, config.FreeBusyOn, config.FreeBusyOff} {
+		if got := free_busy_mode(free_busy_label(m)); got != m {
+			t.Errorf("round trip of %q gave %q", m, got)
+		}
+	}
+	if free_busy_label("") != "Detect automatically" {
+		t.Error("an unset mode should show as automatic")
+	}
+}

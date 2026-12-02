@@ -40,6 +40,7 @@ func formatGenericJSON(p Payload) ([]byte, error) {
 		"organizer":           m.Organizer,
 		"minutes_before":      p.Reminder.MinutesBefore,
 		"minutes_until_start": int(m.Start.Sub(p.Now).Round(time.Minute) / time.Minute),
+		"free_busy":           m.IsFreeBusy,
 	}
 	return json.Marshal(body)
 }
@@ -60,6 +61,10 @@ func formatSlack(p Payload) ([]byte, error) {
 
 func buildMessage(p Payload) string {
 	m := p.Reminder.Meeting
+	if m.IsFreeBusy {
+		// The block's name is already in the title.
+		return fmt.Sprintf("%s (%s)", p.Reminder.Title(p.Now), calendar.TimeRange(m))
+	}
 	msg := fmt.Sprintf("%s: **%s**", p.Reminder.Title(p.Now), m.Summary)
 	if !m.Start.IsZero() {
 		msg += fmt.Sprintf(" at %s", m.Start.Format("3:04 PM"))
@@ -75,10 +80,9 @@ func buildMessage(p Payload) string {
 // formatNtfy produces a JSON body compatible with ntfy.sh topics.
 // The webhook URL should be the ntfy topic URL (e.g. https://ntfy.sh/my-alerts).
 func formatNtfy(p Payload) ([]byte, error) {
-	m := p.Reminder.Meeting
 	body := map[string]any{
 		"title":    p.Reminder.Title(p.Now),
-		"message":  m.Summary,
+		"message":  p.Reminder.Body(),
 		"priority": 4,
 		"tags":     []string{"calendar"},
 	}

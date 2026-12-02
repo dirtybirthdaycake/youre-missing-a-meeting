@@ -28,6 +28,7 @@ type rawEvent struct {
 	exdates      []time.Time
 	recurrenceID time.Time // non-zero means this is an override
 	sequence     int
+	description  string
 }
 
 // Parse converts raw .ics bytes into a list of Meetings.
@@ -78,6 +79,8 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 			IsAllDay:    re.isAllDay,
 			CalendarIdx: calendarIdx,
 			Sequence:    re.sequence,
+
+			is_placeholder: is_placeholder_event(re),
 		})
 	}
 	sort.SliceStable(meetings, func(i, j int) bool {
@@ -135,8 +138,9 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 	if p := ev.GetProperty(ics.ComponentPropertyUrl); p != nil && re.joinURL == "" {
 		re.joinURL = p.Value
 	}
-	if re.joinURL == "" {
-		if p := ev.GetProperty(ics.ComponentPropertyDescription); p != nil {
+	if p := ev.GetProperty(ics.ComponentPropertyDescription); p != nil {
+		re.description = p.Value
+		if re.joinURL == "" {
 			re.joinURL = extractConferenceURL(p.Value)
 		}
 	}

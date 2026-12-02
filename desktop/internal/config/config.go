@@ -20,6 +20,16 @@ type CalendarConfig struct {
 	// Muted calendars send no desktop or webhook alerts; their meetings
 	// still show in the tray.
 	Muted bool
+	// Free/busy-only feeds publish anonymous blocks ("Busy", no location or
+	// description). FreeBusy says whether to treat the feed that way.
+	FreeBusy FreeBusyMode
+	// IncludeAway keeps out-of-office and working-elsewhere blocks of a
+	// free/busy feed; by default they are dropped as they are not meetings.
+	IncludeAway bool
+	// FirstOfBackToBack reminds only for the first of adjacent busy blocks.
+	FirstOfBackToBack bool
+	// Labels name recurring free/busy slots.
+	Labels []LabelRule
 	// Auth credentials — at most one of BearerToken or Username/Password is used.
 	BearerToken string // sent as Authorization: Bearer <token>
 	Username    string // HTTP Basic Auth username

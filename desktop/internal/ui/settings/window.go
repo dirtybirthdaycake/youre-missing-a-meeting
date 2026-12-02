@@ -196,6 +196,13 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 	skip_all_day := widget.NewCheck("Skip all-day events", nil)
 	skip_all_day.SetChecked(cal.SkipAllDay)
 
+	free_busy_select := widget.NewSelect(free_busy_options, nil)
+	free_busy_select.SetSelected(free_busy_label(cal.FreeBusy))
+	include_away := widget.NewCheck("Remind for out-of-office and working-elsewhere blocks", nil)
+	include_away.SetChecked(cal.IncludeAway)
+	first_only := widget.NewCheck("Only remind for the first of back-to-back blocks", nil)
+	first_only.SetChecked(cal.FirstOfBackToBack)
+
 	bearer_entry := widget.NewPasswordEntry()
 	bearer_entry.SetPlaceHolder("optional")
 	bearer_entry.SetText(cal.BearerToken)
@@ -209,6 +216,9 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 	pass_entry.SetText(cal.Password)
 
 	adv_form := widget.NewForm(
+		widget.NewFormItem("Free/busy feed", free_busy_select),
+		widget.NewFormItem("", include_away),
+		widget.NewFormItem("", first_only),
 		widget.NewFormItem("Bearer token", bearer_entry),
 		widget.NewFormItem("Username", user_entry),
 		widget.NewFormItem("Password", pass_entry),
@@ -217,7 +227,8 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 	accordion := widget.NewAccordion(widget.NewAccordionItem("Advanced", adv_content))
 
 	// Pre-open advanced section when editing an entry that already uses it.
-	if cal.BearerToken != "" || cal.Username != "" || cal.SkipFree || cal.SkipAllDay {
+	uses_free_busy := cal.FreeBusy == config.FreeBusyOn || cal.FreeBusy == config.FreeBusyOff || cal.IncludeAway || cal.FirstOfBackToBack
+	if cal.BearerToken != "" || cal.Username != "" || cal.SkipFree || cal.SkipAllDay || uses_free_busy {
 		accordion.Open(0)
 	}
 
@@ -249,6 +260,9 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 		cal.Muted = mute_check.Checked
 		cal.SkipFree = skip_free.Checked
 		cal.SkipAllDay = skip_all_day.Checked
+		cal.FreeBusy = free_busy_mode(free_busy_select.Selected)
+		cal.IncludeAway = include_away.Checked
+		cal.FirstOfBackToBack = first_only.Checked
 		cal.BearerToken = strings.TrimSpace(bearer_entry.Text)
 		cal.Username = strings.TrimSpace(user_entry.Text)
 		cal.Password = pass_entry.Text
@@ -256,6 +270,32 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 	}, win)
 	dlg.Resize(fyne.NewSize(420, 0))
 	dlg.Show()
+}
+
+// free_busy_options are the choices for the free/busy feed setting, in the
+// order of auto, on and off.
+var free_busy_options = []string{"Detect automatically", "Always", "Never"}
+
+func free_busy_label(m config.FreeBusyMode) string {
+	switch m {
+	case config.FreeBusyOn:
+		return free_busy_options[1]
+	case config.FreeBusyOff:
+		return free_busy_options[2]
+	default:
+		return free_busy_options[0]
+	}
+}
+
+func free_busy_mode(label string) config.FreeBusyMode {
+	switch label {
+	case free_busy_options[1]:
+		return config.FreeBusyOn
+	case free_busy_options[2]:
+		return config.FreeBusyOff
+	default:
+		return config.FreeBusyAuto
+	}
 }
 
 // calendar_summary is the italic line under a calendar in the list.

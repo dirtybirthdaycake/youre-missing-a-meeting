@@ -1,0 +1,87 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseLabelRules(t *testing.T) {
+	got := parseLabelRules("Tue 10:00=Sprint planning; monday 09:30/15=Standup; bad; Xyz 10:00=Nope; Fri 25:00=Nope; Wed 10:00=")
+	want := []LabelRule{
+		{Weekday: time.Tuesday, Hour: 10, Minute: 0, Label: "Sprint planning"},
+		{Weekday: time.Monday, Hour: 9, Minute: 30, DurationMinutes: 15, Label: "Standup"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d rules, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("rule %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestFormatLabelRules_RoundTrips(t *testing.T) {
+	rules := []LabelRule{
+		{Weekday: time.Tuesday, Hour: 10, Minute: 0, DurationMinutes: 60, Label: "Sprint planning"},
+		{Weekday: time.Sunday, Hour: 7, Minute: 5, Label: "Run"},
+	}
+	text := formatLabelRules(rules)
+	if text != "Tue 10:00/60=Sprint planning; Sun 07:05=Run" {
+		t.Errorf("formatLabelRules = %q", text)
+	}
+	back := parseLabelRules(text)
+	if len(back) != 2 || back[0] != rules[0] || back[1] != rules[1] {
+		t.Errorf("round trip = %+v", back)
+	}
+}
+
+func TestParseFreeBusyMode(t *testing.T) {
+	cases := map[string]FreeBusyMode{"": FreeBusyAuto, "auto": FreeBusyAuto, "ON": FreeBusyOn, " off ": FreeBusyOff, "maybe": FreeBusyAuto}
+	for in, want := range cases {
+		if got := parseFreeBusyMode(in); got != want {
+			t.Errorf("parseFreeBusyMode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFreeBusySettings_LoadAndSave(t *testing.T) {
+	src := "OUTLOOK_ALERTS_CALENDAR_URL=https://cal1.example.com/cal.ics\n" +
+		"OUTLOOK_ALERTS_CALENDAR_FREEBUSY=on\n" +
+		"OUTLOOK_ALERTS_CALENDAR_LABELS=Tue 10:00=Sprint planning\n" +
+		"OUTLOOK_ALERTS_CALENDAR_2_URL=https://cal2.example.com/cal.ics\n" +
+		"OUTLOOK_ALERTS_CALENDAR_2_FREEBUSY=off\n" +
+		"OUTLOOK_ALERTS_CALENDAR_2_FREEBUSY_INCLUDE_AWAY=true\n" +
+		"OUTLOOK_ALERTS_CALENDAR_2_FREEBUSY_FIRST_ONLY=true\n" +
+		"OUTLOOK_ALERTS_CALENDAR_3_URL=https://cal3.example.com/cal.ics\n"
+	ef, s, err := LoadSettingsFromReader(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1, c2, c3 := s.Calendars[0], s.Calendars[1], s.Calendars[2]
+	if c1.FreeBusy != FreeBusyOn || len(c1.Labels) != 1 || c1.Labels[0].Label != "Sprint planning" {
+		t.Errorf("calendar 1 = %+v", c1)
+	}
+	if c2.FreeBusy != FreeBusyOff || !c2.IncludeAway || !c2.FirstOfBackToBack {
+		t.Errorf("calendar 2 = %+v", c2)
+	}
+	if c3.FreeBusy != FreeBusyAuto || c3.IncludeAway || c3.FirstOfBackToBack || c3.Labels != nil {
+		t.Errorf("calendar 3 should default to auto with no options, got %+v", c3)
+	}
+
+	applySettingsToEnv(ef, s)
+	if ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY") != "" || ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY_INCLUDE_AWAY") != "" {
+		t.Error("default options should not add keys")
+	}
+	again := settingsFromEnv(ef)
+	if again.Calendars[1].FreeBusy != FreeBusyOff || !again.Calendars[1].FirstOfBackToBack || again.Calendars[0].Labels[0] != c1.Labels[0] {
+		t.Errorf("round trip lost free/busy settings: %+v", again.Calendars)
+	}
+
+	s.Calendars = s.Calendars[:1]
+	applySettingsToEnv(ef, s)
+	if ef.get("OUTLOOK_ALERTS_CALENDAR_2_FREEBUSY") != "" {
+		t.Error("removed calendar's FREEBUSY key should be cleared")
+	}
+}
