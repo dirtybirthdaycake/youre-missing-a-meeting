@@ -89,6 +89,8 @@ jobs:
         with:
           working-directory: desktop
           version: latest
+          # Loading the CGo Fyne/GLFW packages can exceed the 1m default on a cold cache.
+          args: --timeout=5m
 
   snapshot:
     name: Snapshot build (Linux + Windows)
