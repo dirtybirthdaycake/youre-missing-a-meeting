@@ -23,6 +23,12 @@ InstallDirRegKey HKLM "${APP_REG_KEY}" "InstallPath"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
+; Single-instance mutex held by a running ymm; must match mutex_name in
+; internal/singleinstance/lock_windows.go.
+!define INSTANCE_MUTEX "Local\com.dirtybirthdaycake.ymm.instance"
+; SYNCHRONIZE access right, enough to open the mutex to see that it exists.
+!define SYNCHRONIZE 0x00100000
+
 Function .onInit
   ; An upgrade from a legacy install keeps a folder the user chose, but moves
   ; one at the legacy default location to the new default.
@@ -32,6 +38,53 @@ Function .onInit
   StrCmp $0 "" done
   StrCmp $0 "$PROGRAMFILES64\${LEGACY_DIR_NAME}" done
   StrCpy $INSTDIR $0
+done:
+  Call wait_for_app_to_quit
+FunctionEnd
+
+; Sets $R0 to 1 if ymm is running, else 0. A running copy holds the
+; single-instance mutex; the file check also catches a copy that has just
+; released it but not yet exited, and builds from before the mutex existed.
+Function is_app_running
+  StrCpy $R0 0
+  System::Call 'kernel32::OpenMutexW(i ${SYNCHRONIZE}, i 0, w "${INSTANCE_MUTEX}") p .R1'
+  IntPtrCmp $R1 0 file_check
+  System::Call 'kernel32::CloseHandle(p R1)'
+  StrCpy $R0 1
+  Return
+file_check:
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 not_running
+  ClearErrors
+  ; Windows refuses to open a running program's file for writing.
+  FileOpen $R1 "$INSTDIR\${APP_EXE}" a
+  IfErrors locked
+  FileClose $R1
+  Return
+locked:
+  StrCpy $R0 1
+not_running:
+FunctionEnd
+
+; Stops the installer from failing to replace ymm.exe while ymm is running.
+; The in-app updater quits before starting the installer, so give a copy
+; that is shutting down a few seconds before asking the user.
+Function wait_for_app_to_quit
+  StrCpy $R2 0
+wait:
+  Call is_app_running
+  StrCmp $R0 0 done
+  IntCmp $R2 20 ask
+  Sleep 250
+  IntOp $R2 $R2 + 1
+  Goto wait
+ask:
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
+    "${APP_NAME} is running, so it can't be updated.$\r$\n$\r$\nQuit it from its icon in the notification area (right-click, then Quit), then click Retry." \
+    /SD IDCANCEL IDRETRY retry
+  Quit
+retry:
+  Call is_app_running
+  StrCmp $R0 1 ask
 done:
 FunctionEnd
 
