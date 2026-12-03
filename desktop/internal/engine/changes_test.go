@@ -2,14 +2,17 @@ package engine
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
@@ -211,5 +214,60 @@ func TestChangeAlerts_FailedFetchIsNotCancellation(t *testing.T) {
 	e.tick(context.Background())
 	if got := n.changes(); len(got) != 0 {
 		t.Errorf("failed fetches must not read as cancellations: %v", got)
+	}
+}
+
+func TestChangeAlerts_SentToMatchingWebhooks(t *testing.T) {
+	start := base()
+	f := new_feed(t, ics_of(event("a", "Standup", start)))
+	bodies := make(chan string, 4)
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buf := new(strings.Builder)
+		_, _ = io.Copy(buf, r.Body)
+		bodies <- buf.String()
+	}))
+	defer hook.Close()
+
+	settings := change_settings(f.srv.URL)
+	settings.DesktopNotifications = false
+	settings.Webhooks = []config.WebhookConfig{
+		{URL: hook.URL, Format: config.FormatJSON},
+		{URL: hook.URL, Format: config.FormatSlack, Calendars: []int{2}}, // another calendar
+	}
+	e := New(settings, test_state(t), nil, "")
+	e.tick(context.Background())
+	f.set(ics_of(event("a", "Standup", start.Add(time.Hour))))
+	e.tick(context.Background())
+
+	select {
+	case body := <-bodies:
+		if !strings.Contains(body, `"kind":"change"`) || !strings.Contains(body, `"change":"moved"`) {
+			t.Errorf("webhook body = %s", body)
+		}
+	default:
+		t.Fatal("change alert not sent to the webhook")
+	}
+	if len(bodies) != 0 {
+		t.Error("a webhook scoped to another calendar must not get the alert")
+	}
+}
+
+func TestSnapshots_CorruptFileIgnored(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, snapshot_file_name), []byte("{nope"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := New(change_settings("http://127.0.0.1:0"), test_state(t), nil, filepath.Join(dir, "snooze.json"))
+	if len(e.snapshots) != 0 {
+		t.Error("corrupt snapshot file should be ignored")
+	}
+}
+
+func TestSnapshots_UnwritableDirLogsOnly(t *testing.T) {
+	e := New(change_settings("http://127.0.0.1:0"), test_state(t), nil, filepath.Join(t.TempDir(), "missing", "snooze.json"))
+	e.snapshots["x"] = calendar.Snapshot{}
+	e.save_snapshots() // must not panic
+	if e.saved_snapshots != nil {
+		t.Error("a failed write must not be remembered as saved")
 	}
 }

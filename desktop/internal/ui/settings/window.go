@@ -21,6 +21,10 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
 )
 
+// run_async runs slow network checks off the UI goroutine. Tests replace it
+// with a synchronous call.
+var run_async = func(f func()) { go f() }
+
 // OnSaveFunc is called with new settings after the user clicks Save. A
 // non-nil error means nothing was saved; it is shown to the user.
 type OnSaveFunc func(config.Settings) error
@@ -359,7 +363,7 @@ func do_test_fetch(win fyne.Window, cal config.CalendarConfig) {
 		})
 	}
 
-	go func() {
+	run_async(func() {
 		defer cancel()
 
 		var auth *calendar.FetchAuth
@@ -408,7 +412,7 @@ func do_test_fetch(win fyne.Window, cal config.CalendarConfig) {
 				win,
 			)
 		})
-	}()
+	})
 }
 
 // ---- Webhooks tab --------------------------------------------------------
@@ -598,7 +602,7 @@ func display_name_to_format(name string) config.WebhookFormat {
 }
 
 func do_test_webhook(win fyne.Window, wh config.WebhookConfig) {
-	go func() {
+	run_async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		err := webhook.SendTest(ctx, wh)
@@ -609,7 +613,7 @@ func do_test_webhook(win fyne.Window, wh config.WebhookConfig) {
 			}
 			dialog.ShowInformation("Webhook test", "Test payload delivered successfully.", win)
 		})
-	}()
+	})
 }
 
 // ---- General tab ---------------------------------------------------------
@@ -715,21 +719,27 @@ func show_import_dialog(win fyne.Window, s *state, on_imported func()) {
 			return
 		}
 		defer rc.Close()
-
-		data, err := io.ReadAll(rc)
-		if err != nil {
-			dialog.ShowError(fmt.Errorf("read .env: %v", err), win)
+		if err = import_env(s, rc); err != nil {
+			dialog.ShowError(err, win)
 			return
 		}
-		_, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
-		if err != nil {
-			dialog.ShowError(fmt.Errorf("parse .env: %v", err), win)
-			return
-		}
-		load_state(s, imported)
 		on_imported()
 	}, win)
 	dlg.Show()
+}
+
+// import_env replaces the editing state with the settings in r.
+func import_env(s *state, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return fmt.Errorf("read .env: %v", err)
+	}
+	_, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("parse .env: %v", err)
+	}
+	load_state(s, imported)
+	return nil
 }
 
 func show_export_dialog(win fyne.Window, s *state) {
@@ -738,15 +748,22 @@ func show_export_dialog(win fyne.Window, s *state) {
 			return
 		}
 		defer wc.Close()
-		s.cfg.Calendars = s.calendars
-		s.cfg.Webhooks = s.webhooks
-		ef := config.NewEnvFile()
-		if err = config.SaveSettingsToWriter(ef, s.cfg, wc); err != nil {
-			dialog.ShowError(fmt.Errorf("export .env: %v", err), win)
+		if err = export_env(s, wc); err != nil {
+			dialog.ShowError(err, win)
 		}
 	}, win)
 	dlg.SetFileName(".env")
 	dlg.Show()
+}
+
+// export_env writes the editing state to w as a .env file.
+func export_env(s *state, w io.Writer) error {
+	s.cfg.Calendars = s.calendars
+	s.cfg.Webhooks = s.webhooks
+	if err := config.SaveSettingsToWriter(config.NewEnvFile(), s.cfg, w); err != nil {
+		return fmt.Errorf("export .env: %v", err)
+	}
+	return nil
 }
 
 // ---- Helpers -------------------------------------------------------------

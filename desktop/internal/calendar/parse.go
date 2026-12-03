@@ -50,7 +50,8 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 	var events []rawEvent
 	for _, comp := range cal.Components {
 		ev, ok := comp.(*ics.VEvent)
-		if !ok {
+		// A truncated feed can leave a typed nil VEvent in the list.
+		if !ok || ev == nil {
 			continue
 		}
 		re, err := parseVEvent(ev, vtimezones)

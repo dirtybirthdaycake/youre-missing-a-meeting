@@ -229,3 +229,25 @@ func TestFormat_ChangeSlack(t *testing.T) {
 		t.Errorf("slack body = %s", data)
 	}
 }
+
+func TestFormat_ChangeOtherFormats(t *testing.T) {
+	now := time.Date(2026, time.December, 8, 9, 0, 0, 0, time.Local)
+	start := now.Add(time.Hour)
+	changes := []calendar.Change{
+		{Kind: calendar.ChangeAdded, Summary: "Review", Count: 1, Start: start, End: start.Add(time.Hour)},
+		{Kind: calendar.ChangeRenamed, Summary: "New", PrevSummary: "Old", Count: 1, Start: start, End: start.Add(time.Hour)},
+		{Kind: calendar.ChangeLocationChanged, Summary: "Sync", Location: "Room 4", Count: 1, Start: start, End: start.Add(time.Hour)},
+	}
+	for _, c := range changes {
+		c := c
+		for _, f := range []config.WebhookFormat{config.FormatJSON, config.FormatDiscord, config.FormatNtfy} {
+			data, err := Format(f, Payload{Change: &c, Now: now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), c.Summary) {
+				t.Errorf("%s %s body = %s", f, c.Kind, data)
+			}
+		}
+	}
+}

@@ -147,3 +147,11 @@ func mustParseTime(layout, value string) time.Time {
 	}
 	return t
 }
+
+// A feed cut off mid-event must not crash the parser (and with it the app).
+func TestParse_TruncatedEventDoesNotPanic(t *testing.T) {
+	meetings, err := Parse([]byte("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n"), 0)
+	if err == nil && len(meetings) != 0 {
+		t.Errorf("truncated feed produced meetings: %+v", meetings)
+	}
+}
