@@ -55,10 +55,9 @@ func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error
 		return nil, fmt.Errorf("parse ics: %w", err)
 	}
 
-	// Collect VTIMEZONE definitions from the feed.
-	vtimezones := map[string]*time.Location{}
-	// golang-ical doesn't expose VTIMEZONE components directly; we fall back
-	// to the Windows mapping and standard IANA names.
+	// VTIMEZONE definitions from the feed, for TZIDs that are neither IANA
+	// nor Windows names (e.g. Exchange's "Customized Time Zone").
+	vtimezones := feed_timezones(cal)
 
 	owner := calendar_owner(cal)
 	var events []rawEvent
