@@ -23,12 +23,16 @@ func engine_settings_changed(old, next config.Settings) bool {
 	return !reflect.DeepEqual(old, next)
 }
 
-// coalescer runs run once, delay after the last trigger.
+// coalescer runs run once, delay after the last trigger. Runs never
+// overlap: a trigger during a slow run (an engine restart waits for its
+// fetch to stop) starts the next run only once that one has finished, so the
+// later run is the one whose settings stick.
 type coalescer struct {
-	mu    sync.Mutex
-	delay time.Duration
-	run   func()
-	timer *time.Timer
+	mu     sync.Mutex
+	run_mu sync.Mutex
+	delay  time.Duration
+	run    func()
+	timer  *time.Timer
 }
 
 func (c *coalescer) trigger() {
@@ -37,5 +41,11 @@ func (c *coalescer) trigger() {
 	if c.timer != nil {
 		c.timer.Stop()
 	}
-	c.timer = time.AfterFunc(c.delay, c.run)
+	c.timer = time.AfterFunc(c.delay, c.fire)
+}
+
+func (c *coalescer) fire() {
+	c.run_mu.Lock()
+	defer c.run_mu.Unlock()
+	c.run()
 }
