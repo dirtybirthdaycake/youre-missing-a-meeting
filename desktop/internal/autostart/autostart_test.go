@@ -95,3 +95,51 @@ func TestDesktopPath_FallsBackToHome(t *testing.T) {
 		t.Error("path should include subdirectory under HOME")
 	}
 }
+
+func TestEntryExecPath_RoundTrips(t *testing.T) {
+	if autostart_file_path() == "" {
+		t.Skip("no autostart entry on this platform")
+	}
+	for _, p := range []string{
+		"/usr/bin/ymm",
+		`/home/me/My Apps/R&D "x" $HOME 100%/back\slash/` + "`tick`/ymm",
+	} {
+		dir := t.TempDir()
+		setConfigDir(t, dir)
+		if err := Set(true, p); err != nil {
+			t.Fatalf("Set(true, %q) failed: %v", p, err)
+		}
+		got, ok := entry_exec_path()
+		if !ok || got != p {
+			t.Errorf("entry_exec_path() = (%q, %v), want (%q, true)", got, ok, p)
+		}
+	}
+}
+
+func TestEntryExecPath_NoEntry(t *testing.T) {
+	setConfigDir(t, t.TempDir())
+	if got, ok := entry_exec_path(); ok {
+		t.Errorf("entry_exec_path() = (%q, true) with no entry, want false", got)
+	}
+}
+
+func TestRefresh_RepairsMovedApp(t *testing.T) {
+	if autostart_file_path() == "" {
+		t.Skip("no autostart entry on this platform")
+	}
+	setConfigDir(t, t.TempDir())
+	if err := Set(true, "/old/place/ymm"); err != nil {
+		t.Fatalf("Set failed: %v", err)
+	}
+	changed, err := Refresh("/new/place/ymm")
+	if err != nil || !changed {
+		t.Fatalf("Refresh = (%v, %v), want (true, nil)", changed, err)
+	}
+	if got, _ := entry_exec_path(); got != "/new/place/ymm" {
+		t.Errorf("entry points at %q, want /new/place/ymm", got)
+	}
+	changed, err = Refresh("/new/place/ymm")
+	if err != nil || changed {
+		t.Errorf("second Refresh = (%v, %v), want (false, nil)", changed, err)
+	}
+}

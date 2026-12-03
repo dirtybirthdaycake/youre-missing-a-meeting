@@ -35,8 +35,8 @@ func plist_path() string {
 	return filepath.Join(os.Getenv("HOME"), "Library", "LaunchAgents", plist_id+".plist")
 }
 
-// Set registers or removes the app from the login-item list via a LaunchAgent plist.
-func Set(enabled bool, exec_path string) error {
+// set_entry registers or removes the app from the login-item list via a LaunchAgent plist.
+func set_entry(enabled bool, exec_path string) error {
 	path := plist_path()
 	if !enabled {
 		err := os.Remove(path)
@@ -80,3 +80,19 @@ func IsEnabled() bool {
 }
 
 func autostart_file_path() string { return plist_path() }
+
+// entry_exec_path returns the program named in the LaunchAgent plist, and
+// false when there is no plist or it cannot be read.
+func entry_exec_path() (string, bool) {
+	data, err := os.ReadFile(plist_path())
+	if err != nil {
+		return "", false
+	}
+	var doc struct {
+		Strings []string `xml:"dict>array>string"`
+	}
+	if err := xml.Unmarshal(data, &doc); err != nil || len(doc.Strings) == 0 {
+		return "", false
+	}
+	return doc.Strings[0], true
+}

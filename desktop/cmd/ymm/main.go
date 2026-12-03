@@ -140,6 +140,17 @@ func main() {
 	eng := engine.New(cfg, state, notify_fn, snooze_file)
 
 	exec_path, exec_err := os.Executable()
+	if exec_err == nil && cfg.StartAtLogin {
+		// The app or its folder may have moved since the entry was written.
+		switch changed, as_err := autostart.Refresh(exec_path); {
+		case errors.Is(as_err, autostart.ErrTranslocated):
+			log.Printf("autostart: not repointing login entry at %s: %v", exec_path, as_err)
+		case as_err != nil:
+			log.Printf("autostart: refresh login entry: %v", as_err)
+		case changed:
+			log.Printf("autostart: login entry now starts %s", exec_path)
+		}
+	}
 
 	update_svc := updater.NewService(updater.Options{
 		Current: version,
