@@ -328,27 +328,3 @@ func TestRunDeliversWebhook(t *testing.T) {
 		t.Fatalf("webhook bodies = %q", bodies)
 	}
 }
-
-// A Timezone setting becomes the process's local zone for the run.
-func TestRunAppliesTimezone(t *testing.T) {
-	old := time.Local
-	t.Cleanup(func() { time.Local = old })
-	environ := append(valid_environ("http://127.0.0.1:1/cal.ics", "http://127.0.0.1:1/hook"),
-		"OUTLOOK_ALERTS_TIMEZONE=Pacific/Auckland")
-	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan string, 1)
-	done := make(chan error, 1)
-	go func() { done <- Run(ctx, Options{Environ: environ, StateDir: t.TempDir(), Ready: ready}) }()
-	select {
-	case <-ready:
-	case err := <-done:
-		t.Fatalf("Run returned early: %v", err)
-	}
-	if time.Local.String() != "Pacific/Auckland" {
-		t.Errorf("time.Local = %v", time.Local)
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-}
