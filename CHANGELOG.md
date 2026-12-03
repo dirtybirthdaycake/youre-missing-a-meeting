@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.11](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.10...v0.1.11) (2026-12-03)
+
+
+### Features
+
+* **reminders:** announce clashing meetings together and skip decline… ([16834d5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/16834d5f6c3f8cfa1699140189f50635646a18eb))
+* **reminders:** announce clashing meetings together and skip declined ones ([81ae426](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/81ae4262d745a9976ea366b730dacdbc1ddd385b))
+* **settings:** About pane with in-app update download and install ([dbb2e5f](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/dbb2e5fa34d955781a707d63a6e51e6cb282c692))
+* **settings:** About pane with in-app update download and install ([66f1e57](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/66f1e5750f04fa55e13f0159e50f1b8c46646dfa))
+
+
+### Bug Fixes
+
+* remove zero-width space from macOS app and Windows install names ([#78](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/78)) ([a0ec0d4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/a0ec0d44e2303d1a0eb9ec686106ddb393ca30b5))
+* **updater:** refuse rooted symlinks on Windows and fix Windows tests ([d7a58d5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d7a58d5338f02dc9fbcfcf089b4e594fb7ceec31))
+
 ## [0.1.10](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.9...v0.1.10) (2026-12-03)
 
 
