@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.3...v0.1.4) (2026-12-03)
+
+
+### Features
+
+* **engine:** change alerts for added, moved and cancelled meetings ([#59](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/59)) ([dfd536a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/dfd536a1cd9ac45731dab0b1e88576b03ff567d9)), closes [#47](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/47)
+
 ## [0.1.3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.2...v0.1.3) (2026-12-03)
 
 
