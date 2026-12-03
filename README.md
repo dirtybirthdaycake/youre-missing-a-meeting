@@ -311,7 +311,9 @@ Additional calendar feeds use a numbered suffix: `OUTLOOK_ALERTS_CALENDAR_2_URL`
 
 ### Headless mode (server, NAS, Raspberry Pi, Docker)
 
-`ymmd` runs the same engine with no tray or window and sends reminders through webhooks only, so at least one webhook is required. It reads the same `OUTLOOK_ALERTS_*` keys from `--config <file>` and/or the environment (the environment wins), keeps its state in `--state-dir` or `$YMM_STATE_DIR`, and with `--listen :8080` serves `/healthz` and `/next` (upcoming meetings as JSON).
+`ymmd` runs the same engine with no tray or window and sends reminders through webhooks only, so at least one webhook is required. It reads the same `OUTLOOK_ALERTS_*` keys from `--config <file>` and/or the environment (the environment wins), keeps its state in `--state-dir` or `$YMM_STATE_DIR`, and with `--listen 127.0.0.1:8080` serves `/healthz` and `/next` (upcoming meetings as JSON).
+
+These endpoints have no authentication, and `/next` returns upcoming meeting titles and join links. Bind them to `127.0.0.1` (as the Docker, compose and systemd examples do) and do not expose them beyond a trusted network; if something else needs to reach them, put them behind a reverse proxy that adds authentication. The Docker image listens on `:8080` inside the container, so publish the port to localhost only (`-p 127.0.0.1:8080:8080`).
 
 ```bash
 docker run -d --env-file .env -v ymmd-state:/state -p 127.0.0.1:8080:8080 ghcr.io/dirtybirthdaycake/ymmd:latest

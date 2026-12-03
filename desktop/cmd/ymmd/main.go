@@ -36,7 +36,7 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	fs.SetOutput(stderr)
 	env_path := fs.String("config", "", "path to a .env settings file (optional; OUTLOOK_ALERTS_* environment variables override it)")
 	state_dir := fs.String("state-dir", "", "directory for reminder state (default $"+headless.StateDirEnv+", else the per-user settings directory)")
-	listen := fs.String("listen", "", "serve /healthz and /next on this address, e.g. :8080 (off by default)")
+	listen := fs.String("listen", "", "serve /healthz and /next on this address, e.g. 127.0.0.1:8080 (off by default). The endpoints have no authentication and /next returns meeting titles and join links: do not expose them beyond a trusted network, or put them behind a reverse proxy with auth")
 	show_version := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
 		return 2
