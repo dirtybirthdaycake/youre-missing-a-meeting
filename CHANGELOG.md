@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.5...v0.1.6) (2026-12-03)
+
+
+### Features
+
+* **engine:** public refresh and conflict partner for the UI ([#64](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/64)) ([5e8a416](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5e8a41654610e2a3a37c188b926ec9d260432a31))
+
 ## [0.1.5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.4...v0.1.5) (2026-12-03)
 
 
