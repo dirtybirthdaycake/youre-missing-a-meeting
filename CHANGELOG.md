@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.7...v0.1.8) (2026-12-03)
+
+
+### Features
+
+* **hosted:** Cloudflare Worker that sends reminders with no install ([#69](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/69)) ([00b3ac1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/00b3ac1cc7e37a23e34784068746811294aec9c3)), closes [#49](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/49)
+
 ## [0.1.7](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.6...v0.1.7) (2026-12-03)
 
 
