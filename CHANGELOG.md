@@ -5,9 +5,7 @@
 
 ### Features
 
-* **engine:** per-calendar mute ([5730a78](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5730a78e8aa81f4fc5022770d6512f28a8d8d7d4))
 * **engine:** per-calendar mute ([ce92495](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ce92495b5e4e72bc2546979882a42a37a743db6a)), closes [#42](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/42)
-* **engine:** timed pause with persisted pause-until ([dca5290](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/dca5290b6cf7e3ccc109259e777b49184c3cfa6a))
 * **engine:** timed pause with persisted pause-until ([d9a6b28](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d9a6b28c670e5b0597752dc7128904f186530d9b)), closes [#41](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/41)
 
 ## [0.1.1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.0-rc1...v0.1.1) (2026-12-02)
