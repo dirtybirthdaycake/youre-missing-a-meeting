@@ -11,6 +11,19 @@ export enum ShowAs {
   WorkingElsewhere = 4,
 }
 
+/**
+ * Response is the calendar owner's answer to an invitation: the PARTSTAT of
+ * their ATTENDEE line, as Response in meeting.go.
+ */
+export enum Response {
+  /** Unknown: no attendee lines, or the owner could not be identified. */
+  Unknown = 0,
+  Accepted = 1,
+  Tentative = 2,
+  NeedsAction = 3,
+  Declined = 4,
+}
+
 /** Meeting is one (expanded) occurrence. Times are epoch milliseconds. */
 export interface Meeting {
   uid: string;
@@ -21,6 +34,8 @@ export interface Meeting {
   join_url: string;
   organizer: string;
   show_as: ShowAs;
+  /** response: the owner's answer to the invitation, when the feed says. */
+  response: Response;
   all_day: boolean;
   free_busy: boolean;
   /** placeholder: only a placeholder title ("Busy") and times. */

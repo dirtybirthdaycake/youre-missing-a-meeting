@@ -1,4 +1,4 @@
-import { type Meeting, type Settings, ShowAs, meeting_key } from "./settings";
+import { type Meeting, Response, type Settings, ShowAs, meeting_key } from "./settings";
 import { clock_range, length_text, minutes_until } from "./time";
 
 const MINUTE = 60_000;
@@ -10,8 +10,17 @@ export interface Reminder {
   superseded: number[];
 }
 
-function is_remindable(m: Meeting, s: Settings): boolean {
-  if (s.skip_free && m.show_as === ShowAs.Free) {
+/**
+ * is_remindable applies the filters, as IsRemindable in schedule.go: a
+ * meeting the owner declined is never reminded, and an invitation not yet
+ * answered is kept even when it is marked free.
+ */
+export function is_remindable(m: Meeting, s: Settings): boolean {
+  if (m.response === Response.Declined) {
+    return false;
+  }
+  const pending = m.response === Response.NeedsAction || m.response === Response.Tentative;
+  if (s.skip_free && m.show_as === ShowAs.Free && !pending) {
     return false;
   }
   return !s.skip_all_day || !m.all_day;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Env, type Meeting, ShowAs, load_settings, type Settings } from "../src/settings";
+import { type Env, type Meeting, Response, ShowAs, load_settings, type Settings } from "../src/settings";
 
 /** fixture reads a shared testdata/ file, the same ones the Go tests use. */
 export function fixture(name: string): string {
@@ -52,6 +52,7 @@ export function meeting(over: Partial<Meeting> = {}): Meeting {
     join_url: "",
     organizer: "",
     show_as: ShowAs.Busy,
+    response: Response.Unknown,
     all_day: false,
     free_busy: false,
     placeholder: false,

@@ -1,5 +1,5 @@
 import ICAL from "ical.js";
-import { type Meeting, ShowAs } from "./settings";
+import { type Meeting, Response, ShowAs } from "./settings";
 import { type WallClock, is_valid_zone, to_instant } from "./time";
 import { windows_zones } from "./windows_zones";
 
@@ -47,6 +47,7 @@ interface RawEvent {
   description: string;
   cancelled: boolean;
   show_as: ShowAs;
+  response: Response;
   sequence: number;
   rrule: ICAL.Recur | null;
   exdates: DateValue[];
@@ -98,19 +99,28 @@ function parse_line(line: string): { name: string; prop: Prop } | null {
   return { name: (head[0] ?? "").toUpperCase(), prop: { params, value: line.slice(colon + 1) } };
 }
 
+/** Document is a feed's VEVENTs and its owner's address ("" if unnamed). */
+interface Document {
+  events: VEvent[];
+  owner: string;
+}
+
 /**
  * read_vevents returns the VEVENTs of a document. It is a plain line reader
  * (unfold, split) rather than a full jCal parse, which costs too much CPU for
  * a free-tier Worker on a large feed; ical.js still does RRULE and DURATION.
  */
-function read_vevents(ics: string): VEvent[] {
+function read_vevents(ics: string): Document {
   if (!/^\s*BEGIN:VCALENDAR/i.test(ics)) {
     throw new Error("not an iCalendar document");
   }
   const lines = ics.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
   const out: VEvent[] = [];
+  let owner = "";
   let current: VEvent | null = null;
   let depth = 0;
+  // outer counts the components open outside a VEVENT: 1 is VCALENDAR itself.
+  let outer = 0;
   for (const line of lines) {
     const upper = line.toUpperCase();
     if (upper === "BEGIN:VEVENT") {
@@ -119,6 +129,13 @@ function read_vevents(ics: string): VEvent[] {
       continue;
     }
     if (current === null) {
+      if (upper.startsWith("BEGIN:")) {
+        outer++;
+      } else if (upper.startsWith("END:")) {
+        outer--;
+      } else if (outer === 1 && owner === "" && upper.startsWith("X-WR-CALNAME")) {
+        owner = calendar_owner(parse_line(line));
+      }
       continue;
     }
     if (upper === "END:VEVENT") {
@@ -146,7 +163,71 @@ function read_vevents(ics: string): VEvent[] {
     list.push(parsed.prop);
     current.set(parsed.name, list);
   }
-  return out;
+  return { events: out, owner };
+}
+
+/** mail_address strips "mailto:" from an ORGANIZER or ATTENDEE value. */
+export function mail_address(v: string): string {
+  return v.trim().replace(/^mailto:/i, "").trim().toLowerCase();
+}
+
+function is_address(s: string): boolean {
+  const at = s.indexOf("@");
+  return at > 0 && at < s.length - 1 && !/[ \t]/.test(s);
+}
+
+/**
+ * calendar_owner is the owner's address, in lower case, when the feed names
+ * it: Google titles a person's calendar (X-WR-CALNAME) with their address.
+ * "" when it does not.
+ */
+function calendar_owner(line: { name: string; prop: Prop } | null): string {
+  if (line === null || line.name !== "X-WR-CALNAME") {
+    return "";
+  }
+  const name = unescape_text(line.prop.value).trim().toLowerCase();
+  return is_address(name) ? name : "";
+}
+
+/** parse_partstat reads a PARTSTAT parameter, as parse_partstat in parse.go. */
+export function parse_partstat(v: string): Response {
+  switch (v.replace(/^"|"$/g, "").trim().toUpperCase()) {
+    case "ACCEPTED":
+      return Response.Accepted;
+    case "TENTATIVE":
+      return Response.Tentative;
+    case "NEEDS-ACTION":
+      return Response.NeedsAction;
+    case "DECLINED":
+      return Response.Declined;
+    default:
+      return Response.Unknown;
+  }
+}
+
+/**
+ * owner_response finds the owner's ATTENDEE line and reads its PARTSTAT.
+ * The organizer of a meeting has accepted it.
+ */
+function owner_response(c: VEvent, owner: string): Response {
+  if (owner === "") {
+    return Response.Unknown;
+  }
+  const organizer = first(c, "ORGANIZER");
+  if (organizer !== undefined && mail_address(organizer.value) === owner) {
+    return Response.Accepted;
+  }
+  for (const p of c.get("ATTENDEE") ?? []) {
+    if (mail_address(p.value) !== owner) {
+      continue;
+    }
+    const partstat = p.params.PARTSTAT;
+    if (partstat === undefined) {
+      return Response.NeedsAction; // RFC 5545's default
+    }
+    return parse_partstat(partstat);
+  }
+  return Response.Unknown;
 }
 
 export interface ParseOptions {
@@ -269,10 +350,13 @@ export function extract_conference_url(s: string): string {
   return extract_url(s);
 }
 
+/**
+ * show_as reads X-MICROSOFT-CDO-BUSYSTATUS, which is more precise than TRANSP
+ * and so wins over it (as parseShowAs in parse.go): Outlook can publish an
+ * invitation not yet accepted as TRANSPARENT and TENTATIVE, and it must not
+ * be taken for free.
+ */
 function show_as(c: VEvent): ShowAs {
-  if (text(c, "TRANSP").toUpperCase() === "TRANSPARENT") {
-    return ShowAs.Free;
-  }
   switch (text(c, "X-MICROSOFT-CDO-BUSYSTATUS").toUpperCase()) {
     case "FREE":
       return ShowAs.Free;
@@ -282,9 +366,13 @@ function show_as(c: VEvent): ShowAs {
       return ShowAs.OOF;
     case "WORKINGELSEWHERE":
       return ShowAs.WorkingElsewhere;
-    default:
+    case "BUSY":
       return ShowAs.Busy;
   }
+  if (text(c, "TRANSP").toUpperCase() === "TRANSPARENT") {
+    return ShowAs.Free;
+  }
+  return ShowAs.Busy;
 }
 
 /** outside: a single event (or a lone override) that cannot touch the window. */
@@ -292,7 +380,7 @@ function outside(start: number, end: number, opts: ParseOptions): boolean {
   return end < opts.from - DAY || start > opts.until + DAY;
 }
 
-function read_event(c: VEvent, opts: ParseOptions): RawEvent | null {
+function read_event(c: VEvent, opts: ParseOptions, owner: string): RawEvent | null {
   const tz = opts.timezone;
   const start = read_date(first(c, "DTSTART"), tz);
   if (start === null) {
@@ -361,6 +449,7 @@ function read_event(c: VEvent, opts: ParseOptions): RawEvent | null {
     description,
     cancelled: text(c, "STATUS").toUpperCase() === "CANCELLED",
     show_as: show_as(c),
+    response: owner_response(c, owner),
     sequence: Number.parseInt(text(c, "SEQUENCE") || "0", 10) || 0,
     rrule,
     exdates,
@@ -393,6 +482,7 @@ function to_meeting(e: RawEvent, start: number, original: number | null): Meetin
     join_url: e.join_url,
     organizer: e.organizer,
     show_as: e.show_as,
+    response: e.response,
     all_day: e.start.all_day,
     free_busy: false,
     placeholder: is_placeholder(e),
@@ -499,8 +589,9 @@ export function parse_feed(ics: string, opts: ParseOptions): Meeting[] {
   const masters = new Map<string, RawEvent>();
   const overrides = new Map<string, RawEvent[]>();
   const singles: RawEvent[] = [];
-  for (const c of read_vevents(ics)) {
-    const e = read_event(c, opts);
+  const doc = read_vevents(ics);
+  for (const c of doc.events) {
+    const e = read_event(c, opts, doc.owner);
     if (e === null) {
       continue;
     }
