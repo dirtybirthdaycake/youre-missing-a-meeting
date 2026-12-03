@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end smoke test: runs ymm under Xvfb + D-Bus against a local calendar
 # feed with a meeting 6 minutes out, then checks it stays up, polls the feed,
-# and sends the right desktop notifications in the right order.
+# sends the right desktop notifications in the right order, refuses a second
+# instance and does not repeat reminders after a restart.
 #
 # Usage: smoke.sh [path/to/ymm]
 # With no argument, downloads the Linux build from the newest GitHub release
@@ -238,6 +239,35 @@ if [ "$second_status" -ne 0 ] && grep -q 'already running' "$log_dir/second_laun
     check ok "second launch exits and leaves the running instance up"
 else
     check fail "second launch exits and leaves the running instance up (exit $second_status: $(cat "$log_dir/second_launch.log"))"
+fi
+
+# ---- restart: nothing is sent twice ----
+# The 5-minute reminder went out about 30 s ago and is still inside the late
+# window, so only the saved state keeps the restarted app from repeating it.
+pkill -TERM -f "$ymm_bin --env $config_path" 2>/dev/null || true
+for _ in $(seq 50); do
+    if ! pgrep -f "$ymm_bin --env $config_path" > /dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+wait "$ymm_pid" 2>/dev/null || true
+dbus-run-session -- bash -c '
+    dbus-monitor "interface=org.freedesktop.Notifications" > "$log_dir/dbus_monitor_restart.log" 2>&1 &
+    sleep 0.5
+    exec "$ymm_bin" --env "$config_path"
+' > "$log_dir/ymm_restart_stdout.log" 2> "$log_dir/ymm_restart_stderr.log" &
+ymm_pid=$!
+sleep "${YMM_E2E_RESTART_SECONDS:-15}"
+if ! kill -0 "$ymm_pid" 2>/dev/null; then
+    check fail "restarted app stays up ($(cat "$log_dir/ymm_restart_stderr.log"))"
+else
+    repeated="$(grep -cE 'string "Meeting (in [0-9]+ min|starting now)"' "$log_dir/dbus_monitor_restart.log" || true)"
+    if [ "$repeated" -eq 0 ]; then
+        check ok "a restart does not repeat sent reminders"
+    else
+        check fail "a restart does not repeat sent reminders ($repeated repeated)"
+    fi
 fi
 
 if [ "$failures" -gt 0 ]; then

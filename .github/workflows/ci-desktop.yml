@@ -69,7 +69,7 @@ jobs:
         run: go test -race ./cmd/...
 
   e2e:
-    name: E2E smoke (Linux)
+    name: E2E (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -94,6 +94,14 @@ jobs:
       - name: Smoke test
         working-directory: desktop
         run: bash e2e/smoke.sh ./ymm
+
+      # The headless service against a local feed and webhook receiver,
+      # built with the race detector so the e2e run also checks for races.
+      - name: Headless E2E
+        working-directory: desktop
+        run: |
+          go build -race -o ymmd ./cmd/ymmd
+          bash e2e/headless.sh ./ymmd
 
   lint:
     name: Lint
