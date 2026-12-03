@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.6...v0.1.7) (2026-12-03)
+
+
+### Features
+
+* **tray:** popover with next meeting, agenda, pause and mute ([#66](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/66)) ([76bf869](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/76bf869ba1d28edfdde69e9792e826f17890b0e2))
+
 ## [0.1.6](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.5...v0.1.6) (2026-12-03)
 
 
