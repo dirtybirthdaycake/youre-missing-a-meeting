@@ -276,6 +276,108 @@ func TestSaver_FlushSavesPending(t *testing.T) {
 	}
 }
 
+// stub_close stops the debounce timer and records close prompts and closes.
+func stub_close(t *testing.T, s *state) (prompts *[]string, answer *func(bool), closed *bool) {
+	t.Helper()
+	old_after, old_discard := after, show_discard
+	after = func(time.Duration, func()) {}
+	prompts, answer, closed = new([]string), new(func(bool)), new(bool)
+	show_discard = func(problem string, cb func(bool), _ fyne.Window) {
+		*prompts = append(*prompts, problem)
+		*answer = cb
+	}
+	t.Cleanup(func() { after, show_discard = old_after, old_discard })
+	s.win.SetOnClosed(func() { *closed = true })
+	return prompts, answer, closed
+}
+
+func TestRequestClose_ValidChangesSaveAndClose(t *testing.T) {
+	saved := make(chan struct{}, 1)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error {
+		saved <- struct{}{}
+		return nil
+	})
+	prompts, _, closed := stub_close(t, s)
+	s.cfg.Calendars[0].Name = "Office"
+	s.changed()
+	s.request_close()
+	if len(*prompts) != 0 {
+		t.Errorf("asked %v, want no prompt", *prompts)
+	}
+	if !*closed {
+		t.Error("window not closed")
+	}
+	select {
+	case <-saved:
+	case <-time.After(2 * time.Second):
+		t.Fatal("changes not saved on close")
+	}
+}
+
+func TestRequestClose_InvalidChangesAskFirst(t *testing.T) {
+	called := false
+	s := new_test_state(t, sample_settings(), func(config.Settings) error {
+		called = true
+		return nil
+	})
+	prompts, answer, closed := stub_close(t, s)
+	s.cfg.Calendars = nil // a URL cleared while retyping it
+	s.changed()
+
+	s.request_close()
+	if len(*prompts) != 1 || (*prompts)[0] != "Add a calendar to save" {
+		t.Fatalf("prompts = %q, want the validation problem", *prompts)
+	}
+	if *closed {
+		t.Fatal("window closed before the user chose")
+	}
+	(*answer)(false) // keep editing
+	if *closed {
+		t.Fatal("window closed after Keep editing")
+	}
+	if s.cfg.Calendars != nil {
+		t.Error("edits lost after Keep editing")
+	}
+
+	s.request_close()
+	if len(*prompts) != 2 {
+		t.Fatalf("closing again did not ask (prompts = %q)", *prompts)
+	}
+	(*answer)(true) // discard
+	if !*closed {
+		t.Error("window not closed after Discard")
+	}
+	if called {
+		t.Error("invalid settings were saved")
+	}
+}
+
+func TestRequestClose_FixedChangesCloseWithoutAsking(t *testing.T) {
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	prompts, _, closed := stub_close(t, s)
+	orig := clone_settings(s.cfg).Calendars
+	s.cfg.Calendars = nil
+	s.changed()
+	s.saver.flush()
+	s.cfg.Calendars = orig // fixed again
+	s.changed()
+	s.request_close()
+	if len(*prompts) != 0 || !*closed {
+		t.Errorf("prompts = %q, closed = %v; want closed without asking", *prompts, *closed)
+	}
+}
+
+func TestRequestClose_UntouchedFirstRunClosesWithoutAsking(t *testing.T) {
+	cfg := config.DefaultSettings()
+	cfg.Calendars = []config.CalendarConfig{{ReminderMinutes: []int{5}}} // new, no URL
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	prompts, _, closed := stub_close(t, s)
+	s.request_close()
+	if len(*prompts) != 0 || !*closed {
+		t.Errorf("prompts = %q, closed = %v; want closed without asking", *prompts, *closed)
+	}
+}
+
 func TestFriendlyError(t *testing.T) {
 	if got := friendly_error(errors.New("at least one calendar URL is required")); got != "Add a calendar to save" {
 		t.Errorf("got %q", got)

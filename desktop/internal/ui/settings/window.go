@@ -11,6 +11,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
@@ -121,6 +123,7 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 	if extras.Navigator != nil {
 		extras.Navigator.show = s.show_pane
 	}
+	win.SetCloseIntercept(s.request_close)
 	win.SetOnClosed(func() {
 		s.saver.flush()
 		stop_updates()
@@ -144,6 +147,34 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 	s.show_pane(pane_calendars)
 	win.Show()
 	return win
+}
+
+// request_close runs when the user closes the window. Pending changes are
+// saved first; if they cannot be saved because they are invalid, the window
+// stays open and asks before throwing them away.
+func (s *state) request_close() {
+	s.saver.flush()
+	if s.saver.blocked == "" {
+		s.win.Close()
+		return
+	}
+	show_discard(s.saver.blocked, func(discard bool) {
+		if discard {
+			s.win.Close()
+		}
+	}, s.win)
+}
+
+// show_discard asks whether to throw away changes that cannot be saved;
+// tests replace it. Dismissing it (Escape) keeps editing.
+var show_discard = func(problem string, answered func(discard bool), parent fyne.Window) {
+	d := dialog.NewConfirm("Unsaved changes",
+		problem+"\n\nYour latest changes can't be saved until this is fixed.",
+		answered, parent)
+	d.SetConfirmText("Discard changes")
+	d.SetConfirmImportance(widget.DangerImportance)
+	d.SetDismissText("Keep editing")
+	d.Show()
 }
 
 // changed marks the settings dirty; they save after a short pause.
@@ -265,6 +296,9 @@ type saver struct {
 
 	gen     int // bumped on every change; a debounce only saves if still current
 	pending bool
+	// blocked is the problem that stopped the latest changes being saved
+	// because they are invalid; empty when they were valid.
+	blocked string
 	seq     int // numbers each save in the order it was made (Fyne goroutine)
 
 	save_mu sync.Mutex // serialises on_save calls
@@ -299,9 +333,11 @@ func (sv *saver) save_now() {
 	sv.pending = false
 	cfg := sv.snapshot()
 	if errs := config.Validate(cfg); len(errs) > 0 {
-		sv.indicator.SetState(w.SaveFailed, friendly_error(errs[0]))
+		sv.blocked = friendly_error(errs[0])
+		sv.indicator.SetState(w.SaveFailed, sv.blocked)
 		return
 	}
+	sv.blocked = ""
 	sv.seq++
 	seq := sv.seq
 	on_ui := run_on_ui // read on the UI goroutine, not from the save goroutine
