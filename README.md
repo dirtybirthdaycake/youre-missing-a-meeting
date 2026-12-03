@@ -274,6 +274,7 @@ OUTLOOK_ALERTS_CALENDAR_FREEBUSY_INCLUDE_AWAY=false
 # Only remind for the first of back-to-back blocks.
 OUTLOOK_ALERTS_CALENDAR_FREEBUSY_FIRST_ONLY=false
 # Name recurring slots: weekday, 24-hour start, optional /minutes, then the label.
+# Rules are separated by ";". A label may contain "="; write a ";" in a label as \;
 OUTLOOK_ALERTS_CALENDAR_LABELS=Tue 10:00/60=Sprint planning; Mon 09:30=Standup
 
 # Morning agenda digest

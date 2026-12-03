@@ -85,3 +85,74 @@ func TestFreeBusySettings_LoadAndSave(t *testing.T) {
 		t.Error("removed calendar's FREEBUSY key should be cleared")
 	}
 }
+
+func TestFormatLabelRules_EscapesSemicolons(t *testing.T) {
+	labels := []string{
+		"Plan; review",
+		"a;b;;c",
+		`back\slash`,
+		`trail\`,
+		`dir\;x`,
+		`two\;y`,
+		`;lead`,
+		"key=value",
+	}
+	var rules []LabelRule
+	for i, l := range labels {
+		rules = append(rules, LabelRule{Weekday: time.Weekday(i % 7), Hour: 9, Minute: i, Label: l})
+	}
+	// A trailing backslash on the last rule is followed by end of string,
+	// so check it in both positions.
+	rules = append(rules, LabelRule{Weekday: time.Friday, Hour: 17, Minute: 0, Label: `end\\`})
+	text := formatLabelRules(rules)
+	back := parseLabelRules(text)
+	if len(back) != len(rules) {
+		t.Fatalf("got %d rules from %q, want %d: %+v", len(back), text, len(rules), back)
+	}
+	for i := range rules {
+		if back[i] != rules[i] {
+			t.Errorf("rule %d = %+v, want %+v (text %q)", i, back[i], rules[i], text)
+		}
+	}
+	if got := formatLabelRules(rules[:1]); got != `Sun 09:00=Plan\; review` {
+		t.Errorf("formatLabelRules = %q", got)
+	}
+}
+
+func TestParseLabelRules_LegacyBackslashes(t *testing.T) {
+	// Values written before semicolons were escaped keep their backslashes.
+	got := parseLabelRules(`Tue 10:00=C:\Users\me; Wed 11:00=a\\b; Thu 12:00=x\`)
+	want := []string{`C:\Users\me`, `a\\b`, `x\`}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i, w := range want {
+		if got[i].Label != w {
+			t.Errorf("label %d = %q, want %q", i, got[i].Label, w)
+		}
+	}
+}
+
+func TestFreeBusySettings_LabelWithSemicolonSurvivesSave(t *testing.T) {
+	src := "OUTLOOK_ALERTS_CALENDAR_URL=https://cal1.example.com/cal.ics\n"
+	ef, s, err := LoadSettingsFromReader(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Calendars[0].Labels = []LabelRule{
+		{Weekday: time.Tuesday, Hour: 10, Label: "Plan; review"},
+		{Weekday: time.Monday, Hour: 9, Minute: 30, DurationMinutes: 15, Label: "Standup"},
+	}
+	var buf strings.Builder
+	if err := SaveSettingsToWriter(ef, s, &buf); err != nil {
+		t.Fatal(err)
+	}
+	_, again, err := LoadSettingsFromReader(strings.NewReader(buf.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := again.Calendars[0].Labels
+	if len(got) != 2 || got[0] != s.Calendars[0].Labels[0] || got[1] != s.Calendars[0].Labels[1] {
+		t.Errorf("labels after save and load = %+v (file %q)", got, buf.String())
+	}
+}
