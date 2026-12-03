@@ -238,8 +238,9 @@ func (sv *saver) changed() {
 	sv.gen++
 	gen := sv.gen
 	sv.indicator.SetState(w.Saving, "")
+	on_ui := run_on_ui // read on the UI goroutine, not from the timer
 	after(autosave_delay, func() {
-		run_on_ui(func() {
+		on_ui(func() {
 			if gen == sv.gen {
 				sv.save_now()
 			}
@@ -258,11 +259,12 @@ func (sv *saver) save_now() {
 		sv.indicator.SetState(w.SaveFailed, friendly_error(errs[0]))
 		return
 	}
+	on_ui := run_on_ui // read on the UI goroutine, not from the save goroutine
 	run_async(func() {
 		sv.save_mu.Lock()
 		err := sv.on_save(cfg)
 		sv.save_mu.Unlock()
-		run_on_ui(func() {
+		on_ui(func() {
 			if sv.pending {
 				return // a newer change is on its way
 			}

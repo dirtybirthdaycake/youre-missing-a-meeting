@@ -133,8 +133,11 @@ const undo_window = 6 * time.Second
 func (s *state) offer_undo(label string, restore func()) {
 	entry := &undo_entry{label: label, restore: restore, expires: time.Now().Add(undo_window)}
 	s.undo = entry
+	// Read the seams here, on the UI goroutine; the timer must not touch
+	// the package variables later.
+	on_ui := run_on_ui
 	after(undo_window, func() {
-		run_on_ui(func() {
+		on_ui(func() {
 			if s.undo == entry {
 				s.undo = nil
 				s.rebuild_pane()

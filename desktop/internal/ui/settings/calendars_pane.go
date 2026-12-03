@@ -264,6 +264,7 @@ func short_url(raw string) string {
 func test_feed(cal config.CalendarConfig, out *w.Text) {
 	out.SetToken(theme.ColorFg3)
 	out.SetText("Fetching…")
+	on_ui := run_on_ui // read on the UI goroutine, not from the fetch goroutine
 	run_async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -277,7 +278,7 @@ func test_feed(cal config.CalendarConfig, out *w.Text) {
 			meetings, err = calendar.Parse(data, 0)
 		}
 		msg, token := test_result(meetings, err, time.Now())
-		run_on_ui(func() {
+		on_ui(func() {
 			out.SetToken(token)
 			out.SetText(msg)
 		})

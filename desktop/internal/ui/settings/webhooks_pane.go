@@ -174,11 +174,12 @@ func webhook_url_problem(raw string) string {
 func test_webhook(wh config.WebhookConfig, out *w.Text) {
 	out.SetToken(theme.ColorFg3)
 	out.SetText("Sending…")
+	on_ui := run_on_ui // read on the UI goroutine, not from the send goroutine
 	run_async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		err := webhook.SendTest(ctx, wh)
-		run_on_ui(func() {
+		on_ui(func() {
 			if err != nil {
 				out.SetToken(theme.ColorAlert)
 				out.SetText("Couldn't send: " + err.Error())
