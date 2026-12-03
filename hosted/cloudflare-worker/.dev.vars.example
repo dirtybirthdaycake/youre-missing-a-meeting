@@ -1,0 +1,9 @@
+# Secrets. The Deploy to Cloudflare flow asks for these; with wrangler run
+# "npx wrangler secret put NAME" for each. Never commit real values.
+
+# Your calendar's published ICS (webcal) URL. Several: separate with spaces.
+CALENDAR_URL=
+# Optional feed credentials: "Bearer <token>" or "user:password".
+CALENDAR_AUTH=
+# Where reminders go, e.g. https://ntfy.sh/your-secret-topic. Several: separate with spaces.
+WEBHOOK_URL=

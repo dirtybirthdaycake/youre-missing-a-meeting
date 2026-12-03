@@ -1,0 +1,69 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Env, type Meeting, ShowAs, load_settings, type Settings } from "../src/settings";
+
+/** fixture reads a shared testdata/ file, the same ones the Go tests use. */
+export function fixture(name: string): string {
+  return readFileSync(join(__dirname, "..", "..", "..", "testdata", name), "utf8");
+}
+
+/** FakeKV is an in-memory KVNamespace with the calls the Worker uses. */
+export class FakeKV {
+  data = new Map<string, string>();
+  puts = 0;
+  async get(key: string, type?: "json"): Promise<unknown> {
+    const v = this.data.get(key);
+    if (v === undefined) {
+      return null;
+    }
+    if (type === "json") {
+      return JSON.parse(v);
+    }
+    return v;
+  }
+  async put(key: string, value: string): Promise<void> {
+    this.puts++;
+    this.data.set(key, value);
+  }
+  async delete(key: string): Promise<void> {
+    this.data.delete(key);
+  }
+}
+
+export function make_env(vars: Partial<Env> = {}): Env & { STATE: FakeKV } {
+  return { STATE: new FakeKV() as unknown as KVNamespace, ...vars } as Env & { STATE: FakeKV };
+}
+
+export function settings(vars: Partial<Env> = {}): Settings {
+  return load_settings(make_env(vars));
+}
+
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+export const DAY = 24 * HOUR;
+
+export function meeting(over: Partial<Meeting> = {}): Meeting {
+  return {
+    uid: "m1",
+    summary: "Standup",
+    start: Date.UTC(2026, 2, 2, 10, 0),
+    end: Date.UTC(2026, 2, 2, 10, 30),
+    location: "",
+    join_url: "",
+    organizer: "",
+    show_as: ShowAs.Busy,
+    all_day: false,
+    free_busy: false,
+    placeholder: false,
+    occurrence: "",
+    ...over,
+  };
+}
+
+export function ics(events: string[]): string {
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//Test//EN", ...events, "END:VCALENDAR", ""].join("\r\n");
+}
+
+export function vevent(lines: string[]): string {
+  return ["BEGIN:VEVENT", ...lines, "END:VEVENT"].join("\r\n");
+}

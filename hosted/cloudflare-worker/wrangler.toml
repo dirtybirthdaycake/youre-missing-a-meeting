@@ -1,0 +1,36 @@
+# Meeting reminders on your own free Cloudflare account. Feed URLs, feed
+# credentials and webhook URLs are secrets (wrangler secret put ...), never
+# values in this file: a published calendar URL is effectively a password.
+name = "ymm-reminders"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "STATE"
+
+[vars]
+# Minutes before a meeting to send a reminder, comma separated.
+REMINDER_MINUTES = "5"
+# IANA zone used for floating times, all-day events and message times.
+TIMEZONE = "UTC"
+# ntfy, slack, discord or json (same payloads as the desktop app).
+WEBHOOK_FORMAT = "ntfy"
+SKIP_FREE = "true"
+SKIP_ALL_DAY = "true"
+# Reminders missed by a late run still go out this long after the start.
+LATE_WINDOW_MINUTES = "10"
+# Fetch the feed at most this often, and every minute when a reminder is near.
+FETCH_INTERVAL_MINUTES = "5"
+# Free/busy-only feeds: auto (detect), on or off.
+FREEBUSY = "auto"
+FREEBUSY_INCLUDE_AWAY = "false"
+FREEBUSY_FIRST_ONLY = "false"
+# Shown in free/busy block names ("Busy block on Work").
+CALENDAR_NAME = ""
+# Alert when meetings in the next CHANGE_WINDOW_HOURS are added, moved or cancelled.
+CHANGE_ALERTS = "false"
+CHANGE_WINDOW_HOURS = "24"
+CHANGE_ALERT_DETAILS = "false"

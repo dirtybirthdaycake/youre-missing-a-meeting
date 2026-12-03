@@ -1,0 +1,179 @@
+import { is_valid_zone } from "./time";
+
+export type WebhookFormat = "ntfy" | "slack" | "discord" | "json";
+export type FreeBusyMode = "auto" | "on" | "off";
+
+export enum ShowAs {
+  Busy = 0,
+  Free = 1,
+  Tentative = 2,
+  OOF = 3,
+  WorkingElsewhere = 4,
+}
+
+/** Meeting is one (expanded) occurrence. Times are epoch milliseconds. */
+export interface Meeting {
+  uid: string;
+  summary: string;
+  start: number;
+  end: number;
+  location: string;
+  join_url: string;
+  organizer: string;
+  show_as: ShowAs;
+  all_day: boolean;
+  free_busy: boolean;
+  /** placeholder: only a placeholder title ("Busy") and times. */
+  placeholder: boolean;
+  /** occurrence tells occurrences of one recurring event apart ("" for singles). */
+  occurrence: string;
+}
+
+/** key identifies one occurrence: UID plus start, as Meeting.Key in Go. */
+export function meeting_key(m: Meeting): string {
+  return `${m.uid}@${Math.floor(m.start / 1000)}`;
+}
+
+/** match_id survives a move: UID plus the occurrence's original start. */
+export function match_id(m: Meeting): string {
+  if (m.occurrence === "") {
+    return m.uid;
+  }
+  return `${m.uid}|${m.occurrence}`;
+}
+
+export interface Feed {
+  url: string;
+  /** authorization: the full Authorization header value, or "". */
+  authorization: string;
+}
+
+export interface Webhook {
+  url: string;
+  format: WebhookFormat;
+}
+
+export interface Settings {
+  feeds: Feed[];
+  webhooks: Webhook[];
+  reminder_minutes: number[];
+  timezone: string;
+  skip_free: boolean;
+  skip_all_day: boolean;
+  late_window_minutes: number;
+  fetch_interval_minutes: number;
+  free_busy: FreeBusyMode;
+  free_busy_include_away: boolean;
+  free_busy_first_only: boolean;
+  calendar_name: string;
+  change_alerts: boolean;
+  change_window_hours: number;
+  change_alert_details: boolean;
+}
+
+/** Env is the Worker's bindings: secrets, plain variables and KV. */
+export interface Env {
+  STATE: KVNamespace;
+  CALENDAR_URL?: string;
+  CALENDAR_AUTH?: string;
+  WEBHOOK_URL?: string;
+  WEBHOOK_FORMAT?: string;
+  REMINDER_MINUTES?: string;
+  TIMEZONE?: string;
+  SKIP_FREE?: string;
+  SKIP_ALL_DAY?: string;
+  LATE_WINDOW_MINUTES?: string;
+  FETCH_INTERVAL_MINUTES?: string;
+  FREEBUSY?: string;
+  FREEBUSY_INCLUDE_AWAY?: string;
+  FREEBUSY_FIRST_ONLY?: string;
+  CALENDAR_NAME?: string;
+  CHANGE_ALERTS?: string;
+  CHANGE_WINDOW_HOURS?: string;
+  CHANGE_ALERT_DETAILS?: string;
+}
+
+function list(v: string | undefined): string[] {
+  if (v === undefined) {
+    return [];
+  }
+  return v.split(/\s+/).filter((s) => s !== "");
+}
+
+function flag(v: string | undefined, fallback: boolean): boolean {
+  if (v === undefined || v.trim() === "") {
+    return fallback;
+  }
+  return ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
+}
+
+function int(v: string | undefined, fallback: number): number {
+  if (v === undefined || v.trim() === "") {
+    return fallback;
+  }
+  const n = Number.parseInt(v, 10);
+  if (Number.isNaN(n)) {
+    return fallback;
+  }
+  return n;
+}
+
+/**
+ * authorization_header turns CALENDAR_AUTH into a header value: a value that
+ * already names a scheme ("Bearer abc") is used as is, "user:password"
+ * becomes Basic auth.
+ */
+export function authorization_header(v: string | undefined): string {
+  const s = (v ?? "").trim();
+  if (s === "") {
+    return "";
+  }
+  if (/^(bearer|basic|token)\s/i.test(s)) {
+    return s;
+  }
+  if (s.includes(":")) {
+    return `Basic ${btoa(s)}`;
+  }
+  return `Bearer ${s}`;
+}
+
+/** load_settings reads the bindings. Bad values fall back to defaults. */
+export function load_settings(env: Env): Settings {
+  const auth = authorization_header(env.CALENDAR_AUTH);
+  let format = (env.WEBHOOK_FORMAT ?? "ntfy").trim().toLowerCase() as WebhookFormat;
+  if (!["ntfy", "slack", "discord", "json"].includes(format)) {
+    format = "ntfy";
+  }
+  let minutes = (env.REMINDER_MINUTES ?? "5")
+    .split(",")
+    .map((s) => Number.parseInt(s.trim(), 10))
+    .filter((n) => Number.isInteger(n) && n >= 0);
+  if (minutes.length === 0) {
+    minutes = [5];
+  }
+  let tz = (env.TIMEZONE ?? "UTC").trim();
+  if (tz === "" || !is_valid_zone(tz)) {
+    tz = "UTC";
+  }
+  let fb = (env.FREEBUSY ?? "auto").trim().toLowerCase() as FreeBusyMode;
+  if (!["auto", "on", "off"].includes(fb)) {
+    fb = "auto";
+  }
+  return {
+    feeds: list(env.CALENDAR_URL).map((url) => ({ url, authorization: auth })),
+    webhooks: list(env.WEBHOOK_URL).map((url) => ({ url, format })),
+    reminder_minutes: minutes,
+    timezone: tz,
+    skip_free: flag(env.SKIP_FREE, true),
+    skip_all_day: flag(env.SKIP_ALL_DAY, true),
+    late_window_minutes: Math.max(1, int(env.LATE_WINDOW_MINUTES, 10)),
+    fetch_interval_minutes: Math.max(1, int(env.FETCH_INTERVAL_MINUTES, 5)),
+    free_busy: fb,
+    free_busy_include_away: flag(env.FREEBUSY_INCLUDE_AWAY, false),
+    free_busy_first_only: flag(env.FREEBUSY_FIRST_ONLY, false),
+    calendar_name: (env.CALENDAR_NAME ?? "").trim(),
+    change_alerts: flag(env.CHANGE_ALERTS, false),
+    change_window_hours: Math.max(1, int(env.CHANGE_WINDOW_HOURS, 24)),
+    change_alert_details: flag(env.CHANGE_ALERT_DETAILS, false),
+  };
+}

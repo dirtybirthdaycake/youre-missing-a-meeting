@@ -1,0 +1,36 @@
+name: Worker CI
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths: ["hosted/cloudflare-worker/**", "testdata/**", ".github/workflows/ci-worker.yml"]
+  pull_request:
+    paths: ["hosted/cloudflare-worker/**", "testdata/**", ".github/workflows/ci-worker.yml"]
+
+jobs:
+  test:
+    name: Worker tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hosted/cloudflare-worker
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: hosted/cloudflare-worker/package-lock.json
+
+      - run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      # Fails below the thresholds in vitest.config.ts (90% lines).
+      - name: Tests with coverage
+        run: npm run coverage
+
+      - name: Bundle check
+        run: npx wrangler deploy --dry-run --outdir dist

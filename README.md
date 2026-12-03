@@ -72,6 +72,10 @@ Download the latest release for your platform from the [Releases](https://github
 
 Extract and run `ymm` (or `ymm.exe`). On first launch with no config file detected, the Settings window opens automatically.
 
+### Nothing to install
+
+To get reminders on your phone with no app on your computer and no server, deploy the [Cloudflare Worker](hosted/cloudflare-worker/README.md) to your own free Cloudflare account.
+
 ### Build from source
 
 ```bash

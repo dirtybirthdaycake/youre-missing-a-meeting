@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { run_once } from "../src/run";
+import { MINUTE, ics, make_env, vevent } from "./helpers";
+
+const start = Date.UTC(2026, 2, 2, 10);
+
+function feed_with(lines: string[][]): string {
+  return ics(lines.map((l) => vevent(l)));
+}
+
+const standup = ["UID:s@test", "SUMMARY:Standup", "DTSTART:20260302T100000Z", "DTEND:20260302T103000Z"];
+
+interface Harness {
+  feed: string;
+  feed_status: number;
+  hook_status: number;
+  posts: { url: string; body: string }[];
+}
+
+function harness(feed: string): Harness & { fetcher: (u: string, i?: RequestInit) => Promise<Response> } {
+  const h: Harness = { feed, feed_status: 200, hook_status: 200, posts: [] };
+  return {
+    ...h,
+    get feed() {
+      return h.feed;
+    },
+    set feed(v: string) {
+      h.feed = v;
+    },
+    get posts() {
+      return h.posts;
+    },
+    get hook_status() {
+      return h.hook_status;
+    },
+    set hook_status(v: number) {
+      h.hook_status = v;
+    },
+    fetcher: async (url: string, init?: RequestInit) => {
+      if (url.startsWith("https://cal.example")) {
+        return new Response(h.feed, { status: h.feed_status });
+      }
+      h.posts.push({ url, body: String(init?.body) });
+      return new Response("", { status: h.hook_status });
+    },
+  };
+}
+
+const vars = {
+  CALENDAR_URL: "https://cal.example/feed.ics",
+  WEBHOOK_URL: "https://hooks.example/a",
+  WEBHOOK_FORMAT: "json",
+  REMINDER_MINUTES: "5,1",
+};
+
+describe("run_once", () => {
+  it("needs a calendar and a webhook", async () => {
+    const r = await run_once(make_env(), start, async () => new Response(""));
+    expect(r.errors[0]).toMatch(/CALENDAR_URL/);
+  });
+
+  it("delivers each reminder exactly once", async () => {
+    const env = make_env(vars);
+    const h = harness(feed_with([standup]));
+    expect((await run_once(env, start - 10 * MINUTE, h.fetcher)).reminders).toBe(0);
+    const r = await run_once(env, start - 5 * MINUTE, h.fetcher);
+    expect(r).toEqual({ reminders: 1, changes: 0, errors: [] });
+    expect(JSON.parse(h.posts[0]?.body ?? "")).toMatchObject({ kind: "reminder", summary: "Standup", minutes_before: 5 });
+    // A retry or overlapping run in the same minute sends nothing.
+    expect((await run_once(env, start - 5 * MINUTE, h.fetcher)).reminders).toBe(0);
+    expect((await run_once(env, start - MINUTE, h.fetcher)).reminders).toBe(1);
+    expect((await run_once(env, start, h.fetcher)).reminders).toBe(0);
+    expect(h.posts).toHaveLength(2);
+  });
+
+  it("retries when every webhook failed", async () => {
+    const env = make_env(vars);
+    const h = harness(feed_with([standup]));
+    h.hook_status = 500;
+    const failed = await run_once(env, start - 5 * MINUTE, h.fetcher);
+    expect(failed.reminders).toBe(0);
+    expect(failed.errors[0]).toMatch(/500/);
+    h.hook_status = 200;
+    expect((await run_once(env, start - 4 * MINUTE, h.fetcher)).reminders).toBe(1);
+  });
+
+  it("reports feed errors and keeps going", async () => {
+    const env = make_env(vars);
+    const r = await run_once(env, start, async (url) => {
+      if (url.startsWith("https://cal.example")) {
+        return new Response("", { status: 503 });
+      }
+      return new Response("");
+    });
+    expect(r.errors).toEqual(["calendar 1: feed answered 503"]);
+  });
+
+  it("sends change alerts once the baseline exists", async () => {
+    const env = make_env({ ...vars, CHANGE_ALERTS: "true", FETCH_INTERVAL_MINUTES: "1" });
+    const h = harness(feed_with([standup]));
+    const first = start - 3 * 60 * MINUTE;
+    expect((await run_once(env, first, h.fetcher)).changes).toBe(0);
+    h.feed = feed_with([standup.map((l) => l.replace("T100000Z", "T110000Z").replace("T103000Z", "T113000Z"))]);
+    // Force a full fetch by expiring the cached expansion.
+    const cache = JSON.parse(env.STATE.data.get("feed:0") ?? "{}");
+    cache.expanded_at = 0;
+    env.STATE.data.set("feed:0", JSON.stringify(cache));
+    const r = await run_once(env, first + MINUTE, h.fetcher);
+    expect(r.changes).toBe(1);
+    const body = JSON.parse(h.posts.at(-1)?.body ?? "");
+    expect(body).toMatchObject({ kind: "change", change: "moved" });
+    // Unchanged snapshot is not rewritten.
+    const puts = env.STATE.puts;
+    await run_once(env, first + 2 * MINUTE, h.fetcher);
+    expect(env.STATE.puts).toBe(puts);
+  });
+
+  it("resets the change baseline when the feed URL changes", async () => {
+    const env = make_env({ ...vars, CHANGE_ALERTS: "true" });
+    const h = harness(feed_with([standup]));
+    await run_once(env, start - 3 * 60 * MINUTE, h.fetcher);
+    const other = make_env({ ...vars, CALENDAR_URL: "https://cal.example/other.ics", CHANGE_ALERTS: "true" });
+    other.STATE.data = env.STATE.data;
+    const r = await run_once(other, start - 3 * 60 * MINUTE + MINUTE, h.fetcher);
+    expect(r.changes).toBe(0);
+  });
+});

@@ -1,0 +1,565 @@
+import ICAL from "ical.js";
+import { type Meeting, ShowAs } from "./settings";
+import { type WallClock, is_valid_zone, to_instant } from "./time";
+import { windows_zones } from "./windows_zones";
+
+const DAY = 24 * 60 * 60 * 1000;
+/** max_iterations stops a runaway rule (e.g. FREQ=SECONDLY) eating the CPU budget. */
+const max_iterations = 20_000;
+
+/** The titles free/busy feeds put on every block, as in freebusy.go. */
+const placeholder_summaries = new Set([
+  "",
+  "busy",
+  "free",
+  "tentative",
+  "away",
+  "oof",
+  "out of office",
+  "working elsewhere",
+]);
+
+const conference_hosts = [
+  "teams.microsoft.com",
+  "meet.google.com",
+  "zoom.us",
+  "webex.com",
+  "gotomeeting.com",
+  "bluejeans.com",
+  "whereby.com",
+];
+
+interface DateValue {
+  wall: WallClock;
+  /** zone: an IANA name, "UTC", or "" for floating (the user's zone). */
+  zone: string;
+  all_day: boolean;
+}
+
+interface RawEvent {
+  uid: string;
+  summary: string;
+  start: DateValue;
+  duration_ms: number;
+  location: string;
+  join_url: string;
+  organizer: string;
+  description: string;
+  cancelled: boolean;
+  show_as: ShowAs;
+  sequence: number;
+  rrule: ICAL.Recur | null;
+  exdates: DateValue[];
+  recurrence_id: DateValue | null;
+}
+
+/** Prop is one content line: NAME;PARAM=x:value. */
+interface Prop {
+  params: Record<string, string>;
+  value: string;
+}
+
+/** VEvent maps an upper-case property name to its lines. */
+type VEvent = Map<string, Prop[]>;
+
+function unescape_text(v: string): string {
+  return v.replace(/\\([\\;,nN])/g, (_m, c: string) => {
+    if (c === "n" || c === "N") {
+      return "\n";
+    }
+    return c;
+  });
+}
+
+function parse_line(line: string): { name: string; prop: Prop } | null {
+  // The value starts at the first colon outside a quoted parameter.
+  let quoted = false;
+  let colon = -1;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      quoted = !quoted;
+    } else if (ch === ":" && !quoted) {
+      colon = i;
+      break;
+    }
+  }
+  if (colon < 0) {
+    return null;
+  }
+  const head = line.slice(0, colon).split(";");
+  const params: Record<string, string> = {};
+  for (const p of head.slice(1)) {
+    const eq = p.indexOf("=");
+    if (eq > 0) {
+      params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1);
+    }
+  }
+  return { name: (head[0] ?? "").toUpperCase(), prop: { params, value: line.slice(colon + 1) } };
+}
+
+/**
+ * read_vevents returns the VEVENTs of a document. It is a plain line reader
+ * (unfold, split) rather than a full jCal parse, which costs too much CPU for
+ * a free-tier Worker on a large feed; ical.js still does RRULE and DURATION.
+ */
+function read_vevents(ics: string): VEvent[] {
+  if (!/^\s*BEGIN:VCALENDAR/i.test(ics)) {
+    throw new Error("not an iCalendar document");
+  }
+  const lines = ics.replace(/\r?\n[ \t]/g, "").split(/\r?\n/);
+  const out: VEvent[] = [];
+  let current: VEvent | null = null;
+  let depth = 0;
+  for (const line of lines) {
+    const upper = line.toUpperCase();
+    if (upper === "BEGIN:VEVENT") {
+      current = new Map();
+      depth = 0;
+      continue;
+    }
+    if (current === null) {
+      continue;
+    }
+    if (upper === "END:VEVENT") {
+      out.push(current);
+      current = null;
+      continue;
+    }
+    // Skip nested components such as VALARM.
+    if (upper.startsWith("BEGIN:")) {
+      depth++;
+      continue;
+    }
+    if (upper.startsWith("END:")) {
+      depth--;
+      continue;
+    }
+    if (depth > 0) {
+      continue;
+    }
+    const parsed = parse_line(line);
+    if (parsed === null) {
+      continue;
+    }
+    const list = current.get(parsed.name) ?? [];
+    list.push(parsed.prop);
+    current.set(parsed.name, list);
+  }
+  return out;
+}
+
+export interface ParseOptions {
+  /** timezone is the user's zone: floating and all-day times use it. */
+  timezone: string;
+  /** from and until bound recurrence expansion (epoch ms). */
+  from: number;
+  until: number;
+}
+
+/** resolve_zone maps a TZID to an IANA zone: IANA names, Windows names, or "". */
+export function resolve_zone(tzid: string, fallback: string): string {
+  const name = tzid.replace(/^["']|["']$/g, "").trim();
+  if (name === "") {
+    return fallback;
+  }
+  const win = windows_zones[name];
+  if (win !== undefined) {
+    return win;
+  }
+  if (is_valid_zone(name)) {
+    return name;
+  }
+  return fallback;
+}
+
+function read_date(prop: Prop | undefined, tz: string, raw_value?: string): DateValue | null {
+  if (prop === undefined) {
+    return null;
+  }
+  const raw = (raw_value ?? prop.value).trim();
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(raw);
+  if (m === null) {
+    return null;
+  }
+  const wall: WallClock = {
+    year: Number(m[1]),
+    month: Number(m[2]),
+    day: Number(m[3]),
+    hour: Number(m[4] ?? 0),
+    minute: Number(m[5] ?? 0),
+    second: Number(m[6] ?? 0),
+  };
+  if (m[4] === undefined) {
+    // An all-day event starts at the user's local midnight.
+    return { wall, zone: tz, all_day: true };
+  }
+  if (m[7] === "Z") {
+    return { wall, zone: "UTC", all_day: false };
+  }
+  let zone = tz;
+  const tzid = prop.params.TZID;
+  if (tzid !== undefined) {
+    zone = resolve_zone(tzid, tz);
+  }
+  return { wall, zone, all_day: false };
+}
+
+function instant(d: DateValue): number {
+  return to_instant(d.wall, d.zone);
+}
+
+function first(c: VEvent, name: string): Prop | undefined {
+  return c.get(name)?.[0];
+}
+
+function text(c: VEvent, name: string): string {
+  const p = first(c, name);
+  if (p === undefined) {
+    return "";
+  }
+  return unescape_text(p.value);
+}
+
+function trim_url_word(word: string): string {
+  return word.replace(/^[<>()[\]"',;]+|[<>()[\]"',;]+$/g, "");
+}
+
+function http_url(word: string): URL | null {
+  // Most words are not links; new URL throwing on each one is costly.
+  if (!/^https?:\/\//i.test(word)) {
+    return null;
+  }
+  try {
+    const u = new URL(word);
+    if (u.protocol === "http:" || u.protocol === "https:") {
+      return u;
+    }
+  } catch {
+    // not a URL
+  }
+  return null;
+}
+
+/** extract_url finds the first http(s) URL in free text. */
+export function extract_url(s: string): string {
+  for (const raw of s.split(/\s+/)) {
+    const word = trim_url_word(raw);
+    if (http_url(word) !== null) {
+      return word;
+    }
+  }
+  return "";
+}
+
+/** extract_conference_url prefers known video-conferencing links. */
+export function extract_conference_url(s: string): string {
+  for (const raw of s.split(/\s+/)) {
+    const word = trim_url_word(raw);
+    const u = http_url(word);
+    if (u === null) {
+      continue;
+    }
+    for (const host of conference_hosts) {
+      if (u.hostname === host || u.hostname.endsWith(`.${host}`)) {
+        return word;
+      }
+    }
+  }
+  return extract_url(s);
+}
+
+function show_as(c: VEvent): ShowAs {
+  if (text(c, "TRANSP").toUpperCase() === "TRANSPARENT") {
+    return ShowAs.Free;
+  }
+  switch (text(c, "X-MICROSOFT-CDO-BUSYSTATUS").toUpperCase()) {
+    case "FREE":
+      return ShowAs.Free;
+    case "TENTATIVE":
+      return ShowAs.Tentative;
+    case "OOF":
+      return ShowAs.OOF;
+    case "WORKINGELSEWHERE":
+      return ShowAs.WorkingElsewhere;
+    default:
+      return ShowAs.Busy;
+  }
+}
+
+/** outside: a single event (or a lone override) that cannot touch the window. */
+function outside(start: number, end: number, opts: ParseOptions): boolean {
+  return end < opts.from - DAY || start > opts.until + DAY;
+}
+
+function read_event(c: VEvent, opts: ParseOptions): RawEvent | null {
+  const tz = opts.timezone;
+  const start = read_date(first(c, "DTSTART"), tz);
+  if (start === null) {
+    return null;
+  }
+  const start_ms = instant(start);
+  let duration_ms = 0;
+  const end = read_date(first(c, "DTEND"), tz);
+  const dur = first(c, "DURATION");
+  if (end !== null) {
+    duration_ms = instant(end) - start_ms;
+  } else if (dur !== undefined) {
+    duration_ms = ICAL.Duration.fromString(dur.value.trim()).toSeconds() * 1000;
+  }
+  // Most of a large feed is history: skip it before the costly parts.
+  const recurrence_id = read_date(first(c, "RECURRENCE-ID"), tz);
+  if (!c.has("RRULE") && outside(start_ms, start_ms + duration_ms, opts)) {
+    if (recurrence_id === null) {
+      return null;
+    }
+    const original = instant(recurrence_id);
+    if (outside(original, original + duration_ms, opts)) {
+      return null;
+    }
+  }
+  const summary = text(c, "SUMMARY");
+  let uid = text(c, "UID");
+  if (uid === "") {
+    uid = `noid-${summary || "unknown"}`;
+  }
+  const location = text(c, "LOCATION");
+  const description = text(c, "DESCRIPTION");
+  let join_url = extract_url(location);
+  if (join_url === "") {
+    join_url = text(c, "URL");
+  }
+  if (join_url === "") {
+    join_url = extract_conference_url(description);
+  }
+  const exdates: DateValue[] = [];
+  for (const p of c.get("EXDATE") ?? []) {
+    for (const v of p.value.split(",")) {
+      const d = read_date(p, tz, v);
+      if (d !== null) {
+        exdates.push(d);
+      }
+    }
+  }
+  let rrule: ICAL.Recur | null = null;
+  const rule = first(c, "RRULE");
+  if (rule !== undefined) {
+    try {
+      rrule = ICAL.Recur.fromString(rule.value.trim());
+    } catch {
+      rrule = null; // an unreadable rule: treat the event as a single one
+    }
+  }
+  return {
+    uid,
+    summary,
+    start,
+    duration_ms: Math.max(0, duration_ms),
+    location,
+    join_url,
+    organizer: text(c, "ORGANIZER").replace(/^mailto:/i, ""),
+    description,
+    cancelled: text(c, "STATUS").toUpperCase() === "CANCELLED",
+    show_as: show_as(c),
+    sequence: Number.parseInt(text(c, "SEQUENCE") || "0", 10) || 0,
+    rrule,
+    exdates,
+    recurrence_id,
+  };
+}
+
+function is_placeholder(e: RawEvent): boolean {
+  if (!placeholder_summaries.has(e.summary.trim().toLowerCase())) {
+    return false;
+  }
+  return e.location === "" && e.join_url === "" && e.organizer === "" && e.description.trim() === "";
+}
+
+function occurrence_id(original: number): string {
+  return new Date(original).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+function to_meeting(e: RawEvent, start: number, original: number | null): Meeting {
+  let occurrence = "";
+  if (original !== null) {
+    occurrence = occurrence_id(original);
+  }
+  return {
+    uid: e.uid,
+    summary: e.summary,
+    start,
+    end: start + e.duration_ms,
+    location: e.location,
+    join_url: e.join_url,
+    organizer: e.organizer,
+    show_as: e.show_as,
+    all_day: e.start.all_day,
+    free_busy: false,
+    placeholder: is_placeholder(e),
+    occurrence,
+  };
+}
+
+const day_codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+/**
+ * fast_forward moves the start of an open-ended DAILY or WEEKLY rule forward
+ * by whole periods to just before the window, so a years-old series is not
+ * stepped through one occurrence at a time. Shifting by whole periods keeps
+ * every occurrence on the same grid. Rules with COUNT, or with BY parts other
+ * than BYDAY, are left alone. skip_first is set when the moved start would be
+ * emitted although it is not on a BYDAY day (RFC 5545 always emits DTSTART).
+ */
+export function fast_forward(rule: ICAL.Recur, w: WallClock, from: number): { wall: WallClock; skip_first: boolean } {
+  const unchanged = { wall: w, skip_first: false };
+  let period_days = 0;
+  if (rule.freq === "DAILY") {
+    period_days = rule.interval;
+  } else if (rule.freq === "WEEKLY") {
+    period_days = 7 * rule.interval;
+  }
+  if (period_days <= 0 || rule.count) {
+    return unchanged;
+  }
+  const all_parts = rule.parts as Record<string, unknown[] | undefined>;
+  const parts = Object.keys(all_parts).filter((k) => (all_parts[k] ?? []).length > 0);
+  if (parts.some((k) => k !== "BYDAY")) {
+    return unchanged;
+  }
+  const period = period_days * DAY;
+  const naive = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  const target = from - 2 * DAY - period;
+  if (naive >= target) {
+    return unchanged;
+  }
+  const d = new Date(naive + Math.floor((target - naive) / period) * period);
+  const byday = rule.parts.BYDAY ?? [];
+  const on_grid = byday.length === 0 || byday.some((code) => code.endsWith(day_codes[d.getUTCDay()] as string));
+  return {
+    wall: {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: d.getUTCSeconds(),
+    },
+    skip_first: !on_grid,
+  };
+}
+
+/** expand yields the start instants of a recurring master inside [from, until]. */
+function expand(master: RawEvent, from: number, until: number): number[] {
+  const rule = master.rrule as ICAL.Recur;
+  const { wall: w, skip_first } = fast_forward(rule, master.start.wall, from);
+  const dtstart = new ICAL.Time({
+    year: w.year,
+    month: w.month,
+    day: w.day,
+    hour: w.hour,
+    minute: w.minute,
+    second: w.second,
+    isDate: master.start.all_day,
+  }, ICAL.Timezone.localTimezone);
+  const excluded = new Set(master.exdates.map((d) => Math.floor(instant(d) / 1000)));
+  const it = rule.iterator(dtstart);
+  if (skip_first) {
+    it.next();
+  }
+  const out: number[] = [];
+  for (let i = 0; i < max_iterations; i++) {
+    const next = it.next();
+    if (!next) {
+      break;
+    }
+    const wall = { year: next.year, month: next.month, day: next.day, hour: next.hour, minute: next.minute, second: next.second };
+    // Zone offsets stay within a day, so skip far-past occurrences without
+    // the (comparatively costly) zone conversion.
+    if (Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) + master.duration_ms < from - DAY) {
+      continue;
+    }
+    const t = to_instant(wall, master.start.zone);
+    if (t > until) {
+      break;
+    }
+    if (t + master.duration_ms < from || excluded.has(Math.floor(t / 1000))) {
+      continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+/**
+ * parse_feed turns an iCalendar document into the meetings that overlap
+ * [from, until], with recurrences expanded in each event's own zone (so DST
+ * is right), overrides applied, and cancelled occurrences dropped.
+ */
+export function parse_feed(ics: string, opts: ParseOptions): Meeting[] {
+  const masters = new Map<string, RawEvent>();
+  const overrides = new Map<string, RawEvent[]>();
+  const singles: RawEvent[] = [];
+  for (const c of read_vevents(ics)) {
+    const e = read_event(c, opts);
+    if (e === null) {
+      continue;
+    }
+    if (e.recurrence_id !== null) {
+      const list = overrides.get(e.uid) ?? [];
+      list.push(e);
+      overrides.set(e.uid, list);
+    } else if (e.rrule !== null) {
+      masters.set(e.uid, e);
+    } else {
+      singles.push(e);
+    }
+  }
+
+  const candidates: { e: RawEvent; m: Meeting }[] = [];
+  for (const e of singles) {
+    candidates.push({ e, m: to_meeting(e, instant(e.start), null) });
+  }
+  for (const master of masters.values()) {
+    const ovs = overrides.get(master.uid) ?? [];
+    for (const t of expand(master, opts.from - DAY, opts.until)) {
+      const ov = ovs.find((o) => Math.abs(instant(o.recurrence_id as DateValue) - t) < 1000);
+      if (ov !== undefined) {
+        candidates.push({ e: ov, m: to_meeting(ov, instant(ov.start), t) });
+      } else {
+        candidates.push({ e: master, m: to_meeting(master, t, t) });
+      }
+    }
+  }
+  // Overrides whose master is not in the feed.
+  for (const [uid, ovs] of overrides) {
+    if (masters.has(uid)) {
+      continue;
+    }
+    for (const ov of ovs) {
+      const original = instant(ov.recurrence_id as DateValue);
+      candidates.push({ e: ov, m: to_meeting(ov, instant(ov.start), original) });
+    }
+  }
+
+  // Deduplicate by UID + start, keeping the highest SEQUENCE.
+  const best = new Map<string, { e: RawEvent; m: Meeting }>();
+  for (const c of candidates) {
+    const k = `${c.m.uid}@${Math.floor(c.m.start / 1000)}`;
+    const prev = best.get(k);
+    if (prev === undefined || c.e.sequence > prev.e.sequence) {
+      best.set(k, c);
+    }
+  }
+  const out: Meeting[] = [];
+  for (const c of best.values()) {
+    if (c.e.cancelled) {
+      continue;
+    }
+    if (c.m.end < opts.from || c.m.start > opts.until) {
+      continue;
+    }
+    out.push(c.m);
+  }
+  out.sort((a, b) => a.start - b.start);
+  return out;
+}
