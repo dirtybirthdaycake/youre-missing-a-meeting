@@ -9,14 +9,22 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
-// Payload is the structured data passed to format functions.
+// Payload is the structured data passed to format functions. It carries a
+// reminder, or a calendar change when Change is set.
 type Payload struct {
 	Reminder calendar.Reminder
+	Change   *calendar.Change
 	Now      time.Time
 }
 
+// change_title is the headline of a change alert.
+const change_title = "Calendar change"
+
 // Format builds a JSON body for the given webhook format.
 func Format(format config.WebhookFormat, p Payload) ([]byte, error) {
+	if p.Change != nil {
+		return format_change(format, *p.Change, p.Now)
+	}
 	switch format {
 	case config.FormatDiscord:
 		return formatDiscord(p)
@@ -32,6 +40,7 @@ func Format(format config.WebhookFormat, p Payload) ([]byte, error) {
 func formatGenericJSON(p Payload) ([]byte, error) {
 	m := p.Reminder.Meeting
 	body := map[string]any{
+		"kind":                "reminder",
 		"summary":             m.Summary,
 		"start":               m.Start.Format(time.RFC3339),
 		"end":                 m.End.Format(time.RFC3339),
@@ -85,6 +94,46 @@ func formatNtfy(p Payload) ([]byte, error) {
 		"message":  p.Reminder.Body(),
 		"priority": 4,
 		"tags":     []string{"calendar"},
+	}
+	return json.Marshal(body)
+}
+
+// format_change builds the body for a change alert. JSON payloads say
+// "kind": "change" so receivers can tell them from reminders.
+func format_change(format config.WebhookFormat, c calendar.Change, now time.Time) ([]byte, error) {
+	text := c.Text(now)
+	switch format {
+	case config.FormatDiscord:
+		return json.Marshal(map[string]string{"content": text})
+	case config.FormatSlack:
+		return json.Marshal(map[string]string{"text": text})
+	case config.FormatNtfy:
+		return json.Marshal(map[string]any{
+			"title":    change_title,
+			"message":  text,
+			"priority": 4,
+			"tags":     []string{"calendar"},
+		})
+	}
+	body := map[string]any{
+		"kind":        "change",
+		"change":      string(c.Kind),
+		"message":     text,
+		"summary":     c.Summary,
+		"start":       c.Start.Format(time.RFC3339),
+		"end":         c.End.Format(time.RFC3339),
+		"occurrences": c.Count,
+		"free_busy":   c.IsFreeBusy,
+	}
+	if c.Kind == calendar.ChangeMoved {
+		body["previous_start"] = c.PrevStart.Format(time.RFC3339)
+		body["previous_end"] = c.PrevEnd.Format(time.RFC3339)
+	}
+	if c.Kind == calendar.ChangeRenamed {
+		body["previous_summary"] = c.PrevSummary
+	}
+	if c.Kind == calendar.ChangeLocationChanged {
+		body["location"] = c.Location
 	}
 	return json.Marshal(body)
 }

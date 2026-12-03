@@ -198,6 +198,7 @@ func SaveSettings(ef *EnvFile, s Settings, path string) error {
 type calendar_env_keys struct {
 	url, name, reminder, skip_free, skip_all_day, muted, bearer, username, password string
 	free_busy, free_busy_include_away, free_busy_first_only, labels                 string
+	change_alerts                                                                   string
 }
 
 // calendar_keys returns the keys for calendar n (1-indexed). The first
@@ -219,6 +220,7 @@ func calendar_keys(n int) calendar_env_keys {
 			free_busy_include_away: "OUTLOOK_ALERTS_CALENDAR_FREEBUSY_INCLUDE_AWAY",
 			free_busy_first_only:   "OUTLOOK_ALERTS_CALENDAR_FREEBUSY_FIRST_ONLY",
 			labels:                 "OUTLOOK_ALERTS_CALENDAR_LABELS",
+			change_alerts:          "OUTLOOK_ALERTS_CALENDAR_CHANGE_ALERTS",
 		}
 	}
 	p := fmt.Sprintf("OUTLOOK_ALERTS_CALENDAR_%d_", n)
@@ -237,13 +239,14 @@ func calendar_keys(n int) calendar_env_keys {
 		free_busy_include_away: p + "FREEBUSY_INCLUDE_AWAY",
 		free_busy_first_only:   p + "FREEBUSY_FIRST_ONLY",
 		labels:                 p + "LABELS",
+		change_alerts:          p + "CHANGE_ALERTS",
 	}
 }
 
 func (k calendar_env_keys) all() []string {
 	return []string{
 		k.url, k.name, k.reminder, k.skip_free, k.skip_all_day, k.muted, k.bearer, k.username, k.password,
-		k.free_busy, k.free_busy_include_away, k.free_busy_first_only, k.labels,
+		k.free_busy, k.free_busy_include_away, k.free_busy_first_only, k.labels, k.change_alerts,
 	}
 }
 
@@ -270,6 +273,8 @@ func settingsFromEnv(ef *EnvFile) Settings {
 			IncludeAway:       parseBool(ef.get(k.free_busy_include_away)),
 			FirstOfBackToBack: parseBool(ef.get(k.free_busy_first_only)),
 			Labels:            parseLabelRules(ef.get(k.labels)),
+			// On unless explicitly turned off.
+			NoChangeAlerts: ef.get(k.change_alerts) != "" && !parseBool(ef.get(k.change_alerts)),
 		}
 		if rem := ef.get(k.reminder); rem != "" {
 			c.ReminderMinutes = parseIntList(rem)
@@ -332,6 +337,12 @@ func settingsFromEnv(ef *EnvFile) Settings {
 	if v := ef.get("OUTLOOK_ALERTS_DAILY_AGENDA_TIME"); v != "" {
 		s.DailyAgendaTime = v
 	}
+	if v := ef.get("OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			s.ChangeWindowHours = n
+		}
+	}
+	s.ChangeAlertDetails = parseBool(ef.get("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS"))
 	return s
 }
 
@@ -358,6 +369,11 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 		setOrDelete(k.free_busy_include_away, format_optional_bool(c.IncludeAway))
 		setOrDelete(k.free_busy_first_only, format_optional_bool(c.FirstOfBackToBack))
 		setOrDelete(k.labels, formatLabelRules(c.Labels))
+		change_alerts := ""
+		if c.NoChangeAlerts {
+			change_alerts = "false"
+		}
+		setOrDelete(k.change_alerts, change_alerts)
 	}
 
 	writeWebhook := func(urlKey, fmtKey, headersKey, calsKey string, w WebhookConfig) {
@@ -404,6 +420,12 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	ef.set("OUTLOOK_ALERTS_START_AT_LOGIN", formatBool(s.StartAtLogin))
 	ef.set("OUTLOOK_ALERTS_DAILY_AGENDA", formatBool(s.DailyAgendaEnabled))
 	setOrDelete("OUTLOOK_ALERTS_DAILY_AGENDA_TIME", s.DailyAgendaTime)
+	change_window := ""
+	if s.ChangeWindowHours > 0 && s.ChangeWindowHours != DefaultChangeWindowHours {
+		change_window = strconv.Itoa(s.ChangeWindowHours)
+	}
+	setOrDelete("OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS", change_window)
+	setOrDelete("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS", format_optional_bool(s.ChangeAlertDetails))
 }
 
 // ---- parse helpers ----

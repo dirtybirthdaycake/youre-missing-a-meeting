@@ -27,8 +27,11 @@ type rawEvent struct {
 	rrule        string
 	exdates      []time.Time
 	recurrenceID time.Time // non-zero means this is an override
-	sequence     int
-	description  string
+	// original_start identifies an occurrence of a recurring event: its
+	// RECURRENCE-ID, or the start the rule gave it. Zero for single events.
+	original_start time.Time
+	sequence       int
+	description    string
 }
 
 // Parse converts raw .ics bytes into a list of Meetings.
@@ -81,12 +84,22 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 			Sequence:    re.sequence,
 
 			is_placeholder: is_placeholder_event(re),
+			occurrence:     occurrence_id(re),
 		})
 	}
 	sort.SliceStable(meetings, func(i, j int) bool {
 		return meetings[i].Start.Before(meetings[j].Start)
 	})
 	return meetings, nil
+}
+
+// occurrence_id is "" for a single event and the original start of an
+// occurrence otherwise, so a moved occurrence still matches its old self.
+func occurrence_id(re rawEvent) string {
+	if re.original_start.IsZero() {
+		return ""
+	}
+	return re.original_start.UTC().Format("20060102T150405Z")
 }
 
 func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent, error) {

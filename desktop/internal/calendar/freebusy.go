@@ -79,6 +79,7 @@ func ApplyFreeBusy(meetings []Meeting, cal config.CalendarConfig, cal_idx int) [
 		// publish. A block has no content beyond its slot, so the slot is its
 		// identity; that keeps sent-reminder state and snoozes stable.
 		m.UID = fmt.Sprintf("freebusy-%d-%d-%d", cal_idx, m.Start.Unix(), m.End.Unix())
+		m.occurrence = "" // the slot is the whole identity
 		m.Summary = block_name(m, cal, cal_name)
 		out = append(out, m)
 	}

@@ -30,6 +30,9 @@ type CalendarConfig struct {
 	FirstOfBackToBack bool
 	// Labels name recurring free/busy slots.
 	Labels []LabelRule
+	// NoChangeAlerts turns off added/moved/cancelled alerts for this
+	// calendar; they are on by default.
+	NoChangeAlerts bool
 	// Auth credentials — at most one of BearerToken or Username/Password is used.
 	BearerToken string // sent as Authorization: Bearer <token>
 	Username    string // HTTP Basic Auth username
@@ -55,7 +58,15 @@ type Settings struct {
 	StartAtLogin         bool
 	DailyAgendaEnabled   bool
 	DailyAgendaTime      string // "HH:MM" 24-hour local time; default "08:00"
+	// ChangeWindowHours limits change alerts (added, moved, cancelled) to
+	// meetings starting within this many hours; default 24.
+	ChangeWindowHours int
+	// ChangeAlertDetails also alerts on renames and location changes.
+	ChangeAlertDetails bool
 }
+
+// DefaultChangeWindowHours is used when ChangeWindowHours is not set.
+const DefaultChangeWindowHours = 24
 
 // DefaultSettings returns a Settings with safe defaults.
 func DefaultSettings() Settings {
@@ -64,5 +75,6 @@ func DefaultSettings() Settings {
 		LateWindowMinutes:    10,
 		DesktopNotifications: true,
 		DailyAgendaTime:      "08:00",
+		ChangeWindowHours:    DefaultChangeWindowHours,
 	}
 }

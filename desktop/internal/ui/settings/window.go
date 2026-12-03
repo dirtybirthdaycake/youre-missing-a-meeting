@@ -189,6 +189,9 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 	mute_check := widget.NewCheck("Mute alerts from this calendar", nil)
 	mute_check.SetChecked(cal.Muted)
 
+	change_check := widget.NewCheck("Alert me when meetings are added, moved or cancelled", nil)
+	change_check.SetChecked(!cal.NoChangeAlerts)
+
 	// Advanced fields
 	skip_free := widget.NewCheck("Skip free / tentative meetings", nil)
 	skip_free.SetChecked(cal.SkipFree)
@@ -237,6 +240,7 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 		widget.NewFormItem("Name", name_entry),
 		widget.NewFormItem("Remind me", reminder_row),
 		widget.NewFormItem("", mute_check),
+		widget.NewFormItem("", change_check),
 	)
 
 	content := container.NewVBox(basic_form, accordion)
@@ -258,6 +262,7 @@ func show_calendar_dialog(win fyne.Window, cal *config.CalendarConfig, title str
 			cal.ReminderMinutes = []int{5}
 		}
 		cal.Muted = mute_check.Checked
+		cal.NoChangeAlerts = !change_check.Checked
 		cal.SkipFree = skip_free.Checked
 		cal.SkipAllDay = skip_all_day.Checked
 		cal.FreeBusy = free_busy_mode(free_busy_select.Selected)
@@ -670,10 +675,24 @@ func build_general_tab(a fyne.App, win fyne.Window, s *state) *fyne.Container {
 		}
 	}
 
+	change_window_entry := widget.NewEntry()
+	change_window_entry.SetText(strconv.Itoa(s.cfg.ChangeWindowHours))
+	change_window_entry.OnChanged = func(v string) {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			s.cfg.ChangeWindowHours = n
+		}
+	}
+	change_details_check := widget.NewCheck("Also alert on renames and location changes", func(v bool) {
+		s.cfg.ChangeAlertDetails = v
+	})
+	change_details_check.SetChecked(s.cfg.ChangeAlertDetails)
+
 	adv_form := widget.NewForm(
 		widget.NewFormItem("Timezone", tz_entry),
 		widget.NewFormItem("Check every (s)", interval_entry),
 		widget.NewFormItem("Late window (min)", late_window_entry),
+		widget.NewFormItem("Change alerts for next (h)", change_window_entry),
+		widget.NewFormItem("", change_details_check),
 	)
 	accordion := widget.NewAccordion(widget.NewAccordionItem("Advanced", adv_form))
 

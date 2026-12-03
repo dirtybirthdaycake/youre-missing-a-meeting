@@ -46,6 +46,19 @@ type Meeting struct {
 	// is_placeholder is true when the event carried nothing but a
 	// placeholder title ("Busy", "Tentative", ...) and times.
 	is_placeholder bool
+	// occurrence tells occurrences of one recurring event apart; see
+	// occurrence_id.
+	occurrence string
+}
+
+// MatchID identifies a meeting across fetches: UID plus RECURRENCE-ID (or the
+// occurrence's original start). Unlike Key it does not change when the
+// meeting moves.
+func (m Meeting) MatchID() string {
+	if m.occurrence == "" {
+		return m.UID
+	}
+	return m.UID + "|" + m.occurrence
 }
 
 // Key identifies one occurrence of a meeting. Every occurrence of a recurring

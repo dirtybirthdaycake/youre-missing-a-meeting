@@ -184,3 +184,48 @@ func TestFormatNtfy_FreeBusy(t *testing.T) {
 		t.Errorf("ntfy body = %s", s)
 	}
 }
+
+func TestFormat_ChangeJSON(t *testing.T) {
+	now := time.Date(2026, time.December, 8, 9, 0, 0, 0, time.Local)
+	c := calendar.Change{
+		Kind: calendar.ChangeMoved, Summary: "Standup", Count: 1,
+		Start: now.Add(90 * time.Minute), End: now.Add(2 * time.Hour),
+		PrevStart: now.Add(time.Hour), PrevEnd: now.Add(90 * time.Minute),
+	}
+	data, err := Format(config.FormatJSON, Payload{Change: &c, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err = json.Unmarshal(data, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["kind"] != "change" || body["change"] != "moved" || body["previous_start"] == nil {
+		t.Errorf("change payload = %s", data)
+	}
+	if body["message"] != "Moved: Standup today 10:00 AM → 10:30 AM" {
+		t.Errorf("message = %v", body["message"])
+	}
+}
+
+func TestFormat_ReminderJSONHasKind(t *testing.T) {
+	data, err := Format(config.FormatJSON, Payload{Reminder: makeReminder("Standup", 5), Now: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"kind":"reminder"`) {
+		t.Errorf("reminder payload should be labelled, got %s", data)
+	}
+}
+
+func TestFormat_ChangeSlack(t *testing.T) {
+	now := time.Date(2026, time.December, 8, 9, 0, 0, 0, time.Local)
+	c := calendar.Change{Kind: calendar.ChangeCancelled, Summary: "1:1", Count: 1, Start: now.Add(6 * time.Hour), End: now.Add(7 * time.Hour)}
+	data, err := Format(config.FormatSlack, Payload{Change: &c, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `{"text":"Cancelled: 1:1 today at 3:00 PM"}` {
+		t.Errorf("slack body = %s", data)
+	}
+}

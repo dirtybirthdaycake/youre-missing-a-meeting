@@ -19,6 +19,7 @@ func expandRecurrences(events []rawEvent) []rawEvent {
 
 	for _, ev := range events {
 		if !ev.recurrenceID.IsZero() {
+			ev.original_start = ev.recurrenceID
 			overrides[ev.uid] = append(overrides[ev.uid], ev)
 			continue
 		}
@@ -83,6 +84,7 @@ func expandMaster(master rawEvent, from, until time.Time) []rawEvent {
 		occ := master
 		occ.start = t
 		occ.end = t.Add(duration)
+		occ.original_start = t
 		occ.rrule = "" // expanded occurrence is not itself recurring
 		occ.exdates = nil
 		out = append(out, occ)

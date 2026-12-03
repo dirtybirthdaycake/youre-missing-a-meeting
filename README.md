@@ -50,6 +50,7 @@ Tray menu (macOS / Windows / Linux)
 | **Single-instance lock** | A second launch exits instead of sending every reminder twice |
 | **Smart polling** | Next fetch is scheduled relative to the nearest upcoming meeting |
 | **Pause alerts** | Silences desktop and webhook alerts for 30 minutes, 1 hour, the rest of today, or until resumed. The pause survives a restart |
+| **Change alerts** | Tells you when a meeting in the next 24 hours is added, moved or cancelled, including changes made while the app was closed |
 
 ---
 
@@ -93,7 +94,7 @@ Settings are stored in a `.env` file. The app looks next to the executable, then
 | Linux | `$XDG_CONFIG_HOME/youre-missing-a-meeting/.env` or `~/.config/youre-missing-a-meeting/.env` |
 | Windows | `%APPDATA%\youre-missing-a-meeting\.env` |
 
-The same directory holds `state.json` (reminders already sent), `snooze.json`, `pause.json` (only while alerts are paused), and `ymm.log`. The Windows build has no console window, so `ymm.log` is the place to look when something misbehaves.
+The same directory holds `state.json` (reminders already sent), `snooze.json`, `pause.json` (only while alerts are paused), `snapshot.json` (each calendar's last fetch, for change alerts), and `ymm.log`. The Windows build has no console window, so `ymm.log` is the place to look when something misbehaves.
 
 You can also pass `--env /path/to/.env` to load a specific file, or use the **Settings** window in the tray menu.
 
@@ -148,6 +149,13 @@ OUTLOOK_ALERTS_TIMEZONE=America/New_York
 # How long after its scheduled time a missed reminder is still delivered
 # (e.g. after the laptop wakes from sleep). Default 10.
 OUTLOOK_ALERTS_LATE_WINDOW_MINUTES=10
+
+# Change alerts (added, moved, cancelled) cover meetings starting within this
+# many hours. Default 24. Turn them off per calendar with
+# OUTLOOK_ALERTS_CALENDAR_CHANGE_ALERTS=false (or ..._CALENDAR_N_CHANGE_ALERTS).
+OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS=24
+# Also alert when a meeting is renamed or its location changes.
+OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS=false
 ```
 
 For ntfy, use the topic URL (`https://ntfy.sh/my-topic`) as the webhook URL.

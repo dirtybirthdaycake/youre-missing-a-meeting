@@ -73,12 +73,19 @@ type Engine struct {
 	snoozed       map[string]time.Time // Meeting.Key() → remind again at
 	snooze_file   string               // path for persistent snooze state; "" = no persistence
 	agendaSentDay int                  // day-of-year when daily agenda was last sent
+
+	// Change alerts. Loop goroutine only.
+	snapshots       map[string]calendar.Snapshot // calendar_fingerprint → last view
+	snapshot_file   string
+	saved_snapshots []byte // what is on disk, to skip identical writes
+	pending_changes []calendar.Change
 }
 
 // New creates an Engine. notify may be nil (desktop notifications will be skipped).
 // snooze_file is the path to a JSON file used to persist snooze state across restarts;
 // pass an empty string to disable persistence. The pause is persisted to
-// pause.json in the same directory.
+// pause.json in the same directory, and calendar snapshots for change alerts
+// to snapshot.json.
 func New(settings config.Settings, state *calendar.State, notify NotifyFunc, snooze_file string) *Engine {
 	e := &Engine{
 		settings:    settings,
@@ -87,12 +94,16 @@ func New(settings config.Settings, state *calendar.State, notify NotifyFunc, sno
 		wake:        make(chan struct{}, 1),
 		snoozed:     make(map[string]time.Time),
 		snooze_file: snooze_file,
+		snapshots:   make(map[string]calendar.Snapshot),
 	}
 	if snooze_file != "" {
-		e.pause_file = filepath.Join(filepath.Dir(snooze_file), pause_file_name)
+		dir := filepath.Dir(snooze_file)
+		e.pause_file = filepath.Join(dir, pause_file_name)
+		e.snapshot_file = filepath.Join(dir, snapshot_file_name)
 	}
 	e.load_snooze()
 	e.load_pause()
+	e.load_snapshots()
 	return e
 }
 
@@ -281,6 +292,11 @@ func (e *Engine) tick(ctx context.Context) {
 
 	now := time.Now()
 	e.clear_expired_pause(now)
+	changes := e.pending_changes
+	e.pending_changes = nil
+	for _, c := range changes {
+		e.dispatch_change(ctx, c, now)
+	}
 	reminders := calendar.PendingReminders(meetings, now, e.settings, e.state.HasSent)
 	for _, r := range reminders {
 		e.dispatch(ctx, r)
@@ -317,7 +333,10 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 			continue
 		}
 		e.by_calendar[i] = meetings
+		e.compare_calendar(i, cal, meetings, time.Now())
 	}
+	e.forget_removed_calendars()
+	e.save_snapshots()
 
 	var all []calendar.Meeting
 	for _, meetings := range e.by_calendar {
