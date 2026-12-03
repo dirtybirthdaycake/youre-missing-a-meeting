@@ -1,6 +1,11 @@
 # systemd unit for the headless reminder service.
-# Install: copy ymmd to /usr/local/bin, settings to /etc/ymmd/ymmd.env, then
+# Install: copy ymmd to /usr/local/bin and your settings (the .env the desktop
+# app writes, OUTLOOK_ALERTS_* keys) to /etc/ymmd/ymmd.env, then
+#   sudo chown root:root /etc/ymmd/ymmd.env && sudo chmod 600 /etc/ymmd/ymmd.env
 #   sudo cp ymmd.service /etc/systemd/system/ && sudo systemctl enable --now ymmd
+# The file holds feed tokens, passwords and webhook URLs, so keep it 0600.
+# systemd reads it as root (EnvironmentFile=) and hands the values to ymmd as
+# environment variables; the dynamic service user never opens the file.
 [Unit]
 Description=You're Missing a Meeting (headless reminders)
 Wants=network-online.target
@@ -10,7 +15,8 @@ After=network-online.target
 DynamicUser=yes
 StateDirectory=ymmd
 Environment=YMM_STATE_DIR=/var/lib/ymmd
-ExecStart=/usr/local/bin/ymmd --config /etc/ymmd/ymmd.env --listen 127.0.0.1:8080
+EnvironmentFile=/etc/ymmd/ymmd.env
+ExecStart=/usr/local/bin/ymmd --listen 127.0.0.1:8080
 Restart=on-failure
 RestartSec=30
 NoNewPrivileges=yes

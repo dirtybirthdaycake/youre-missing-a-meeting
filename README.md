@@ -321,6 +321,15 @@ docker run -d --env-file .env -v ymmd-state:/state -p 127.0.0.1:8080:8080 ghcr.i
 
 Release archives named `ymmd_*` hold static binaries for Linux (amd64, arm64, armv7), macOS and Windows. `desktop/deploy/` has a `docker-compose.yml` and a systemd unit.
 
+The systemd unit loads `/etc/ymmd/ymmd.env` with `EnvironmentFile=`, so systemd reads it as root and ymmd gets the values as environment variables. The file holds feed tokens, passwords and webhook URLs, so keep it private:
+
+```bash
+sudo install -D -m 600 -o root -g root .env /etc/ymmd/ymmd.env
+sudo cp desktop/deploy/ymmd.service /etc/systemd/system/ && sudo systemctl enable --now ymmd
+```
+
+A `.env` saved by the desktop app loads as is, including values with spaces or quotes. If you edit it by hand, put any value containing a backslash in double quotes and write each backslash as `\\`.
+
 ### Hosted mode (Cloudflare Worker)
 
 For phone reminders with nothing installed anywhere, deploy [`hosted/cloudflare-worker`](hosted/cloudflare-worker/README.md) to your own free Cloudflare account with one click. Your calendar URL is stored as an encrypted secret in your account only.
