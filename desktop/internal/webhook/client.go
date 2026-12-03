@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -25,17 +28,20 @@ const (
 var initRetryDelay = time.Second
 
 // Send posts payload to the webhook described by cfg.
-// It retries on rate-limit (429) and server errors (5xx) with exponential
-// backoff, and gives up immediately on shutdown or non-retryable errors.
+// It retries on rate-limit (429), server errors (5xx) and transport failures
+// (DNS, connection refused or reset, timeouts) with exponential backoff, and
+// gives up immediately on shutdown or non-retryable errors.
 func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 	client := &http.Client{Timeout: requestTimeout}
 	delay := initRetryDelay
+	var lastErr error
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				// Keep the last failure so callers see why delivery was retried.
+				return fmt.Errorf("%w (last attempt: %v)", ctx.Err(), lastErr)
 			case <-time.After(delay):
 			}
 			delay *= 2
@@ -48,10 +54,18 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 		if err == nil {
 			return nil
 		}
+		lastErr = err
+
+		if ctx.Err() != nil {
+			return err
+		}
 
 		var httpErr *httpError
 		if !asHTTPError(err, &httpErr) {
-			return err // non-HTTP error (network, etc.); retry
+			if isTransientNetworkError(err) {
+				continue
+			}
+			return err // bad URL, ntfy config, etc.: retrying cannot help
 		}
 
 		if httpErr.statusCode == http.StatusTooManyRequests {
@@ -67,7 +81,31 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 		// 4xx (not 429): give up.
 		return fmt.Errorf("webhook rejected: %d", httpErr.statusCode)
 	}
-	return fmt.Errorf("webhook: exceeded %d retries", maxRetries)
+	return fmt.Errorf("webhook: exceeded %d retries: %w", maxRetries, lastErr)
+}
+
+// isTransientNetworkError reports whether err is a transport failure that may
+// succeed on retry, such as a DNS failure, a refused or reset connection or a
+// timeout, which are common right after the machine wakes from sleep. Errors
+// that can never succeed (an unsupported URL scheme, a cancelled context) are
+// not transient.
+func isTransientNetworkError(err error) bool {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return false
+	}
+	inner := urlErr.Err
+	if errors.Is(inner, context.Canceled) {
+		return false
+	}
+	if errors.Is(inner, io.EOF) || errors.Is(inner, io.ErrUnexpectedEOF) ||
+		strings.Contains(inner.Error(), "server closed idle connection") {
+		// The server or a proxy closed the connection before responding.
+		// net/http reports the latter with an unexported error value.
+		return true
+	}
+	var netErr net.Error
+	return errors.As(inner, &netErr)
 }
 
 func doSend(ctx context.Context, client *http.Client, cfg config.WebhookConfig, payload []byte) error {

@@ -54,8 +54,11 @@ func TestDispatch_WebhookSendFails(t *testing.T) {
 		Meeting:       calendar.Meeting{UID: "uid-wh-fail", Summary: "Webhook Fail Meeting", CalendarIdx: 0},
 		MinutesBefore: 5,
 	}
-	// Should not panic; logs the error and continues.
-	e.dispatch(context.Background(), r)
+	// Should not panic; logs the error and continues. Bound the retries so the
+	// test does not wait out the full backoff.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	e.dispatch(ctx, r)
 }
 
 func TestDispatch_WebhookCalendarIdxFiltered(t *testing.T) {
