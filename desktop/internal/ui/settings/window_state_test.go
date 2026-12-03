@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -160,6 +161,84 @@ func TestSaver_NewerChangeWinsOverFinishedSave(t *testing.T) {
 	}
 }
 
+// queued_saves makes three saves while on_save is slow, and returns the queued
+// save goroutines (not yet started), the names on_save wrote, and a release for
+// the slow first save. The first save is already running and holds save_mu.
+func queued_saves(t *testing.T) (s *state, queued []func(), written func() []string, release func()) {
+	t.Helper()
+	old_async, old_ui, old_after := run_async, run_on_ui, after
+	t.Cleanup(func() { run_async, run_on_ui, after = old_async, old_ui, old_after })
+	var ui sync.Mutex // stands in for the Fyne goroutine
+	run_on_ui = func(f func()) { ui.Lock(); defer ui.Unlock(); f() }
+	after = func(time.Duration, func()) {}
+	var async []func()
+	run_async = func(f func()) { async = append(async, f) }
+
+	var mu sync.Mutex
+	var names []string
+	gate := make(chan struct{})
+	started := make(chan struct{})
+	s = new_test_state(t, sample_settings(), func(c config.Settings) error {
+		mu.Lock()
+		first := len(names) == 0
+		names = append(names, c.Calendars[0].Name)
+		mu.Unlock()
+		if first {
+			close(started)
+			<-gate // a slow write (antivirus scan, network home directory)
+		}
+		return nil
+	})
+	for _, name := range []string{"One", "Two", "Three"} {
+		run_on_ui(func() {
+			s.cfg.Calendars[0].Name = name
+			s.changed()
+			s.saver.flush()
+		})
+	}
+	if len(async) != 3 {
+		t.Fatalf("queued %d saves, want 3", len(async))
+	}
+	done := make(chan struct{})
+	go func() { async[0](); close(done) }()
+	<-started
+	written = func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), names...) }
+	release = func() { close(gate); <-done }
+	return s, async[1:], written, release
+}
+
+func TestSaver_DropsSaveOlderThanOneWritten(t *testing.T) {
+	_, queued, written, release := queued_saves(t)
+	release()
+	// The lock is free again; the newest save takes it before the older one,
+	// as a non-FIFO mutex may let it.
+	queued[1]()
+	queued[0]()
+	got := written()
+	if len(got) != 2 || got[len(got)-1] != "Three" {
+		t.Fatalf("on_save wrote %v, want the newest (Three) last and Two dropped", got)
+	}
+}
+
+func TestSaver_QueuedSavesEndWithNewest(t *testing.T) {
+	s, queued, written, release := queued_saves(t)
+	var wg sync.WaitGroup
+	for _, f := range queued {
+		wg.Add(1)
+		go func() { defer wg.Done(); f() }()
+	}
+	release()
+	wg.Wait()
+	if got := written(); got[len(got)-1] != "Three" {
+		t.Fatalf("on_save wrote %v, want the newest (Three) last", got)
+	}
+	run_on_ui(func() {
+		if s.saver.indicator.State != w.Saved {
+			t.Errorf("indicator = %v, want Saved", s.saver.indicator.State)
+		}
+	})
+}
+
 func TestSaver_InvalidSettingsAreNotSaved(t *testing.T) {
 	called := false
 	s := new_test_state(t, sample_settings(), func(config.Settings) error {
@@ -178,6 +257,11 @@ func TestSaver_InvalidSettingsAreNotSaved(t *testing.T) {
 }
 
 func TestSaver_FlushSavesPending(t *testing.T) {
+	// Keep the real save goroutine, but not the debounce timer: it would fire
+	// on its own goroutine after the test and race with flush on sv.gen.
+	old_after := after
+	after = func(time.Duration, func()) {}
+	t.Cleanup(func() { after = old_after })
 	done := make(chan struct{}, 1)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error {
 		done <- struct{}{}

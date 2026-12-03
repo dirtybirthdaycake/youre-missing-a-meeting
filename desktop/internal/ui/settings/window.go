@@ -265,7 +265,10 @@ type saver struct {
 
 	gen     int // bumped on every change; a debounce only saves if still current
 	pending bool
+	seq     int // numbers each save in the order it was made (Fyne goroutine)
+
 	save_mu sync.Mutex // serialises on_save calls
+	written int        // seq of the newest save handed to on_save; guarded by save_mu
 }
 
 func new_saver(on_save OnSaveFunc, indicator *w.SavedIndicator, snapshot func() config.Settings) *saver {
@@ -299,9 +302,19 @@ func (sv *saver) save_now() {
 		sv.indicator.SetState(w.SaveFailed, friendly_error(errs[0]))
 		return
 	}
+	sv.seq++
+	seq := sv.seq
 	on_ui := run_on_ui // read on the UI goroutine, not from the save goroutine
 	run_async(func() {
+		// Go mutexes are not FIFO: when saves queue behind a slow one they
+		// can take the lock in any order, so drop any save older than the
+		// one already written rather than overwrite newer settings.
 		sv.save_mu.Lock()
+		if seq < sv.written {
+			sv.save_mu.Unlock()
+			return // the newer save reports the outcome
+		}
+		sv.written = seq
 		err := sv.on_save(cfg)
 		sv.save_mu.Unlock()
 		on_ui(func() {
