@@ -101,14 +101,16 @@ run_done:
 
   StrCmp $0 $INSTDIR keys
 
-  ; Carry over a .env kept next to the old executable to the per-user
-  ; settings folder (see settingsDir in internal/config/find.go); the install
-  ; folder is not writable without elevation. The original is left in place,
-  ; which also keeps the old folder from being removed.
+  ; Carry over a .env kept next to the old executable by putting a copy next
+  ; to the new one. Do not copy it to $APPDATA: the installer runs elevated,
+  ; possibly as a different (admin) account, so $APPDATA may be the wrong
+  ; user's profile. On first run the app finds this read-only copy and copies
+  ; it to the settings folder of the user actually running it (see
+  ; writableEnvFile in internal/config/find.go). The original is left in
+  ; place, which also keeps the old folder from being removed.
   IfFileExists "$0\.env" 0 env_done
-  IfFileExists "$APPDATA\youre-missing-a-meeting\.env" env_done
-  CreateDirectory "$APPDATA\youre-missing-a-meeting"
-  CopyFiles /SILENT "$0\.env" "$APPDATA\youre-missing-a-meeting"
+  IfFileExists "$INSTDIR\.env" env_done
+  CopyFiles /SILENT "$0\.env" "$INSTDIR"
 env_done:
 
   Delete /REBOOTOK "$0\${APP_EXE}"
