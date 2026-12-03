@@ -68,7 +68,7 @@ jobs:
       - name: Package as .app bundle
         working-directory: desktop
         run: |
-          APP="YoureM​issingAMeeting.app"
+          APP="YoureMissingAMeeting.app"
           mkdir -p "$APP/Contents/MacOS"
           mkdir -p "$APP/Contents/Resources"
           cp ymm "$APP/Contents/MacOS/ymm"
@@ -123,7 +123,7 @@ jobs:
       - name: Package as .app bundle
         working-directory: desktop
         run: |
-          APP="YoureM​issingAMeeting.app"
+          APP="YoureMissingAMeeting.app"
           mkdir -p "$APP/Contents/MacOS"
           mkdir -p "$APP/Contents/Resources"
           cp ymm "$APP/Contents/MacOS/ymm"
