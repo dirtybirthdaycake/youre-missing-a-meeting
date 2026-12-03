@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,12 +15,16 @@ const appName = "youre-missing-a-meeting"
 //  1. Next to the executable
 //  2. Current working directory
 //  3. OS user-settings directory (created if necessary)
+//
+// A file found in 1 or 2 whose folder cannot be written to (for example a
+// .env next to ymm.exe in Program Files) is copied to the user-settings
+// directory once, and that copy is returned so settings can be saved.
 func FindEnvFile() (string, error) {
 	// 1. Next to the executable
 	if exe, err := os.Executable(); err == nil {
 		candidate := filepath.Join(filepath.Dir(exe), envFileName)
 		if _, err = os.Stat(candidate); err == nil {
-			return candidate, nil
+			return writableEnvFile(candidate)
 		}
 	}
 
@@ -27,7 +32,7 @@ func FindEnvFile() (string, error) {
 	if cwd, err := os.Getwd(); err == nil {
 		candidate := filepath.Join(cwd, envFileName)
 		if _, err = os.Stat(candidate); err == nil {
-			return candidate, nil
+			return writableEnvFile(candidate)
 		}
 	}
 
@@ -40,6 +45,51 @@ func FindEnvFile() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, envFileName), nil
+}
+
+// dirWritable reports whether files can be created in dir. A variable so
+// tests can simulate a read-only folder even when running as root.
+var dirWritable = isDirWritable
+
+// isDirWritable tries to create and remove a temp file in dir. Saving needs
+// exactly that, since settings are written to a temp file and renamed.
+func isDirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".ymm-write-test.*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	f.Close()
+	os.Remove(name)
+	return true
+}
+
+// writableEnvFile returns found if its folder is writable. Otherwise it
+// returns the .env in the user-settings directory, copying found there first
+// unless a copy already exists (which then holds the newer settings).
+func writableEnvFile(found string) (string, error) {
+	if dirWritable(filepath.Dir(found)) {
+		return found, nil
+	}
+	dir, err := settingsDir()
+	if err != nil {
+		return "", err
+	}
+	user_path := filepath.Join(dir, envFileName)
+	if _, err = os.Stat(user_path); err == nil {
+		return user_path, nil
+	}
+	data, err := os.ReadFile(found)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", found, err)
+	}
+	if err = os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if err = os.WriteFile(user_path, data, 0o600); err != nil {
+		return "", fmt.Errorf("copy %s to %s: %w", found, user_path, err)
+	}
+	return user_path, nil
 }
 
 func settingsDir() (string, error) {

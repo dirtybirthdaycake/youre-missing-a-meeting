@@ -225,6 +225,8 @@ The app looks for `.env` next to the executable, then in the current directory, 
 | Linux | `$XDG_CONFIG_HOME/youre-missing-a-meeting/.env` or `~/.config/youre-missing-a-meeting/.env` |
 | Windows | `%APPDATA%\youre-missing-a-meeting\.env` |
 
+If the `.env` it finds sits in a folder the app cannot write to (such as an install folder under Program Files), it is copied to the per-user settings directory once and that copy is used from then on, so settings can still be saved.
+
 The same directory holds `state.json` (reminders already sent), `snooze.json`, `pause.json` (only while alerts are paused), `snapshot.json` (each calendar's last fetch, for change alerts), and `ymm.log`. The Windows build has no console window, so `ymm.log` is the place to look when something misbehaves.
 
 You can also pass `--env /path/to/.env` to load a specific file.

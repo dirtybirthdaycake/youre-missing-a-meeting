@@ -143,6 +143,122 @@ func TestFindEnvFile_FindsFileinCwd(t *testing.T) {
 	}
 }
 
+// readOnlyDir makes dirWritable report dir as read-only for the test.
+func readOnlyDir(t *testing.T, dir string) {
+	t.Helper()
+	orig := dirWritable
+	t.Cleanup(func() { dirWritable = orig })
+	dirWritable = func(d string) bool {
+		if d == dir {
+			return false
+		}
+		return orig(d)
+	}
+}
+
+func TestWritableEnvFile_WritableDirKeepsFile(t *testing.T) {
+	setConfigDir(t, t.TempDir())
+	found := filepath.Join(t.TempDir(), envFileName)
+	if err := os.WriteFile(found, []byte("A=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := writableEnvFile(found)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != found {
+		t.Errorf("writableEnvFile() = %q, want %q", got, found)
+	}
+}
+
+func TestWritableEnvFile_ReadOnlyDirCopiesToSettingsDir(t *testing.T) {
+	cfg_dir := t.TempDir()
+	setConfigDir(t, cfg_dir)
+	install_dir := t.TempDir()
+	readOnlyDir(t, install_dir)
+	found := filepath.Join(install_dir, envFileName)
+	if err := os.WriteFile(found, []byte("OUTLOOK_ALERTS_X=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := writableEnvFile(found)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(expectedSettingsDir(cfg_dir), envFileName)
+	if got != want {
+		t.Fatalf("writableEnvFile() = %q, want %q", got, want)
+	}
+	data, err := os.ReadFile(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "OUTLOOK_ALERTS_X=1\n" {
+		t.Errorf("copy holds %q, want the original contents", data)
+	}
+
+	// The copy is usable for saving settings.
+	ef, s, err := LoadSettings(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = SaveSettings(ef, s, got); err != nil {
+		t.Errorf("SaveSettings on the copy: %v", err)
+	}
+}
+
+func TestWritableEnvFile_ExistingCopyIsNotOverwritten(t *testing.T) {
+	cfg_dir := t.TempDir()
+	setConfigDir(t, cfg_dir)
+	user_dir := expectedSettingsDir(cfg_dir)
+	if err := os.MkdirAll(user_dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	user_path := filepath.Join(user_dir, envFileName)
+	if err := os.WriteFile(user_path, []byte("A=new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	install_dir := t.TempDir()
+	readOnlyDir(t, install_dir)
+	found := filepath.Join(install_dir, envFileName)
+	if err := os.WriteFile(found, []byte("A=old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := writableEnvFile(found)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != user_path {
+		t.Fatalf("writableEnvFile() = %q, want %q", got, user_path)
+	}
+	data, err := os.ReadFile(user_path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "A=new\n" {
+		t.Errorf("existing copy was overwritten: %q", data)
+	}
+}
+
+func TestIsDirWritable(t *testing.T) {
+	dir := t.TempDir()
+	if !isDirWritable(dir) {
+		t.Errorf("isDirWritable(%q) = false for a temp dir", dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("isDirWritable left %d file(s) behind", len(entries))
+	}
+	if isDirWritable(filepath.Join(dir, "missing")) {
+		t.Error("isDirWritable reported a missing dir as writable")
+	}
+}
+
 // hasSuffix returns true when s ends with suffix (using path separator).
 func hasSuffix(s, suffix string) bool {
 	if len(s) < len(suffix) {
