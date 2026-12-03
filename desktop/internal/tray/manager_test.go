@@ -241,6 +241,15 @@ func TestManager_MeetingItems(t *testing.T) {
 	if children[0].Label != "Open meeting" {
 		t.Errorf("first child = %q", children[0].Label)
 	}
+	found_partner := false
+	for _, c := range children {
+		if c.Label == "Overlaps Overlap" && c.Disabled {
+			found_partner = true
+		}
+	}
+	if !found_partner {
+		t.Error("an overlapping meeting names the meeting it clashes with")
+	}
 	children[0].Action()
 	for _, c := range children {
 		if strings.HasPrefix(c.Label, "Remind me in") {

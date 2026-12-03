@@ -256,7 +256,8 @@ func (m *Manager) meeting_items() []*fyne.MenuItem {
 	for _, meet := range upcoming {
 		meet := meet
 		label := meeting_label(meet, now)
-		if conflicts(meet, upcoming) {
+		overlaps := calendar.Overlapping(meet, upcoming)
+		if len(overlaps) > 0 {
 			label = "[!] " + label
 		}
 
@@ -276,6 +277,11 @@ func (m *Manager) meeting_items() []*fyne.MenuItem {
 				open_url(m.fyneApp, join_url)
 			}))
 			children = append(children, fyne.NewMenuItemSeparator())
+		}
+		if len(overlaps) > 0 {
+			conflict := fyne.NewMenuItem(overlap_label(overlaps), nil)
+			conflict.Disabled = true
+			children = append(children, conflict, fyne.NewMenuItemSeparator())
 		}
 		key := meet.Key()
 		eng := m.eng
@@ -303,17 +309,14 @@ func shown_in_tray(m calendar.Meeting, now time.Time) bool {
 	return !m.IsAllDay && m.End.After(now)
 }
 
-// conflicts reports whether m overlaps with any other meeting in the list.
-func conflicts(m calendar.Meeting, all []calendar.Meeting) bool {
-	for _, other := range all {
-		if other.Key() == m.Key() {
-			continue
-		}
-		if m.Start.Before(other.End) && other.Start.Before(m.End) {
-			return true
-		}
+// overlap_label names the meeting(s) a meeting clashes with:
+// "Overlaps 1:1 with Sam", or "Overlaps Review and 2 more".
+func overlap_label(overlaps []calendar.Meeting) string {
+	label := "Overlaps " + truncate(overlaps[0].Summary, 30)
+	if len(overlaps) > 1 {
+		label += fmt.Sprintf(" and %d more", len(overlaps)-1)
 	}
-	return false
+	return label
 }
 
 func meeting_label(m calendar.Meeting, now time.Time) string {

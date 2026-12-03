@@ -66,6 +66,9 @@ type Engine struct {
 	wg     sync.WaitGroup
 	wake   chan struct{} // nudges the loop to re-evaluate its sleep
 
+	refresh_mu      sync.Mutex
+	refresh_waiters []chan struct{} // closed when the next fetch finishes; see Refresh
+
 	pause_mu      sync.Mutex
 	pause_until   time.Time // zero = not paused; PausedIndefinitely = until resumed
 	pause_file    string    // path for persistent pause state; "" = no persistence
@@ -259,6 +262,7 @@ func (e *Engine) run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+			close_all(e.take_refresh_waiters())
 			return
 		case <-e.wake:
 			timer.Stop()
@@ -268,6 +272,8 @@ func (e *Engine) run(ctx context.Context) {
 }
 
 func (e *Engine) tick(ctx context.Context) {
+	waiters := e.take_refresh_waiters()
+	defer close_all(waiters)
 	e.setStatus(StatusFetching, nil)
 
 	meetings, err := e.fetchAll(ctx)

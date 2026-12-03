@@ -96,10 +96,10 @@ func TestConflicts_FreeBusyBlocks(t *testing.T) {
 	adjacent := block("freebusy-0-b", 30, 30)
 	overlap := block("freebusy-1-c", 15, 30)
 
-	if conflicts(first, []calendar.Meeting{first, adjacent}) {
+	if len(calendar.Overlapping(first, []calendar.Meeting{first, adjacent})) > 0 {
 		t.Error("back-to-back blocks do not conflict")
 	}
-	if !conflicts(first, []calendar.Meeting{first, overlap}) {
+	if len(calendar.Overlapping(first, []calendar.Meeting{first, overlap})) == 0 {
 		t.Error("overlapping blocks conflict, as for full feeds")
 	}
 }
@@ -123,5 +123,16 @@ func TestPauseStatus(t *testing.T) {
 		if got := pause_status(c.until, now); got != c.want {
 			t.Errorf("%s: pause_status = %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestOverlapLabel(t *testing.T) {
+	one := []calendar.Meeting{{Summary: "1:1 with Sam"}}
+	if got := overlap_label(one); got != "Overlaps 1:1 with Sam" {
+		t.Errorf("one = %q", got)
+	}
+	three := []calendar.Meeting{{Summary: "Review"}, {Summary: "a"}, {Summary: "b"}}
+	if got := overlap_label(three); got != "Overlaps Review and 2 more" {
+		t.Errorf("three = %q", got)
 	}
 }

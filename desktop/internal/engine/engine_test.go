@@ -2,8 +2,11 @@ package engine
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -285,4 +288,44 @@ func searchString(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestRefresh_ClosesAfterFetch(t *testing.T) {
+	var fetches atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetches.Add(1)
+		_, _ = w.Write([]byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"))
+	}))
+	defer srv.Close()
+	state, _ := calendar.LoadState(t.TempDir())
+	e := New(config.Settings{CheckIntervalSeconds: 3600, Calendars: []config.CalendarConfig{{URL: srv.URL}}}, state, nil, "")
+	e.Start()
+	defer e.Stop()
+
+	for i := 0; i < 2; i++ {
+		before := fetches.Load()
+		select {
+		case <-e.Refresh():
+		case <-time.After(5 * time.Second):
+			t.Fatal("Refresh never completed")
+		}
+		if fetches.Load() <= before {
+			t.Errorf("refresh %d completed without fetching", i)
+		}
+	}
+}
+
+func TestRefresh_StoppedEngineReleasesWaiters(t *testing.T) {
+	state, _ := calendar.LoadState(t.TempDir())
+	e := New(config.Settings{CheckIntervalSeconds: 3600}, state, nil, "")
+	e.Start()
+	e.Stop()
+	done := e.Refresh()
+	e.Start()
+	e.Stop()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a waiter must be released when the engine stops or ticks")
+	}
 }

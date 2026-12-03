@@ -72,3 +72,21 @@ func (m Meeting) Key() string {
 func (m Meeting) Duration() time.Duration {
 	return m.End.Sub(m.Start)
 }
+
+// Overlapping returns the meetings in all that overlap m in time, excluding m
+// itself and all-day events (which overlap everything and are not conflicts).
+func Overlapping(m Meeting, all []Meeting) []Meeting {
+	var out []Meeting
+	if m.IsAllDay {
+		return out
+	}
+	for _, other := range all {
+		if other.Key() == m.Key() || other.IsAllDay {
+			continue
+		}
+		if m.Start.Before(other.End) && other.Start.Before(m.End) {
+			out = append(out, other)
+		}
+	}
+	return out
+}
