@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -167,6 +168,9 @@ func webhook_url_problem(raw string) string {
 	}
 	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
 		return "Webhook URLs start with https://."
+	}
+	if u, err := url.Parse(raw); err != nil || u.Host == "" {
+		return "This URL has no host. Paste the full link the service gave you."
 	}
 	return ""
 }

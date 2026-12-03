@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,6 +110,23 @@ func TestValidate_WebhookBadURL(t *testing.T) {
 	errs := Validate(s)
 	if len(errs) == 0 {
 		t.Error("expected error for webhook with non-http URL")
+	}
+}
+
+func TestValidate_WebhookNoHost(t *testing.T) {
+	for _, raw := range []string{"https://", "https:///path", "http:///hook"} {
+		s := valid_settings()
+		s.Webhooks = []WebhookConfig{{URL: raw, Format: FormatJSON}}
+		errs := Validate(s)
+		found := false
+		for _, e := range errs {
+			if strings.Contains(e.Error(), "no host") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%q: expected a no-host error, got %v", raw, errs)
+		}
 	}
 }
 

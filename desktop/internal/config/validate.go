@@ -45,6 +45,8 @@ func Validate(s Settings) []error {
 			u, err := url.ParseRequestURI(w.URL)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 				add("%s: URL must be http or https", label)
+			} else if u.Host == "" {
+				add("%s: URL has no host", label)
 			}
 		}
 		switch w.Format {

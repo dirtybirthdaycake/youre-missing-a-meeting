@@ -613,6 +613,10 @@ func TestWebhooksPane(t *testing.T) {
 	if !strings.Contains(texts(root), "Webhook URLs start with https://.|") {
 		t.Error("bad webhook URL")
 	}
+	url.SetText("https:///hook")
+	if !strings.Contains(texts(root), "This URL has no host. Paste the full link the service gave you.|") {
+		t.Error("webhook URL without a host")
+	}
 	url.SetText(srv.URL + "/ok")
 	chip(root, "Discord").Tapped(nil)
 	if s.cfg.Webhooks[0].Format != config.FormatDiscord || !strings.Contains(texts(root), "Discord|") {
@@ -658,7 +662,8 @@ func TestWebhooksPane(t *testing.T) {
 		t.Error("add webhook")
 	}
 	of_type[*w.ExpandableRow](s.pane_host)[0].OnToggle(false)
-	if webhook_url_problem("") == "" || webhook_url_problem("https://x") != "" {
+	if webhook_url_problem("") == "" || webhook_url_problem("https://x") != "" ||
+		webhook_url_problem("https://") == "" || webhook_url_problem("https:///path") == "" {
 		t.Error("webhook_url_problem")
 	}
 }
