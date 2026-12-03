@@ -3,8 +3,10 @@
 package autostart
 
 import (
+	"encoding/xml"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 )
 
@@ -16,10 +18,10 @@ const plist_tmpl = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>{{.Label}}</string>
+  <string>{{xml .Label}}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{{.ExecPath}}</string>
+    <string>{{xml .ExecPath}}</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -50,12 +52,25 @@ func Set(enabled bool, exec_path string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	t := template.Must(template.New("plist").Parse(plist_tmpl))
-	return t.Execute(f, struct {
+	t := template.Must(template.New("plist").Funcs(template.FuncMap{"xml": xml_escape}).Parse(plist_tmpl))
+	if err := t.Execute(f, struct {
 		Label    string
 		ExecPath string
-	}{plist_id, exec_path})
+	}{plist_id, exec_path}); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// xml_escape escapes s for use as XML character data, so paths containing
+// &, < or > still produce a valid plist.
+func xml_escape(s string) (string, error) {
+	var b strings.Builder
+	if err := xml.EscapeText(&b, []byte(s)); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }
 
 // IsEnabled reports whether the LaunchAgent plist is present.
