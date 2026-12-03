@@ -88,6 +88,23 @@ func reindex_after_delete(indices []int, deleted int) []int {
 	return out
 }
 
+// reindex_after_insert is the inverse of reindex_after_delete's renumbering:
+// a calendar has been inserted as number inserted, so every reference to it
+// or a later calendar moves up one. It returns a new slice.
+func reindex_after_insert(indices []int, inserted int) []int {
+	if len(indices) == 0 {
+		return indices
+	}
+	out := make([]int, len(indices))
+	for k, idx := range indices {
+		if idx >= inserted {
+			idx++
+		}
+		out[k] = idx
+	}
+	return out
+}
+
 // mask_url shows only scheme+host so URLs with tokens are not fully exposed.
 func mask_url(raw string) string {
 	if raw == "" {

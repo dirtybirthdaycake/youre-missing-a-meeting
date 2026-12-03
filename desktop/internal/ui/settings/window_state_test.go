@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -293,6 +294,57 @@ func TestRemoveCalendar_KeepsMultiCalendarWebhook(t *testing.T) {
 	}
 	if got := s.cfg.Webhooks[0].Calendars; len(got) != 2 || got[0] != 1 || got[1] != 3 {
 		t.Errorf("scope after undo = %v, want [1 3]", got)
+	}
+}
+
+func TestRemoveCalendar_UndoKeepsLaterWebhookEdits(t *testing.T) {
+	// Remove a calendar, edit and add webhooks, then undo: the edits must
+	// survive and only the removed calendar's references come back (#109).
+	sync_seams(t)
+	cfg := sample_settings()
+	cfg.Calendars = append(cfg.Calendars, config.CalendarConfig{URL: "https://c.example.com/c.ics", Name: "Team", ReminderMinutes: []int{5}})
+	cfg.Webhooks = []config.WebhookConfig{
+		{URL: "https://hooks.example.com/a", Format: config.FormatSlack, Calendars: []int{1, 2}},
+		{URL: "https://hooks.example.com/b", Format: config.FormatNtfy, Calendars: []int{1}},
+		{URL: "https://hooks.example.com/c", Format: config.FormatJSON, Calendars: []int{3}},
+		{URL: "https://hooks.example.com/d", Format: config.FormatDiscord, Calendars: []int{1, 3}},
+	}
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	s.pane = pane_calendars
+	s.remove_calendar(0) // Work; drops webhook b
+	if len(s.cfg.Webhooks) != 3 {
+		t.Fatalf("webhooks after remove = %+v", s.cfg.Webhooks)
+	}
+	// Edits in between: a gains Team (now 2), c switches from Team to Home,
+	// d is widened to all calendars, and a new webhook on Team is added.
+	s.cfg.Webhooks[0].Calendars = append(s.cfg.Webhooks[0].Calendars, 2)
+	s.cfg.Webhooks[1].Calendars = []int{1}
+	s.cfg.Webhooks[1].URL = "https://hooks.example.com/c2"
+	s.cfg.Webhooks[2].Calendars = nil
+	s.cfg.Webhooks = append(s.cfg.Webhooks, config.WebhookConfig{URL: "https://hooks.example.com/e", Format: config.FormatJSON, Calendars: []int{2}})
+	s.undo.restore()
+
+	if len(s.cfg.Calendars) != 3 || s.cfg.Calendars[0].Name != "Work" {
+		t.Fatalf("calendars after undo: %+v", s.cfg.Calendars)
+	}
+	want := []struct {
+		url  string
+		cals []int
+	}{
+		{"https://hooks.example.com/a", []int{1, 2, 3}},
+		{"https://hooks.example.com/b", []int{1}},
+		{"https://hooks.example.com/c2", []int{2}},
+		{"https://hooks.example.com/d", nil},
+		{"https://hooks.example.com/e", []int{3}},
+	}
+	if len(s.cfg.Webhooks) != len(want) {
+		t.Fatalf("webhooks after undo: %+v", s.cfg.Webhooks)
+	}
+	for k, wnt := range want {
+		got := s.cfg.Webhooks[k]
+		if got.URL != wnt.url || fmt.Sprint(got.Calendars) != fmt.Sprint(wnt.cals) {
+			t.Errorf("webhook %d after undo = %s %v, want %s %v", k, got.URL, got.Calendars, wnt.url, wnt.cals)
+		}
 	}
 }
 

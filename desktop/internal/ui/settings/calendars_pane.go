@@ -235,19 +235,31 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 // from every other calendar. Undo restores the calendar and those webhooks.
 func (s *state) remove_calendar(i int) {
 	removed := s.cfg.Calendars[i]
-	old_hooks := make([]config.WebhookConfig, len(s.cfg.Webhooks))
+	num := i + 1 // webhooks refer to calendars by 1-based number
+	// For each original webhook: whether it was dropped, and whether it
+	// referred to the removed calendar. Undo replays this against the
+	// webhooks as they are then, so edits made in between survive.
+	var (
+		was_dropped []bool
+		had_cal     []bool
+		dropped     []config.WebhookConfig
+	)
 	kept := make([]config.WebhookConfig, 0, len(s.cfg.Webhooks))
-	var dropped []config.WebhookConfig
-	for h, hook := range s.cfg.Webhooks {
-		old_hooks[h] = hook
-		old_hooks[h].Calendars = append([]int(nil), hook.Calendars...)
+	for _, hook := range s.cfg.Webhooks {
+		had := contains(hook.Calendars, num)
 		scoped := len(hook.Calendars) > 0
-		hook.Calendars = reindex_after_delete(hook.Calendars, i+1)
-		if scoped && len(hook.Calendars) == 0 {
+		next := hook
+		next.Calendars = reindex_after_delete(hook.Calendars, num)
+		if scoped && len(next.Calendars) == 0 {
+			hook.Calendars = append([]int(nil), hook.Calendars...)
 			dropped = append(dropped, hook)
+			was_dropped = append(was_dropped, true)
+			had_cal = append(had_cal, had)
 			continue
 		}
-		kept = append(kept, hook)
+		kept = append(kept, next)
+		was_dropped = append(was_dropped, false)
+		had_cal = append(had_cal, had)
 	}
 	s.cfg.Webhooks = kept
 	s.cfg.Calendars = append(s.cfg.Calendars[:i:i], s.cfg.Calendars[i+1:]...)
@@ -270,11 +282,46 @@ func (s *state) remove_calendar(i int) {
 		cals := append([]config.CalendarConfig(nil), s.cfg.Calendars[:i]...)
 		cals = append(cals, removed)
 		s.cfg.Calendars = append(cals, s.cfg.Calendars[i:]...)
-		s.cfg.Webhooks = old_hooks
+		s.cfg.Webhooks = restore_calendar_refs(s.cfg.Webhooks, num, was_dropped, had_cal, dropped)
 		s.open_hooks = map[int]bool{}
 	})
 	s.changed()
 	s.rebuild_pane()
+}
+
+// restore_calendar_refs undoes remove_calendar's changes to the webhooks
+// after calendar number num has been put back. current is the webhook list
+// as it is now: the webhooks remove_calendar kept, in order, possibly edited
+// since, followed by any added since. Every current reference to calendar
+// num or later moves up one; the kept webhooks that referred to num get it
+// back, and the dropped ones return at their old positions. A webhook whose
+// list has since been emptied already covers all calendars and is left so.
+func restore_calendar_refs(current []config.WebhookConfig, num int, was_dropped, had_cal []bool, dropped []config.WebhookConfig) []config.WebhookConfig {
+	out := make([]config.WebhookConfig, 0, len(current)+len(dropped))
+	next := 0
+	for k, gone := range was_dropped {
+		if gone {
+			out = append(out, dropped[0])
+			dropped = dropped[1:]
+			continue
+		}
+		if next >= len(current) {
+			continue
+		}
+		hook := current[next]
+		next++
+		hook.Calendars = reindex_after_insert(hook.Calendars, num)
+		if had_cal[k] && len(hook.Calendars) > 0 && !contains(hook.Calendars, num) {
+			hook.Calendars = append(hook.Calendars, num)
+			sort.Ints(hook.Calendars)
+		}
+		out = append(out, hook)
+	}
+	for _, hook := range current[next:] {
+		hook.Calendars = reindex_after_insert(hook.Calendars, num)
+		out = append(out, hook)
+	}
+	return out
 }
 
 // calendar_url_problem returns a message for a feed URL that cannot work,

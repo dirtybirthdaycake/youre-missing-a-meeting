@@ -144,6 +144,16 @@ func TestParseHeadersText_ValueWithComma(t *testing.T) {
 	}
 }
 
+func TestReindexAfterInsert(t *testing.T) {
+	got := reindex_after_insert([]int{1, 2, 3}, 2)
+	if len(got) != 3 || got[0] != 1 || got[1] != 3 || got[2] != 4 {
+		t.Errorf("got %v, want [1 3 4]", got)
+	}
+	if got = reindex_after_insert(nil, 1); len(got) != 0 {
+		t.Errorf("empty list (all calendars) must stay empty, got %v", got)
+	}
+}
+
 func TestReindexAfterDelete(t *testing.T) {
 	// Calendars 1,2,3 with a webhook on 1 and 3; deleting 2 renumbers 3 to 2.
 	got := reindex_after_delete([]int{1, 3}, 2)
