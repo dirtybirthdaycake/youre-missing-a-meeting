@@ -66,6 +66,9 @@ type Engine struct {
 	wg     sync.WaitGroup
 	wake   chan struct{} // nudges the loop to re-evaluate its sleep
 
+	mute_mu sync.Mutex
+	muted   []bool // per calendar; see SetCalendarMuted
+
 	refresh_mu      sync.Mutex
 	refresh_waiters []chan struct{} // closed when the next fetch finishes; see Refresh
 
@@ -105,6 +108,7 @@ func New(settings config.Settings, state *calendar.State, notify NotifyFunc, sno
 		e.snapshot_file = filepath.Join(dir, snapshot_file_name)
 	}
 	e.load_snooze()
+	e.load_muted()
 	e.load_pause()
 	e.load_snapshots()
 	return e
@@ -156,6 +160,7 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 		return
 	}
 	e.settings = s
+	e.load_muted()
 	// Calendar indices may have changed, so cached meetings are stale.
 	e.by_calendar = nil
 	e.meetingsMu.Lock()
@@ -517,7 +522,7 @@ func (e *Engine) agenda_meetings(ref time.Time) []calendar.Meeting {
 	for _, m := range meetings_for_day(e.UpcomingMeetings(), ref) {
 		if m.CalendarIdx >= 0 && m.CalendarIdx < len(e.settings.Calendars) {
 			cal := e.settings.Calendars[m.CalendarIdx]
-			if cal.Muted {
+			if e.is_muted(m.CalendarIdx) {
 				continue
 			}
 			if (cal.SkipFree && m.ShowAs == calendar.ShowAsFree) || (cal.SkipAllDay && m.IsAllDay) {
@@ -575,11 +580,38 @@ func meetings_for_day(all []calendar.Meeting, ref time.Time) []calendar.Meeting 
 
 // is_muted reports whether calendar cal_idx (0-indexed) is muted.
 func (e *Engine) is_muted(cal_idx int) bool {
-	if cal_idx < 0 || cal_idx >= len(e.settings.Calendars) {
+	e.mute_mu.Lock()
+	defer e.mute_mu.Unlock()
+	if cal_idx < 0 || cal_idx >= len(e.muted) {
 		return false
 	}
-	return e.settings.Calendars[cal_idx].Muted
+	return e.muted[cal_idx]
 }
+
+// load_muted copies the mute flags out of the settings. Mute state lives in
+// its own slice so SetCalendarMuted can change it while the engine runs.
+func (e *Engine) load_muted() {
+	e.mute_mu.Lock()
+	defer e.mute_mu.Unlock()
+	e.muted = make([]bool, len(e.settings.Calendars))
+	for i, c := range e.settings.Calendars {
+		e.muted[i] = c.Muted
+	}
+}
+
+// SetCalendarMuted mutes or unmutes calendar cal_idx (0-indexed) at once,
+// without restarting the engine or refetching. The caller persists the
+// change to the settings file. Out-of-range indexes are ignored.
+func (e *Engine) SetCalendarMuted(cal_idx int, muted bool) {
+	e.mute_mu.Lock()
+	if cal_idx >= 0 && cal_idx < len(e.muted) {
+		e.muted[cal_idx] = muted
+	}
+	e.mute_mu.Unlock()
+}
+
+// CalendarMuted reports whether calendar cal_idx (0-indexed) is muted.
+func (e *Engine) CalendarMuted(cal_idx int) bool { return e.is_muted(cal_idx) }
 
 // webhookAppliesToCalendar returns true when the webhook should fire for
 // calendar calIdx (0-indexed). An empty Calendars list means "all".

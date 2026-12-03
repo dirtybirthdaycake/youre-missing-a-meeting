@@ -329,3 +329,23 @@ func TestRefresh_StoppedEngineReleasesWaiters(t *testing.T) {
 		t.Fatal("a waiter must be released when the engine stops or ticks")
 	}
 }
+
+func TestSetCalendarMuted_AtRuntime(t *testing.T) {
+	state, _ := calendar.LoadState(t.TempDir())
+	s := test_settings()
+	s.Calendars = append(s.Calendars, config.CalendarConfig{URL: "http://example.com/b.ics", Muted: true})
+	e := New(s, state, nil, "")
+	if e.CalendarMuted(0) || !e.CalendarMuted(1) {
+		t.Fatal("mute flags not loaded from settings")
+	}
+	e.SetCalendarMuted(0, true)
+	e.SetCalendarMuted(1, false)
+	e.SetCalendarMuted(7, true) // ignored
+	if !e.CalendarMuted(0) || e.CalendarMuted(1) || e.CalendarMuted(7) || e.CalendarMuted(-1) {
+		t.Error("runtime mute not applied")
+	}
+	e.UpdateSettings(s)
+	if e.CalendarMuted(0) || !e.CalendarMuted(1) {
+		t.Error("new settings reload the mute flags")
+	}
+}

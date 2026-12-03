@@ -314,12 +314,17 @@ Where the first implementation differs from the text above, and why:
 - **Times** use the 24-hour clock everywhere ("15:04"), as in the mockup.
 - **"Remind me in"** before the snooze chips is dropped when the hero card is
   too narrow to fit it beside the join button.
-- **Calendar mute** is stored in `controls.json` next to `snooze.json`, with
-  pause state, instead of in the settings file. Muting is a quick tray
-  control, so it should not rewrite the user's config or trigger a settings
-  save.
 - **Single-line inputs** hide their inner scroll bar and edge shadow; long
   values are clipped at the rounded border.
 - **Previews**: `go test -tags preview ./internal/ui/preview/` with
   `YMM_PREVIEW_DIR` set renders the popover and every settings pane, light
   and dark, to PNG with Fyne's software renderer.
+- **Tray click wiring** registers `systray.SetOnTapped` before the first tray
+  call and does not use `SetSystemTrayWindow`, so Linux hosts send
+  `Activate` instead of opening the menu
+  (docs/research/tray-click-position.md).
+- **Native tray menu** keeps the pause durations as a submenu rather than a
+  single Pause item, so every duration stays reachable where the popover
+  cannot open.
+- **Calendar mute** is stored in the settings file (`..._MUTED`), applied to
+  the running engine at once without a restart.

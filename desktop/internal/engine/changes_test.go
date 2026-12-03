@@ -146,7 +146,7 @@ func TestChangeAlerts_SilencedByPauseMuteAndToggle(t *testing.T) {
 
 	cases := map[string]func(e *Engine){
 		"paused": func(e *Engine) { e.SetPaused(true) },
-		"muted":  func(e *Engine) { e.settings.Calendars[0].Muted = true },
+		"muted":  func(e *Engine) { e.SetCalendarMuted(0, true) },
 		"off":    func(e *Engine) { e.settings.Calendars[0].NoChangeAlerts = true },
 	}
 	for name, silence := range cases {

@@ -13,20 +13,22 @@
 `ymm` runs silently in your system tray, polls one or more iCal/WebCal URLs on a smart schedule, and pops a native OS notification before each meeting. No browser extension, no calendar app required — just a URL and a binary.
 
 ```
-Tray menu (macOS / Windows / Linux)
-┌─────────────────────────────────────┐
-│  You're Missing a Meeting           │
-│  ─────────────────────────────────  │
-│  ● Daily standup            in 8m   │
-│  [!] Design review ⟵ conflict  2m  │
-│      ├─ Open                        │
-│      ├─ Snooze 5 min                │
-│      ├─ Snooze 10 min               │
-│      └─ Snooze 30 min               │
-│  ─────────────────────────────────  │
-│  Settings…                          │
-│  Quit                               │
-└─────────────────────────────────────┘
+Tray popover (left-click the tray icon)
+┌──────────────────────────────────────┐
+│  Up next                      ⟳  ⚙   │
+│ ┌──────────────────────────────────┐ │
+│ │ 4:12  until start                │ │
+│ │ Design review                    │ │
+│ │ 10:30 to 11:15 · Work · Overlaps │ │
+│ │ [Join Zoom]   Remind me in 5m 10m│ │
+│ └──────────────────────────────────┘ │
+│  > LATER TODAY                    3  │
+│  14:00  Sprint planning   Work       │
+│  ──────────────────────────────────  │
+│  Pause alerts                  ( o)  │
+│  (● Work) (○ Home)                   │
+└──────────────────────────────────────┘
+Right-click: Open · Settings… · Pause alerts · Quit
 ```
 
 ---
@@ -36,9 +38,10 @@ Tray menu (macOS / Windows / Linux)
 | Feature | Detail |
 |---|---|
 | **Native OS notifications** | Dispatches to Windows Action Center, macOS Notification Center, and Linux FreeDesktop/D-Bus |
+| **Tray popover** | Left-click the tray icon for a live countdown to the next meeting, a Join button, the rest of today, pause and per-calendar mute. Right-click keeps a small native menu |
 | **System tray icon** | Flat indigo calendar icon; turns orange-badged when a notification fires |
-| **Conflict detection** | Overlapping meetings are prefixed with `[!]` in the tray menu |
-| **Snooze** | "Remind me in 5 / 10 / 30 min" from the tray re-announces the meeting when the time is up |
+| **Conflict detection** | The popover names the meeting a meeting overlaps ("Overlaps 1:1 with Sam") |
+| **Snooze** | "Remind me in 5 / 10 / 30 min" from the popover re-announces the meeting when the time is up |
 | **Multiple calendar feeds** | Unlimited iCal/WebCal URLs; each has its own name and reminder schedule |
 | **Configurable reminders** | Per-calendar list of minutes-before (e.g. `15,5,0`) |
 | **Conference URL extraction** | Finds Teams, Zoom, Meet, Webex links from location, URL, or description fields |
@@ -173,7 +176,11 @@ desktop/
 │   ├── calendar/      # iCal fetch, parse, recurrence expansion, reminder scheduling
 │   ├── config/        # .env read/write, settings struct, validation
 │   ├── engine/        # Background poll loop, dispatch, snooze, daily agenda
-│   ├── tray/          # System tray icon, menu, alert state, update banner
+│   ├── tray/          # System tray icon, right-click menu, popover window
+│   ├── ui/popover/    # Tray popover content (hero card, agenda, pause, mute)
+│   ├── ui/placement/  # Moves the popover next to the tray, per OS
+│   ├── ui/theme/      # Colors, fonts, sizes and icons from docs/design
+│   ├── ui/widgets/    # Reusable widgets (switch, chip, list group, …)
 │   ├── ui/settings/   # Fyne settings window
 │   ├── autostart/     # Platform-specific login-item registration
 │   ├── updater/       # GitHub Releases version check

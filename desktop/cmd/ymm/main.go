@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 	// Windows ships no IANA zone database, so without the embedded copy every
 	// TZID in a feed fails to resolve and meeting times silently fall back to UTC.
@@ -99,6 +100,14 @@ func main() {
 	a.SetIcon(assets.IconNormal())
 	a.Settings().SetTheme(uitheme.New())
 
+	// cfg is replaced by on_save and changed by on_mute; the tray reads it.
+	var cfg_mu sync.Mutex
+	current_calendars := func() []config.CalendarConfig {
+		cfg_mu.Lock()
+		defer cfg_mu.Unlock()
+		return append([]config.CalendarConfig(nil), cfg.Calendars...)
+	}
+
 	var settings_win fyne.Window
 	var tray_mgr *tray.Manager
 
@@ -144,7 +153,9 @@ func main() {
 				log.Printf("autostart: %v", as_err)
 			}
 		}
+		cfg_mu.Lock()
 		cfg = new_cfg
+		cfg_mu.Unlock()
 		eng.Stop()
 		apply_timezone(new_cfg.Timezone)
 		eng.UpdateSettings(new_cfg)
@@ -161,11 +172,41 @@ func main() {
 			settings_win.RequestFocus()
 			return
 		}
-		settings_win = uisettings.Show(a, cfg, on_save)
+		cfg_mu.Lock()
+		snapshot := cfg
+		cfg_mu.Unlock()
+		settings_win = uisettings.Show(a, snapshot, on_save)
 		settings_win.SetOnClosed(func() { settings_win = nil })
 	}
 
-	tray_mgr = tray.New(a, eng, on_settings)
+	// Muting from the popover takes effect at once and is written to the
+	// settings file, without the engine restart a full save does.
+	on_mute := func(idx int, muted bool) {
+		eng.SetCalendarMuted(idx, muted)
+		cfg_mu.Lock()
+		if idx < 0 || idx >= len(cfg.Calendars) {
+			cfg_mu.Unlock()
+			return
+		}
+		// Copy before writing: the engine's settings share the old slice.
+		cals := append([]config.CalendarConfig(nil), cfg.Calendars...)
+		cals[idx].Muted = muted
+		cfg.Calendars = cals
+		snapshot := cfg
+		cfg_mu.Unlock()
+		if env_path == "" {
+			env_path = filepath.Join(state_dir, ".env")
+		}
+		if err := config.SaveSettings(ef, snapshot, env_path); err != nil {
+			log.Printf("save mute: %v", err)
+		}
+	}
+
+	tray_mgr = tray.New(a, eng, tray.Options{
+		OnSettings: on_settings,
+		Calendars:  current_calendars,
+		OnMute:     on_mute,
+	})
 	tray_mgr.StartPeriodicUpdate()
 
 	// Background update checker: waits 15 s then polls every 24 h.
