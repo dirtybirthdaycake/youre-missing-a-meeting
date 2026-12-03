@@ -202,6 +202,8 @@ func TestFriendlyError(t *testing.T) {
 }
 
 func TestRemoveCalendar_UndoRestoresWebhookScope(t *testing.T) {
+	// Removing autosaves; run that inline so it cannot race the test.
+	sync_seams(t)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
 	s.pane = pane_calendars
 	s.remove_calendar(0)
@@ -224,6 +226,8 @@ func TestRemoveCalendar_UndoRestoresWebhookScope(t *testing.T) {
 }
 
 func TestRemoveWebhook_Undo(t *testing.T) {
+	// Removing autosaves; run that inline so it cannot race the test.
+	sync_seams(t)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
 	s.pane = pane_webhooks
 	s.remove_webhook(0)
