@@ -54,12 +54,13 @@ func parseSystemdEnvironmentFile(data string) []string {
 				k.WriteByte(c)
 			}
 		case key:
-			if c == '\n' {
+			switch c {
+			case '\n':
 				state = preKey
 				k.Reset()
-			} else if c == '=' {
+			case '=':
 				state = preValue
-			} else {
+			default:
 				k.WriteByte(c)
 			}
 		case preValue:
@@ -99,11 +100,12 @@ func parseSystemdEnvironmentFile(data string) []string {
 				appendV(c, true)
 			}
 		case doubleQuote:
-			if c == '"' {
+			switch c {
+			case '"':
 				state = preValue
-			} else if c == '\\' {
+			case '\\':
 				state = doubleQuoteEscape
-			} else {
+			default:
 				appendV(c, true)
 			}
 		case doubleQuoteEscape:
@@ -115,9 +117,10 @@ func parseSystemdEnvironmentFile(data string) []string {
 				appendV(c, true)
 			}
 		case comment:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				state = commentEscape
-			} else if c == '\n' {
+			case '\n':
 				state = preKey
 			}
 		case commentEscape:
