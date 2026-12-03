@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.8...v0.1.9) (2026-12-03)
+
+
+### Features
+
+* **settings:** sidebar settings window with autosave and inline undo ([#68](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/68)) ([e1b0a82](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e1b0a8281793fc0ace70e39fe3c06937c5a59d71))
+
 ## [0.1.8](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.7...v0.1.8) (2026-12-03)
 
 
