@@ -240,6 +240,31 @@ else
     check fail "second launch exits and leaves the running instance up (exit $second_status: $(cat "$log_dir/second_launch.log"))"
 fi
 
+# An unreadable settings file must stop start-up with a window that says why,
+# not a silent exit. Its own config dir keeps the running instance's lock out
+# of the way; the timeout closes the window, since no one clicks Quit here.
+bad_config_home="$work_dir/bad_config"
+mkdir -p "$bad_config_home"
+bad_env="$work_dir/unreadable.env"
+cp "$config_path" "$bad_env"
+if [ "$(id -u)" -ne 0 ]; then
+    chmod 000 "$bad_env"
+else
+    # root reads any file, so make it unreadable another way: a line over 1 MB.
+    head -c 2000000 /dev/zero | tr '\0' 'x' >> "$bad_env"
+fi
+bad_status=0
+XDG_CONFIG_HOME="$bad_config_home" YMM_STARTUP_ERROR_TIMEOUT=3s \
+    timeout 60 "$ymm_bin" --env "$bad_env" > "$log_dir/unreadable_settings.log" 2>&1 || bad_status=$?
+bad_log="$bad_config_home/youre-missing-a-meeting/ymm.log"
+if [ "$bad_status" -ne 0 ] && [ "$bad_status" -ne 124 ] \
+    && grep -qF "start-up failed: could not read the settings file $bad_env" "$bad_log" \
+    && grep -q 'showing start-up error window' "$bad_log"; then
+    check ok "unreadable settings file shows an error window, logs why and exits non-zero"
+else
+    check fail "unreadable settings file shows an error window, logs why and exits non-zero (exit $bad_status: $(cat "$log_dir/unreadable_settings.log"))"
+fi
+
 if [ "$failures" -gt 0 ]; then
     dump_logs
     echo "FAIL: $failures check(s) failed"

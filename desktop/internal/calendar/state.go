@@ -9,7 +9,9 @@ import (
 	"time"
 )
 
-const stateFileName = "state.json"
+// StateFileName is the name of the sent-reminder log in the state directory.
+const StateFileName = "state.json"
+
 const statePruneAge = 48 * time.Hour
 
 // stateEntry tracks one sent reminder.
@@ -28,7 +30,7 @@ type State struct {
 // LoadState reads (or creates) the state file at dir/state.json.
 func LoadState(dir string) (*State, error) {
 	s := &State{
-		path:    filepath.Join(dir, stateFileName),
+		path:    filepath.Join(dir, StateFileName),
 		entries: map[string]stateEntry{},
 	}
 	data, err := os.ReadFile(s.path)

@@ -46,12 +46,12 @@ func main() {
 
 	state_dir, err := config.StateDir()
 	if err != nil {
-		log.Fatalf("state dir: %v", err)
+		fail_startup(startup_failure{what: "find the settings folder", err: err}, nil)
 	}
 	if err = os.MkdirAll(state_dir, 0o700); err != nil {
-		log.Fatalf("mkdir state dir: %v", err)
+		fail_startup(startup_failure{what: "create the settings folder", path: state_dir, err: err}, nil)
 	}
-	setup_logging(state_dir)
+	log_path := setup_logging(state_dir)
 
 	release, err := singleinstance.Acquire(state_dir)
 	// release_lock is idempotent: it runs before an update relaunches the
@@ -84,7 +84,9 @@ func main() {
 	if env_path != "" {
 		raw_ef, loaded_cfg, load_err := config.LoadSettings(env_path)
 		if load_err != nil {
-			log.Fatalf("load settings from %s: %v", env_path, load_err)
+			fail_startup(startup_failure{
+				what: "read the settings file", path: env_path, err: load_err, log_path: log_path,
+			}, release_lock)
 		}
 		ef = raw_ef
 		cfg = loaded_cfg
@@ -95,10 +97,13 @@ func main() {
 
 	state, err := calendar.LoadState(state_dir)
 	if err != nil {
-		log.Fatalf("load state: %v", err)
+		fail_startup(startup_failure{
+			what: "read the reminder history", path: filepath.Join(state_dir, calendar.StateFileName),
+			err: err, log_path: log_path,
+		}, release_lock)
 	}
 
-	a := app.NewWithID("com.dirtybirthdaycake.ymm")
+	a := app.NewWithID(app_id)
 	// Used for the settings window and as the picture in notifications.
 	a.SetIcon(assets.IconNormal())
 	a.Settings().SetTheme(uitheme.New())
@@ -392,15 +397,19 @@ func (u *update_controller) Install() {
 // file there is nowhere to look when something goes wrong. The file is
 // rotated to ymm.log.old whenever it passes 1 MB, including mid-run, since
 // the tray app can run for weeks between launches.
-func setup_logging(state_dir string) {
+//
+// It returns the log's path, or "" when the file cannot be opened.
+func setup_logging(state_dir string) string {
 	const max_log_bytes = 1 << 20
-	f, err := logfile.Open(filepath.Join(state_dir, "ymm.log"), max_log_bytes)
+	path := filepath.Join(state_dir, "ymm.log")
+	f, err := logfile.Open(path, max_log_bytes)
 	if err != nil {
-		return
+		return ""
 	}
 	// File first: io.MultiWriter stops at the first failing writer, and
 	// stderr is not writable in a GUI-subsystem process.
 	log.SetOutput(io.MultiWriter(f, os.Stderr))
+	return path
 }
 
 // keep_mute returns cals with each calendar's Muted flag taken from the
