@@ -23,6 +23,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/logfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/tray"
 	uisettings "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/settings"
@@ -372,14 +373,12 @@ func (u *update_controller) Install() {
 
 // setup_logging mirrors the log to ymm.log in the state directory. The
 // Windows release is a GUI-subsystem binary with no console, so without a
-// file there is nowhere to look when something goes wrong.
+// file there is nowhere to look when something goes wrong. The file is
+// rotated to ymm.log.old whenever it passes 1 MB, including mid-run, since
+// the tray app can run for weeks between launches.
 func setup_logging(state_dir string) {
 	const max_log_bytes = 1 << 20
-	path := filepath.Join(state_dir, "ymm.log")
-	if info, err := os.Stat(path); err == nil && info.Size() > max_log_bytes {
-		_ = os.Rename(path, path+".old")
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := logfile.Open(filepath.Join(state_dir, "ymm.log"), max_log_bytes)
 	if err != nil {
 		return
 	}
