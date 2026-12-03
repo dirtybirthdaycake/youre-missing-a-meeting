@@ -180,10 +180,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 
 	for _, p := range ev.Properties {
 		if p.IANAToken == string(ics.ComponentPropertyExdate) {
-			t, _, err := parseDT(&p, vtimezones)
-			if err == nil {
-				re.exdates = append(re.exdates, t)
-			}
+			re.exdates = append(re.exdates, parseExdates(p, vtimezones)...)
 		}
 	}
 
@@ -197,6 +194,26 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 	}
 
 	return re, nil
+}
+
+// parseExdates reads every date on one EXDATE line. RFC 5545 allows a
+// comma-separated list (EXDATE:20261205T100000Z,20261206T100000Z); each value
+// is parsed with the line's TZID/VALUE parameters. Unreadable values are
+// skipped so one bad date does not drop the others.
+func parseExdates(p ics.IANAProperty, vtimezones map[string]*time.Location) []time.Time {
+	var out []time.Time
+	for _, v := range strings.Split(p.Value, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		one := p
+		one.Value = v
+		if t, _, err := parseDT(&one, vtimezones); err == nil {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // parseDT extracts a time from a DTSTART or DTEND property.

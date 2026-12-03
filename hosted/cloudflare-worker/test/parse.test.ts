@@ -72,6 +72,27 @@ describe("parse_feed on shared fixtures", () => {
     expect(got[0]?.occurrence).toBe("20251201T100000Z");
   });
 
+  it("exdate_list.ics excludes every date on a multi-date EXDATE line", () => {
+    const got = parse_feed(fixture("exdate_list.ics"), wide);
+    const starts = (uid: string) => got.filter((m) => m.uid === uid).map((m) => m.start);
+    // Same occurrences as the desktop TestExDateList (#93).
+    expect(starts("exdate-list-utc@test")).toEqual([
+      Date.UTC(2026, 10, 2, 10),
+      Date.UTC(2026, 10, 5, 10),
+      Date.UTC(2026, 10, 6, 10),
+    ]);
+    expect(starts("exdate-list-tzid@test")).toEqual([
+      Date.UTC(2026, 10, 2, 8),
+      Date.UTC(2026, 10, 4, 8),
+      Date.UTC(2026, 10, 6, 8),
+    ]);
+    expect(starts("exdate-list-date@test")).toEqual([
+      Date.UTC(2026, 10, 2),
+      Date.UTC(2026, 10, 3),
+      Date.UTC(2026, 10, 5),
+    ]);
+  });
+
   it("windows_tz.ics resolves Windows zone names", () => {
     const [m] = parse_feed(fixture("windows_tz.ics"), wide);
     expect(m?.start).toBe(Date.UTC(2024, 2, 1, 15));

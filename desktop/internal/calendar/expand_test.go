@@ -1,8 +1,11 @@
 package calendar
 
 import (
+	"sort"
 	"testing"
 	"time"
+
+	ics "github.com/arran4/golang-ical"
 )
 
 func TestExpandWeeklyRecurrence(t *testing.T) {
@@ -133,5 +136,65 @@ func TestRecurringOccurrences_HaveDistinctKeys(t *testing.T) {
 			t.Errorf("duplicate key %q for a different occurrence", m.Key())
 		}
 		seen[m.Key()] = true
+	}
+}
+
+// A multi-date EXDATE line excludes every listed occurrence, in the UTC,
+// TZID and VALUE=DATE forms (#93).
+func TestExDateList(t *testing.T) {
+	data := loadTestdata(t, "exdate_list.ics")
+	meetings, err := Parse(data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Skipf("no tzdata: %v", err)
+	}
+	want := map[string][]time.Time{
+		"exdate-list-utc@test": {
+			time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC),
+			time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC),
+			time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC),
+		},
+		"exdate-list-tzid@test": {
+			time.Date(2026, 11, 2, 9, 0, 0, 0, berlin),
+			time.Date(2026, 11, 4, 9, 0, 0, 0, berlin),
+			time.Date(2026, 11, 6, 9, 0, 0, 0, berlin),
+		},
+		"exdate-list-date@test": {
+			time.Date(2026, 11, 2, 0, 0, 0, 0, time.Local),
+			time.Date(2026, 11, 3, 0, 0, 0, 0, time.Local),
+			time.Date(2026, 11, 5, 0, 0, 0, 0, time.Local),
+		},
+	}
+	got := map[string][]time.Time{}
+	for _, m := range meetings {
+		got[m.UID] = append(got[m.UID], m.Start)
+	}
+	for uid, starts := range want {
+		g := got[uid]
+		sort.Slice(g, func(i, j int) bool { return g[i].Before(g[j]) })
+		if len(g) != len(starts) {
+			t.Errorf("%s: got %d occurrences %v, want %d", uid, len(g), g, len(starts))
+			continue
+		}
+		for i := range starts {
+			if !g[i].Equal(starts[i]) {
+				t.Errorf("%s[%d]: got %v, want %v", uid, i, g[i], starts[i])
+			}
+		}
+	}
+}
+
+// A bad value in an EXDATE list does not drop the readable ones.
+func TestParseExdates_SkipsBadValues(t *testing.T) {
+	p := ics.IANAProperty{BaseProperty: ics.BaseProperty{
+		IANAToken: "EXDATE",
+		Value:     "20261103T100000Z, nonsense ,,20261104T100000Z",
+	}}
+	got := parseExdates(p, nil)
+	if len(got) != 2 {
+		t.Fatalf("got %v, want 2 dates", got)
 	}
 }
