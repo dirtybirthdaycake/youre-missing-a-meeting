@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorization_header, match_id, meeting_key } from "../src/settings";
+import { authorization_header, feed_url, match_id, meeting_key } from "../src/settings";
 import { meeting, settings } from "./helpers";
 
 describe("settings", () => {
@@ -15,6 +15,25 @@ describe("settings", () => {
     expect(s.free_busy).toBe("auto");
     expect(s.change_alerts).toBe(false);
     expect(s.change_window_hours).toBe(24);
+  });
+
+  it("fetches webcal:// and webcals:// links over https", () => {
+    expect(feed_url("webcal://p01-caldav.icloud.com/published/2/abc")).toBe(
+      "https://p01-caldav.icloud.com/published/2/abc",
+    );
+    expect(feed_url("webcals://outlook.office365.com/owa/calendar/x/calendar.ics")).toBe(
+      "https://outlook.office365.com/owa/calendar/x/calendar.ics",
+    );
+    expect(feed_url("WebCal://a.example/1.ics")).toBe("https://a.example/1.ics");
+    expect(feed_url("WEBCALS://a.example/1.ics")).toBe("https://a.example/1.ics");
+    expect(feed_url("https://a.example/webcal://x")).toBe("https://a.example/webcal://x");
+    expect(feed_url("http://a.example/1.ics")).toBe("http://a.example/1.ics");
+    const s = settings({ CALENDAR_URL: "webcal://a.example/1.ics WEBCALS://b.example/2.ics https://c.example/3.ics" });
+    expect(s.feeds.map((f) => f.url)).toEqual([
+      "https://a.example/1.ics",
+      "https://b.example/2.ics",
+      "https://c.example/3.ics",
+    ]);
   });
 
   it("reads secrets and variables", () => {

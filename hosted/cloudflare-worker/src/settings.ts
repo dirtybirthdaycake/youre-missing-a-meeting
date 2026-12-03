@@ -115,6 +115,19 @@ function list(v: string | undefined): string[] {
   return v.split(/\s+/).filter((s) => s !== "");
 }
 
+/**
+ * feed_url turns a webcal:// or webcals:// link (what iCloud and Outlook
+ * offer) into https://, as normalizeURL in the desktop app: Workers' fetch
+ * only speaks http and https.
+ */
+export function feed_url(u: string): string {
+  const m = /^webcals?:\/\//i.exec(u);
+  if (m === null) {
+    return u;
+  }
+  return `https://${u.slice(m[0].length)}`;
+}
+
 function flag(v: string | undefined, fallback: boolean): boolean {
   if (v === undefined || v.trim() === "") {
     return fallback;
@@ -175,7 +188,7 @@ export function load_settings(env: Env): Settings {
     fb = "auto";
   }
   return {
-    feeds: list(env.CALENDAR_URL).map((url) => ({ url, authorization: auth })),
+    feeds: list(env.CALENDAR_URL).map((url) => ({ url: feed_url(url), authorization: auth })),
     webhooks: list(env.WEBHOOK_URL).map((url) => ({ url, format })),
     reminder_minutes: minutes,
     timezone: tz,

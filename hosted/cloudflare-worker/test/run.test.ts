@@ -73,6 +73,15 @@ describe("run_once", () => {
     expect(h.posts).toHaveLength(2);
   });
 
+  it("fetches webcal:// and webcals:// feeds over https", async () => {
+    for (const scheme of ["webcal", "WEBCALS"]) {
+      const env = make_env({ ...vars, CALENDAR_URL: `${scheme}://cal.example/feed.ics` });
+      const h = harness(feed_with([standup]));
+      const r = await run_once(env, start - 5 * MINUTE, h.fetcher);
+      expect(r).toEqual({ reminders: 1, changes: 0, errors: [] });
+    }
+  });
+
   it("retries when every webhook failed", async () => {
     const env = make_env(vars);
     const h = harness(feed_with([standup]));

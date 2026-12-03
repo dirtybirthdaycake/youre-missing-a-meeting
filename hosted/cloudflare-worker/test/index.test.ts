@@ -11,6 +11,16 @@ describe("worker entry", () => {
     expect(text).not.toContain("secret");
   });
 
+  it("counts webcal links without showing them", async () => {
+    const env = make_env({
+      CALENDAR_URL: "webcal://secret.example/a.ics webcals://secret.example/b.ics",
+      WEBHOOK_URL: "https://ntfy.sh/t",
+    });
+    const text = await (await worker.fetch(new Request("https://w.example/"), env)).text();
+    expect(JSON.parse(text)).toMatchObject({ ok: true, calendars: 2 });
+    expect(text).not.toContain("secret");
+  });
+
   it("runs on the cron and logs errors", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let pending: Promise<unknown> = Promise.resolve();
