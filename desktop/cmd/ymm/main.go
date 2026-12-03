@@ -24,6 +24,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/tray"
 	uisettings "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/settings"
+	uitheme "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/updater"
 )
 
@@ -96,6 +97,7 @@ func main() {
 	a := app.NewWithID("com.dirtybirthdaycake.ymm")
 	// Used for the settings window and as the picture in notifications.
 	a.SetIcon(assets.IconNormal())
+	a.Settings().SetTheme(uitheme.New())
 
 	var settings_win fyne.Window
 	var tray_mgr *tray.Manager
