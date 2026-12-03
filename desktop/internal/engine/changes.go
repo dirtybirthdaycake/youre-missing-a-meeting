@@ -13,6 +13,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/fsutil"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
 )
 
@@ -92,14 +93,7 @@ func (e *Engine) dispatch_change(ctx context.Context, c calendar.Change, now tim
 		if !webhookAppliesToCalendar(wh, c.CalendarIdx) {
 			continue
 		}
-		payload, err := webhook.Format(wh.Format, webhook.Payload{Change: &c, Now: now})
-		if err != nil {
-			log.Printf("format webhook: %v", err)
-			continue
-		}
-		if err = webhook.Send(ctx, wh, payload); err != nil {
-			log.Printf("send webhook: %v", err)
-		}
+		e.send_webhook(ctx, wh, webhook.Payload{Change: &c, Now: now})
 	}
 }
 
@@ -148,7 +142,7 @@ func (e *Engine) save_snapshots() {
 	if bytes.Equal(data, e.saved_snapshots) {
 		return
 	}
-	if err = os.WriteFile(e.snapshot_file, data, 0o600); err != nil {
+	if err = fsutil.WritePrivateFile(e.snapshot_file, data); err != nil {
 		log.Printf("snapshot save: %v", err)
 		return
 	}

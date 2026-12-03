@@ -238,6 +238,7 @@ func TestChangeAlerts_SentToMatchingWebhooks(t *testing.T) {
 	e.tick(context.Background())
 	f.set(ics_of(event("a", "Standup", start.Add(time.Hour))))
 	e.tick(context.Background())
+	e.sends.Wait()
 
 	select {
 	case body := <-bodies:

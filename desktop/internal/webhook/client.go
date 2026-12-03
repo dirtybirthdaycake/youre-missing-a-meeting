@@ -16,9 +16,16 @@ import (
 
 const (
 	maxRetries     = 5
-	maxRetryDelay  = 30 * time.Second
 	requestTimeout = 15 * time.Second
 )
+
+// maxRetryDelay caps the backoff and any Retry-After a server asks for, so a
+// misbehaving endpoint cannot hold a reminder back for an hour. A var so
+// tests can shrink it.
+var maxRetryDelay = 30 * time.Second
+
+// send_client is shared so repeated posts to one endpoint reuse connections.
+var send_client = &http.Client{Timeout: requestTimeout}
 
 // initRetryDelay is the starting backoff for the retry loop.
 // Tests set this to a very small value to avoid slow sleeps.
@@ -28,7 +35,6 @@ var initRetryDelay = time.Second
 // It retries on rate-limit (429) and server errors (5xx) with exponential
 // backoff, and gives up immediately on shutdown or non-retryable errors.
 func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
-	client := &http.Client{Timeout: requestTimeout}
 	delay := initRetryDelay
 
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -44,20 +50,20 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 			}
 		}
 
-		err := doSend(ctx, client, cfg, payload)
+		err := doSend(ctx, send_client, cfg, payload)
 		if err == nil {
 			return nil
 		}
 
 		var httpErr *httpError
 		if !asHTTPError(err, &httpErr) {
-			return err // non-HTTP error (network, etc.); retry
+			return err // non-HTTP error (network, bad URL): not retried
 		}
 
 		if httpErr.statusCode == http.StatusTooManyRequests {
 			// Respect Retry-After if present.
 			if ra := httpErr.retryAfter; ra > 0 {
-				delay = ra
+				delay = min(ra, maxRetryDelay)
 			}
 			continue
 		}

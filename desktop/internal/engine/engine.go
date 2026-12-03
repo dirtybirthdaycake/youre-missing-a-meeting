@@ -15,6 +15,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/fsutil"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
 )
 
@@ -70,7 +71,10 @@ type Engine struct {
 	runMu  sync.Mutex // guards cancel and the Start/Stop lifecycle
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-	wake   chan struct{} // nudges the loop to re-evaluate its sleep
+	// sends tracks webhook deliveries, which run off the loop so a slow or
+	// dead endpoint cannot hold back other alerts. Stop waits for them.
+	sends sync.WaitGroup
+	wake  chan struct{} // nudges the loop to re-evaluate its sleep
 
 	mute_mu sync.Mutex
 	muted   []bool // per calendar; see SetCalendarMuted
@@ -78,13 +82,17 @@ type Engine struct {
 	refresh_mu      sync.Mutex
 	refresh_waiters []chan struct{} // closed when the next fetch finishes; see Refresh
 
-	pause_mu      sync.Mutex
-	pause_until   time.Time // zero = not paused; PausedIndefinitely = until resumed
-	pause_file    string    // path for persistent pause state; "" = no persistence
-	snoozeMu      sync.Mutex
+	pause_mu    sync.Mutex
+	pause_until time.Time // zero = not paused; PausedIndefinitely = until resumed
+	pause_file  string    // path for persistent pause state; "" = no persistence
+	snoozeMu    sync.Mutex
+	// save_mu serialises writes of the snooze and pause files, which the UI
+	// goroutine and the loop both make, so an older state can never land on
+	// disk after a newer one.
+	save_mu       sync.Mutex
 	snoozed       map[string]time.Time // Meeting.Key() → remind again at
 	snooze_file   string               // path for persistent snooze state; "" = no persistence
-	agendaSentDay int                  // day-of-year when daily agenda was last sent
+	agendaSentDay int                  // year*1000+day-of-year the daily agenda was last sent
 
 	// Change alerts. Loop goroutine only.
 	snapshots       map[string]calendar.Snapshot // calendar_fingerprint → last view
@@ -154,6 +162,7 @@ func (e *Engine) Stop() {
 	}
 	e.cancel()
 	e.wg.Wait()
+	e.sends.Wait()
 	e.cancel = nil
 }
 
@@ -252,6 +261,8 @@ func (e *Engine) save_snooze() {
 	if e.snooze_file == "" {
 		return
 	}
+	e.save_mu.Lock()
+	defer e.save_mu.Unlock()
 	e.snoozeMu.Lock()
 	data, err := json.Marshal(e.snoozed)
 	e.snoozeMu.Unlock()
@@ -259,7 +270,7 @@ func (e *Engine) save_snooze() {
 		log.Printf("snooze marshal: %v", err)
 		return
 	}
-	if err = os.WriteFile(e.snooze_file, data, 0o600); err != nil {
+	if err = fsutil.WritePrivateFile(e.snooze_file, data); err != nil {
 		log.Printf("snooze save: %v", err)
 	}
 }
@@ -355,17 +366,10 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 	if len(e.by_calendar) != len(e.settings.Calendars) {
 		e.by_calendar = make([][]calendar.Meeting, len(e.settings.Calendars))
 	}
+	bodies := fetch_bodies(ctx, e.settings.Calendars)
 	var first_err error
 	for i, cal := range e.settings.Calendars {
-		var auth *calendar.FetchAuth
-		if cal.BearerToken != "" || cal.Username != "" {
-			auth = &calendar.FetchAuth{
-				BearerToken: cal.BearerToken,
-				Username:    cal.Username,
-				Password:    cal.Password,
-			}
-		}
-		meetings, err := e.fetch_one(ctx, cal, auth, i)
+		meetings, err := e.parse_one(cal, i, bodies[i])
 		if err != nil {
 			if first_err == nil {
 				first_err = fmt.Errorf("%s: %w", calendar_label(cal, i), err)
@@ -397,12 +401,45 @@ type parsed_feed struct {
 // relative to now, so even an unchanged feed is expanded again now and then.
 const reparse_after = time.Hour
 
-func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int) ([]calendar.Meeting, error) {
-	// calendar.Fetch already strips the URL from its errors.
-	data, err := calendar.Fetch(ctx, cal.URL, auth)
-	if err != nil {
-		return nil, err
+// fetched is one feed download: its body, or why there is none.
+type fetched struct {
+	data []byte
+	err  error
+}
+
+// fetch_bodies downloads every calendar's feed at once, so one slow server
+// does not delay the others (and the reminders waiting on them).
+func fetch_bodies(ctx context.Context, cals []config.CalendarConfig) []fetched {
+	out := make([]fetched, len(cals))
+	var wg sync.WaitGroup
+	for i, cal := range cals {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var auth *calendar.FetchAuth
+			if cal.BearerToken != "" || cal.Username != "" {
+				auth = &calendar.FetchAuth{
+					BearerToken: cal.BearerToken,
+					Username:    cal.Username,
+					Password:    cal.Password,
+				}
+			}
+			// calendar.Fetch already strips the URL from its errors.
+			data, err := calendar.Fetch(ctx, cal.URL, auth)
+			out[i] = fetched{data: data, err: err}
+		}()
 	}
+	wg.Wait()
+	return out
+}
+
+// parse_one turns calendar idx's download into meetings, reusing the last
+// parse while the feed and its settings are unchanged. Loop goroutine only.
+func (e *Engine) parse_one(cal config.CalendarConfig, idx int, f fetched) ([]calendar.Meeting, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	data := f.data
 	sum := sha256.Sum256(data)
 	key := calendar_fingerprint(cal) + hex.EncodeToString(sum[:])
 	now := time.Now()
@@ -486,18 +523,25 @@ func (e *Engine) deliver(ctx context.Context, r calendar.Reminder) {
 		if !webhookAppliesToCalendar(wh, r.Meeting.CalendarIdx) {
 			continue
 		}
-		payload, err := webhook.Format(wh.Format, webhook.Payload{
-			Reminder: r,
-			Now:      now,
-		})
-		if err != nil {
-			log.Printf("format webhook: %v", err)
-			continue
-		}
-		if err = webhook.Send(ctx, wh, payload); err != nil {
-			log.Printf("send webhook: %v", err)
-		}
+		e.send_webhook(ctx, wh, webhook.Payload{Reminder: r, Now: now})
 	}
+}
+
+// send_webhook formats p for wh and posts it in the background; webhook.Send
+// retries for up to a couple of minutes against a failing endpoint.
+func (e *Engine) send_webhook(ctx context.Context, wh config.WebhookConfig, p webhook.Payload) {
+	payload, err := webhook.Format(wh.Format, p)
+	if err != nil {
+		log.Printf("format webhook: %v", err)
+		return
+	}
+	e.sends.Add(1)
+	go func() {
+		defer e.sends.Done()
+		if send_err := webhook.Send(ctx, wh, payload); send_err != nil {
+			log.Printf("send webhook: %v", send_err)
+		}
+	}()
 }
 
 // next_snooze_expiry returns the earliest pending snooze time, if any.
@@ -583,22 +627,27 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
-
-		// Guard against double-fire within the same day.
-		if e.agendaSentDay == fire_at.YearDay() {
-			continue
-		}
-		e.agendaSentDay = fire_at.YearDay()
-
-		if e.paused_at(time.Now()) || !e.settings.DesktopNotifications || e.notify == nil {
-			continue
-		}
-		today := e.agenda_meetings(fire_at)
-		if len(today) == 0 {
-			continue
-		}
-		e.notify("Your day at a glance", agenda_body(today))
+		e.send_daily_agenda(fire_at, time.Now())
 	}
+}
+
+// send_daily_agenda shows the digest for fire_at's day, at most once a day,
+// unless alerts are paused or there is nothing on. Agenda goroutine only.
+func (e *Engine) send_daily_agenda(fire_at, now time.Time) {
+	day := fire_at.Year()*1000 + fire_at.YearDay()
+	if e.agendaSentDay == day {
+		return
+	}
+	e.agendaSentDay = day
+
+	if e.paused_at(now) || !e.settings.DesktopNotifications || e.notify == nil {
+		return
+	}
+	today := e.agenda_meetings(fire_at)
+	if len(today) == 0 {
+		return
+	}
+	e.notify("Your day at a glance", agenda_body(today))
 }
 
 // agenda_meetings returns the meetings on ref's calendar day, minus the ones

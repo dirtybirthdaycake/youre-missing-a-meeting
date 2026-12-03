@@ -21,7 +21,7 @@ func acquire(dir string) (func(), error) {
 		return nil, err
 	}
 	// Belt and braces: the file must be a regular file owned by this user.
-	if info, stat_err := f.Stat(); stat_err != nil || !info.Mode().IsRegular() || !owned_by_current_user(info) {
+	if info, stat_err := f.Stat(); stat_err != nil || !info.Mode().IsRegular() || !is_owner(info) {
 		f.Close()
 		return nil, errors.New("lock file is not a regular file owned by the current user")
 	}
@@ -39,6 +39,10 @@ func acquire(dir string) (func(), error) {
 		f.Close()
 	}, nil
 }
+
+// is_owner is swapped in tests to stand in for a file another user owns,
+// which an unprivileged test cannot create.
+var is_owner = owned_by_current_user
 
 func owned_by_current_user(info os.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)

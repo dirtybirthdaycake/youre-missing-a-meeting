@@ -249,3 +249,44 @@ func TestDispatch_ExpiredSnoozeCleared(t *testing.T) {
 		t.Error("expired snooze entry should have been removed from map")
 	}
 }
+
+// A webhook that never answers must not hold back the desktop alert for
+// another meeting in the same check.
+func TestDispatch_SlowWebhookDoesNotBlockLoop(t *testing.T) {
+	release := make(chan struct{})
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer hook.Close()
+	defer close(release)
+
+	now := time.Now()
+	settings := config.DefaultSettings()
+	settings.Calendars = []config.CalendarConfig{{URL: "http://unused", ReminderMinutes: []int{5}}}
+	settings.Webhooks = []config.WebhookConfig{{URL: hook.URL}}
+	var titles []string
+	notify := func(title, _ string) { titles = append(titles, title) }
+	state, _ := calendar.LoadState(t.TempDir())
+	e := New(settings, state, notify, "")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i, uid := range []string{"a", "b"} {
+			m := calendar.Meeting{UID: uid, Summary: uid, Start: now.Add(time.Duration(5+i) * time.Minute), End: now.Add(time.Hour)}
+			e.dispatch(ctx, calendar.Reminder{Meeting: m, MinutesBefore: 5, FireAt: now})
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("dispatch blocked on a webhook that never answers")
+	}
+	if len(titles) != 2 {
+		t.Errorf("desktop alerts = %v, want two", titles)
+	}
+	cancel()
+	e.sends.Wait()
+}

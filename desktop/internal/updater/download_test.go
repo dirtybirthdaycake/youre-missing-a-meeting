@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -152,10 +153,26 @@ func TestDownload_Rejects(t *testing.T) {
 // symlink to the rest of it.
 func tar_gz(t *testing.T, entries map[string]string) string {
 	t.Helper()
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	pairs := make([][2]string, len(names))
+	for i, name := range names {
+		pairs[i] = [2]string{name, entries[name]}
+	}
+	return tar_gz_ordered(t, pairs)
+}
+
+// tar_gz_ordered is tar_gz with the entries written in the order given.
+func tar_gz_ordered(t *testing.T, entries [][2]string) string {
+	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for name, body := range entries {
+	for _, entry := range entries {
+		name, body := entry[0], entry[1]
 		switch {
 		case strings.HasSuffix(name, "/"):
 			_ = tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeDir, Mode: 0o755})
@@ -284,5 +301,27 @@ func TestReplaceBundle(t *testing.T) {
 	}
 	if err := replace_bundle(archive, filepath.Join(dir, "nowhere", "X.app")); err == nil {
 		t.Error("missing parent should fail")
+	}
+}
+
+// Each link stays inside the archive on paper, but a/b points at the root,
+// so a/b/c points above it and a file under a/b/c would land outside.
+func TestExtract_RefusesWritesThroughLinkChain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs privileges on Windows")
+	}
+	parent := t.TempDir()
+	dest := filepath.Join(parent, "stage")
+	archive := tar_gz_ordered(t, [][2]string{
+		{"a/", ""},
+		{"a/b", "->.."},
+		{"a/b/c", "->.."},
+		{"a/b/c/escaped", "pwned"},
+	})
+	if err := extract_tar_gz(archive, dest); err == nil {
+		t.Fatal("a write through a symlink chain should be refused")
+	}
+	if _, err := os.Stat(filepath.Join(parent, "escaped")); err == nil {
+		t.Fatal("file escaped the staging directory")
 	}
 }

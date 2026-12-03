@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -164,5 +165,18 @@ func TestFetch_WebcalURL(t *testing.T) {
 	got := normalizeURL("webcal://example.com/cal.ics")
 	if got != "https://example.com/cal.ics" {
 		t.Errorf("normalizeURL(webcal) = %q, want https://example.com/cal.ics", got)
+	}
+}
+
+// A feed over the size limit is an error, not a silently truncated calendar.
+func TestFetch_OversizedFeed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("BEGIN:VCALENDAR\r\n"))
+		_, _ = w.Write(make([]byte, maxBodyBytes))
+	}))
+	defer srv.Close()
+	_, err := Fetch(context.Background(), srv.URL, nil)
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("err = %v, want a size error", err)
 	}
 }

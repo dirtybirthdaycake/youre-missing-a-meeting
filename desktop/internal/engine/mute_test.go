@@ -43,6 +43,7 @@ func TestMuted_DispatchSendsNothing(t *testing.T) {
 		MinutesBefore: 5,
 	}
 	e.dispatch(context.Background(), muted)
+	e.sends.Wait()
 	if notified.Load() != 0 || hooks.Load() != 0 {
 		t.Errorf("muted calendar sent alerts: desktop=%d webhook=%d", notified.Load(), hooks.Load())
 	}
@@ -55,6 +56,7 @@ func TestMuted_DispatchSendsNothing(t *testing.T) {
 		MinutesBefore: 5,
 	}
 	e.dispatch(context.Background(), loud)
+	e.sends.Wait()
 	if notified.Load() != 1 || hooks.Load() != 1 {
 		t.Errorf("unmuted calendar: desktop=%d webhook=%d, want 1 and 1", notified.Load(), hooks.Load())
 	}

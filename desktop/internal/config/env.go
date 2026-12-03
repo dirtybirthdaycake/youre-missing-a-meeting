@@ -2,13 +2,24 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/fsutil"
 )
+
+// MaxEntries is how many calendars, and how many webhooks, a settings file
+// holds: keys are numbered 1 to MaxEntries.
+const MaxEntries = 20
+
+// max_line_bytes bounds one .env line. bufio.Scanner's default of 64 KB
+// would refuse a file with a long value (a pasted token, many label rules).
+const max_line_bytes = 1 << 20
 
 // envLine is one line from a .env file.
 type envLine struct {
@@ -25,6 +36,7 @@ type EnvFile struct {
 func parseEnvFile(r io.Reader) (*EnvFile, error) {
 	f := &EnvFile{}
 	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64<<10), max_line_bytes)
 	for scanner.Scan() {
 		raw := scanner.Text()
 		trimmed := strings.TrimSpace(raw)
@@ -76,8 +88,12 @@ func (f *EnvFile) get(key string) string {
 	return ""
 }
 
-// set updates an existing key or appends a new one.
+// set updates an existing key or appends a new one. Line breaks in value
+// are replaced with spaces: the file is line-based, so a value typed or
+// pasted with a newline would otherwise end early and could add keys of its
+// own on the next load.
 func (f *EnvFile) set(key, value string) {
+	value = strip_line_breaks(value)
 	for i := range f.lines {
 		if f.lines[i].key == key {
 			f.lines[i].value = value
@@ -103,6 +119,15 @@ func (f *EnvFile) delete(key string) {
 	f.lines = out
 }
 
+var line_break_remover = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+
+func strip_line_breaks(v string) string {
+	if !strings.ContainsAny(v, "\r\n") {
+		return v
+	}
+	return line_break_remover.Replace(v)
+}
+
 func quoteEnvValue(v string) string {
 	if strings.ContainsAny(v, " \t\"'\\#") {
 		return `"` + envEscaper.Replace(v) + `"`
@@ -119,29 +144,15 @@ func (f *EnvFile) writeTo(w io.Writer) error {
 	return nil
 }
 
-// saveAtomic writes the file to a temp path in the same directory, then
-// renames it over the destination so a crash mid-write cannot corrupt it.
+// saveAtomic writes the file owner-only (it can hold feed tokens and
+// passwords) through a temporary file renamed over path, so a crash
+// mid-write cannot corrupt it.
 func (f *EnvFile) saveAtomic(path string) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".env.tmp.*")
-	if err != nil {
-		return fmt.Errorf("create temp: %w", err)
+	var buf bytes.Buffer
+	if err := f.writeTo(&buf); err != nil {
+		return err
 	}
-	tmpName := tmp.Name()
-	defer func() {
-		tmp.Close()
-		os.Remove(tmpName) // no-op if rename succeeded
-	}()
-	if err = f.writeTo(tmp); err != nil {
-		return fmt.Errorf("write temp: %w", err)
-	}
-	if err = tmp.Close(); err != nil {
-		return fmt.Errorf("close temp: %w", err)
-	}
-	if err = os.Rename(tmpName, path); err != nil {
-		return fmt.Errorf("rename: %w", err)
-	}
-	return nil
+	return fsutil.WritePrivateFile(path, buf.Bytes())
 }
 
 // NewEnvFile returns an empty EnvFile for creating a .env from scratch.
@@ -310,7 +321,7 @@ func settingsFromEnv(ef *EnvFile) Settings {
 		"OUTLOOK_ALERTS_WEBHOOK_CALENDARS",
 	)
 
-	for n := 2; n <= 20; n++ {
+	for n := 2; n <= MaxEntries; n++ {
 		addCalendar(calendar_keys(n))
 		wp := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", n)
 		addWebhook(wp+"URL", wp+"FORMAT", wp+"HEADERS", wp+"CALENDARS")
@@ -393,7 +404,7 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	}
 
 	// Clear numbered entries that no longer exist before writing.
-	for n := 2; n <= 20; n++ {
+	for n := 2; n <= MaxEntries; n++ {
 		wp := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", n)
 		for _, key := range calendar_keys(n).all() {
 			ef.delete(key)
@@ -522,6 +533,8 @@ func parseHeaders(v string) map[string]string {
 	return out
 }
 
+// formatHeaders writes the headers sorted by name: map order is random, and
+// an unsorted write would rewrite the line on every save.
 func formatHeaders(h map[string]string) string {
 	if len(h) == 0 {
 		return ""
@@ -530,6 +543,7 @@ func formatHeaders(h map[string]string) string {
 	for k, v := range h {
 		parts = append(parts, k+": "+v)
 	}
+	sort.Strings(parts)
 	return strings.Join(parts, ", ")
 }
 

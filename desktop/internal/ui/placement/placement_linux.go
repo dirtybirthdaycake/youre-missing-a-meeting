@@ -62,14 +62,19 @@ func place_native(ctx any) {
 	if w == 0 || h == 0 {
 		return
 	}
-	// Treat a pointer within a panel's height of the edge as being on that
-	// panel, so the popover sits beside it rather than over it.
-	work := rect{0, 0, int(sw), int(sh)}
-	if int(py) >= int(sh)-linux_panel {
-		work.bottom = int(sh) - linux_panel
-	} else if int(py) < linux_panel {
+	x, y := anchor(int(px), int(py), int(w), int(h), linux_work_area(int(py), int(sw), int(sh)))
+	C.ymm_move(C.ulong(xc.WindowHandle), C.int(x), C.int(y))
+}
+
+// linux_work_area guesses the work area of a sw x sh screen from the pointer
+// row: a pointer within a panel's height of the top or bottom edge is taken
+// to be on a panel there, so the popover sits beside it rather than over it.
+func linux_work_area(py, sw, sh int) rect {
+	work := rect{0, 0, sw, sh}
+	if py >= sh-linux_panel {
+		work.bottom = sh - linux_panel
+	} else if py < linux_panel {
 		work.top = linux_panel
 	}
-	x, y := anchor(int(px), int(py), int(w), int(h), work)
-	C.ymm_move(C.ulong(xc.WindowHandle), C.int(x), C.int(y))
+	return work
 }

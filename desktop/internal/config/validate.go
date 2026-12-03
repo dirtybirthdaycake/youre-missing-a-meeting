@@ -19,6 +19,12 @@ func Validate(s Settings) []error {
 	if len(s.Calendars) == 0 {
 		add("at least one calendar URL is required")
 	}
+	if len(s.Calendars) > MaxEntries {
+		add("at most %d calendars are supported", MaxEntries)
+	}
+	if len(s.Webhooks) > MaxEntries {
+		add("at most %d webhooks are supported", MaxEntries)
+	}
 
 	for i, c := range s.Calendars {
 		label := calendarLabel(i)
@@ -33,6 +39,8 @@ func Validate(s Settings) []error {
 		for _, m := range c.ReminderMinutes {
 			if m < 0 {
 				add("%s: reminder minute %d must not be negative", label, m)
+			} else if m > MaxReminderMinutes {
+				add("%s: reminder minute %d is more than four weeks ahead (at most %d)", label, m, MaxReminderMinutes)
 			}
 		}
 	}
@@ -45,6 +53,11 @@ func Validate(s Settings) []error {
 			u, err := url.ParseRequestURI(w.URL)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 				add("%s: URL must be http or https", label)
+			}
+		}
+		for name, value := range w.Headers {
+			if err := validate_header(name, value); err != nil {
+				add("%s: header %q: %w", label, name, err)
 			}
 		}
 		switch w.Format {
@@ -81,6 +94,33 @@ func Validate(s Settings) []error {
 	}
 
 	return errs
+}
+
+// MaxReminderMinutes is the furthest ahead a reminder can be set. The engine
+// holds meetings up to 45 days out, so a longer lead time could never fire.
+const MaxReminderMinutes = 4 * 7 * 24 * 60
+
+// validate_header checks one extra webhook header. Names must be HTTP
+// tokens; neither part may hold a comma, which separates headers in the
+// settings file, or a control character, which HTTP forbids.
+func validate_header(name, value string) error {
+	if name == "" {
+		return fmt.Errorf("name is empty")
+	}
+	for _, r := range name {
+		if r > 0x7e || r <= ' ' || strings.ContainsRune(`"(),/:;<=>?@[\]{}`, r) {
+			return fmt.Errorf("name may only use letters, digits and !#$%%&'*+-.^_`|~")
+		}
+	}
+	for _, r := range value {
+		if r == ',' {
+			return fmt.Errorf("value must not contain a comma")
+		}
+		if (r < ' ' && r != '\t') || r == 0x7f {
+			return fmt.Errorf("value must not contain control characters")
+		}
+	}
+	return nil
 }
 
 func validateCalendarURL(raw string) error {

@@ -58,6 +58,11 @@ func extract_tar_gz(archive, dest string) error {
 		if err != nil {
 			return err
 		}
+		// inside is lexical: a symlink the archive made earlier could still
+		// carry a write out of root, so never write beneath one.
+		if err = no_link_between(root, target); err != nil {
+			return err
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err = os.MkdirAll(target, 0o755); err != nil {
@@ -116,6 +121,30 @@ func inside(root, name string) (string, error) {
 		return "", fmt.Errorf("update archive entry %q is outside the archive", name)
 	}
 	return target, nil
+}
+
+// no_link_between fails when a directory between root and target's parent
+// is a symlink. Missing directories are fine: they are about to be made.
+func no_link_between(root, target string) error {
+	rel, err := filepath.Rel(root, filepath.Dir(target))
+	if err != nil || rel == "." {
+		return err
+	}
+	dir := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		dir = filepath.Join(dir, part)
+		info, stat_err := os.Lstat(dir)
+		if errors.Is(stat_err, fs.ErrNotExist) {
+			return nil
+		}
+		if stat_err != nil {
+			return stat_err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("update archive writes through the link %q", part)
+		}
+	}
+	return nil
 }
 
 // replace_binary installs the "ymm" binary from archive over exe. The new

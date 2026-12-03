@@ -15,6 +15,11 @@ import (
 const fetchTimeout = 30 * time.Second
 const maxBodyBytes = 10 << 20 // 10 MB
 
+// fetch_client is shared so connections to a feed's server are kept alive
+// between checks instead of a new TLS handshake every minute. The default
+// transport also honours HTTPS_PROXY.
+var fetch_client = &http.Client{Timeout: fetchTimeout}
+
 // FetchAuth holds optional credentials for a calendar feed.
 // At most one of BearerToken or Username/Password is applied;
 // BearerToken takes priority.
@@ -31,8 +36,6 @@ type FetchAuth struct {
 func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) {
 	normalized := normalizeURL(rawURL)
 
-	c := &http.Client{Timeout: fetchTimeout}
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalized, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
@@ -46,7 +49,7 @@ func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) 
 		}
 	}
 
-	resp, err := c.Do(req)
+	resp, err := fetch_client.Do(req)
 	if err != nil {
 		// *url.Error embeds the full URL (which may carry a secret token),
 		// so report only the underlying cause.
@@ -62,9 +65,14 @@ func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) 
 		return nil, fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	// Read one byte past the limit: a feed cut off at the limit would parse
+	// as a shorter calendar and silently lose its later meetings.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
+	}
+	if len(body) > maxBodyBytes {
+		return nil, fmt.Errorf("feed is larger than %d MB", maxBodyBytes>>20)
 	}
 
 	if isHTMLPage(body) {
@@ -92,11 +100,4 @@ func isHTMLPage(body []byte) bool {
 	lower := strings.ToLower(string(trimmed[:min(512, len(trimmed))]))
 	return strings.HasPrefix(lower, "<!doctype html") ||
 		strings.HasPrefix(lower, "<html")
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

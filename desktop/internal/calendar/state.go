@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/fsutil"
 )
 
 const stateFileName = "state.json"
@@ -64,21 +66,29 @@ func (s *State) MarkSent(uid string, minutesBefore int) error {
 	return s.save()
 }
 
-// Prune removes entries older than statePruneAge and saves.
+// Prune removes entries older than statePruneAge and saves when any were
+// removed. The engine calls it on every check, so an unchanged state must
+// not cost a disk write each time.
 func (s *State) Prune() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.prune(time.Now())
+	if !s.prune(time.Now()) {
+		return nil
+	}
 	return s.save()
 }
 
-func (s *State) prune(now time.Time) {
+// prune removes old entries and reports whether it removed any.
+func (s *State) prune(now time.Time) bool {
 	cutoff := now.Add(-statePruneAge)
+	removed := false
 	for k, v := range s.entries {
 		if v.SentAt.Before(cutoff) {
 			delete(s.entries, k)
+			removed = true
 		}
 	}
+	return removed
 }
 
 func (s *State) save() error {
@@ -89,11 +99,7 @@ func (s *State) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err = os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return fsutil.WritePrivateFile(s.path, data)
 }
 
 func stateKey(uid string, minutesBefore int) string {

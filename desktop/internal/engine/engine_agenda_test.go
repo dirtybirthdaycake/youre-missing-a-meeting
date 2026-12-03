@@ -179,7 +179,7 @@ func TestDailyAgenda_DoubleFire(t *testing.T) {
 
 	e := New(settings, s, notify_fn, "")
 	// Pre-set agendaSentDay to today so the first fire hits the duplicate guard.
-	e.agendaSentDay = fire_at.YearDay()
+	e.agendaSentDay = fire_at.Year()*1000 + fire_at.YearDay()
 	e.Start()
 	time.Sleep(1 * time.Second)
 	e.Stop()
