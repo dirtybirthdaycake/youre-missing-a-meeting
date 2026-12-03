@@ -193,7 +193,7 @@ func TestParseExdates_SkipsBadValues(t *testing.T) {
 		IANAToken: "EXDATE",
 		Value:     "20261103T100000Z, nonsense ,,20261104T100000Z",
 	}}
-	got := parseExdates(p, nil)
+	got := parseExdates(p, nil, nil)
 	if len(got) != 2 {
 		t.Fatalf("got %v, want 2 dates", got)
 	}

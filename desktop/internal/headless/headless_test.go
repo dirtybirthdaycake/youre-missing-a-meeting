@@ -328,3 +328,72 @@ func TestRunDeliversWebhook(t *testing.T) {
 		t.Fatalf("webhook bodies = %q", bodies)
 	}
 }
+
+// TestRunTimezone runs with a Timezone setting while the engine, the health
+// server and the webhook all run, so -race sees every reader of the zone.
+// Times come out in the setting's zone and the process zone is untouched.
+func TestRunTimezone(t *testing.T) {
+	const zone = "Pacific/Kiritimati" // +14:00, no DST: unlike any CI zone
+	local_before := time.Local
+
+	feed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(ics_with_meeting_in(3 * time.Minute)))
+	}))
+	defer feed.Close()
+	bodies := make(chan string, 4)
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies <- string(b)
+	}))
+	defer hook.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan error, 1)
+	environ := append(valid_environ(feed.URL, hook.URL), "OUTLOOK_ALERTS_TIMEZONE="+zone)
+	go func() {
+		done <- Run(ctx, Options{Environ: environ, StateDir: t.TempDir(), Listen: "127.0.0.1:0", Ready: ready})
+	}()
+	defer func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("Run did not stop")
+		}
+	}()
+
+	var addr string
+	select {
+	case addr = <-ready:
+	case err := <-done:
+		t.Fatalf("Run returned early: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("not ready")
+	}
+
+	select {
+	case body := <-bodies:
+		if !strings.Contains(body, "+14:00") {
+			t.Errorf("webhook body not in %s: %s", zone, body)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("no webhook delivered")
+	}
+
+	resp, err := http.Get("http://" + addr + "/next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(body), "+14:00") {
+		t.Errorf("/next not in %s: %s", zone, body)
+	}
+	if time.Local != local_before {
+		t.Error("Run changed time.Local")
+	}
+}

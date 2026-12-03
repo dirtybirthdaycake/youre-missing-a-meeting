@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
@@ -51,7 +52,11 @@ type NotifyFunc func(title, body string)
 // UpdateSettings, then Start again; snoozes, the pause and the tray's
 // reference to the engine all survive the restart.
 type Engine struct {
-	settings   config.Settings
+	settings config.Settings
+	// loc is the display zone from the Timezone setting. Meeting times are
+	// kept in it and wall-clock rules (the daily agenda, "today") use it.
+	// Readable from any goroutine; see Location.
+	loc        atomic.Pointer[time.Location]
 	state      *calendar.State
 	notify     NotifyFunc
 	statusMu   sync.RWMutex
@@ -108,6 +113,7 @@ func New(settings config.Settings, state *calendar.State, notify NotifyFunc, sno
 		snooze_file: snooze_file,
 		snapshots:   make(map[string]calendar.Snapshot),
 	}
+	e.loc.Store(config.ResolveLocation(settings.Timezone))
 	if snooze_file != "" {
 		dir := filepath.Dir(snooze_file)
 		e.pause_file = filepath.Join(dir, pause_file_name)
@@ -168,6 +174,9 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 	same_feeds := same_feeds(e.settings.Calendars, s.Calendars)
 	e.settings = s
 	e.load_muted()
+	if loc := config.ResolveLocation(s.Timezone); loc != e.Location() {
+		e.set_location(loc)
+	}
 	if same_feeds {
 		// Only reminder rules, webhooks or the like changed: keep showing
 		// the meetings already fetched rather than blanking the tray until
@@ -181,6 +190,44 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 	e.meetings = nil
 	e.meetingsMu.Unlock()
 	e.setStatus(StatusIdle, nil)
+}
+
+// Location returns the zone meeting times are shown in.
+func (e *Engine) Location() *time.Location {
+	if loc := e.loc.Load(); loc != nil {
+		return loc
+	}
+	return time.Local // an Engine not made by New
+}
+
+// Now returns the current time in the engine's display zone. Use it rather
+// than time.Now wherever the wall clock is shown or compared by day.
+func (e *Engine) Now() time.Time { return time.Now().In(e.Location()) }
+
+// set_location switches the display zone. The meetings already held move to
+// the new zone at once; the parse cache is dropped because floating and
+// all-day events are read in the zone, so the next fetch parses again.
+// The engine must be stopped.
+func (e *Engine) set_location(loc *time.Location) {
+	e.loc.Store(loc)
+	e.parsed = nil
+	for _, meetings := range e.by_calendar {
+		in_location(meetings, loc)
+	}
+	e.meetingsMu.Lock()
+	moved := make([]calendar.Meeting, len(e.meetings))
+	copy(moved, e.meetings)
+	in_location(moved, loc)
+	e.meetings = moved
+	e.meetingsMu.Unlock()
+}
+
+// in_location puts each meeting's times in loc, in place.
+func in_location(meetings []calendar.Meeting, loc *time.Location) {
+	for i := range meetings {
+		meetings[i].Start = meetings[i].Start.In(loc)
+		meetings[i].End = meetings[i].End.In(loc)
+	}
 }
 
 // same_feeds reports whether a and b fetch and parse the same feeds in the
@@ -285,7 +332,7 @@ func (e *Engine) run(ctx context.Context) {
 	for {
 		e.tick(ctx)
 
-		next := calendar.NextCheckTime(e.UpcomingMeetings(), time.Now(), e.settings)
+		next := calendar.NextCheckTime(e.UpcomingMeetings(), e.Now(), e.settings)
 		if until, ok := e.next_snooze_expiry(); ok && until.Before(next) {
 			next = until
 		}
@@ -330,7 +377,7 @@ func (e *Engine) tick(ctx context.Context) {
 		e.setStatus(StatusOK, nil)
 	}
 
-	now := time.Now()
+	now := e.Now()
 	e.clear_expired_pause(now)
 	changes := e.pending_changes
 	e.pending_changes = nil
@@ -371,7 +418,7 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 			continue
 		}
 		e.by_calendar[i] = meetings
-		e.compare_calendar(i, cal, meetings, time.Now())
+		e.compare_calendar(i, cal, meetings, e.Now())
 	}
 	e.forget_removed_calendars()
 	e.save_snapshots()
@@ -403,11 +450,11 @@ func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth 
 	}
 	sum := sha256.Sum256(data)
 	key := calendar_fingerprint(cal) + hex.EncodeToString(sum[:])
-	now := time.Now()
+	now := e.Now()
 	if prev, ok := e.parsed[idx]; ok && prev.key == key && now.Sub(prev.parsed_at) < reparse_after {
 		return prev.meetings, nil
 	}
-	meetings, err := calendar.Parse(data, idx)
+	meetings, err := calendar.ParseIn(data, idx, e.Location())
 	if err != nil {
 		return nil, fmt.Errorf("parse failed: %w", err)
 	}
@@ -459,7 +506,7 @@ func (e *Engine) dispatch(ctx context.Context, r calendar.Reminder) {
 // meetings that start at the same minute go out as one alert, so one
 // notification cannot hide another and the clash is plain.
 func (e *Engine) dispatch_all(ctx context.Context, reminders []calendar.Reminder) {
-	paused := e.paused_at(time.Now())
+	paused := e.paused_at(e.Now())
 	var loud []calendar.Reminder
 	for _, r := range reminders {
 		e.snoozeMu.Lock()
@@ -492,7 +539,7 @@ func (e *Engine) dispatch_all(ctx context.Context, reminders []calendar.Reminder
 // webhook sees only the alert's meetings on its calendars; chat and ntfy
 // webhooks get them in one message, JSON webhooks one payload per meeting.
 func (e *Engine) deliver(ctx context.Context, a calendar.Alert) {
-	now := time.Now()
+	now := e.Now()
 
 	if e.settings.DesktopNotifications && e.notify != nil {
 		e.notify(a.Title(now), a.Body())
@@ -605,7 +652,7 @@ func (e *Engine) LastFetch() time.Time {
 // run_daily_agenda sends a morning digest of today's meetings at the configured time.
 func (e *Engine) run_daily_agenda(ctx context.Context) {
 	for {
-		fire_at := next_agenda_fire(time.Now(), e.settings.DailyAgendaTime)
+		fire_at := next_agenda_fire(e.Now(), e.settings.DailyAgendaTime)
 		timer := time.NewTimer(time.Until(fire_at))
 		select {
 		case <-ctx.Done():
@@ -620,7 +667,7 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 		}
 		e.agendaSentDay = fire_at.YearDay()
 
-		if e.paused_at(time.Now()) || !e.settings.DesktopNotifications || e.notify == nil {
+		if e.paused_at(e.Now()) || !e.settings.DesktopNotifications || e.notify == nil {
 			continue
 		}
 		today := e.agenda_meetings(fire_at)

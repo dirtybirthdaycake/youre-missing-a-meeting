@@ -101,9 +101,10 @@ func block_name(m Meeting, cal config.CalendarConfig, cal_name string) string {
 	return show_as_name(m.ShowAs) + " block on " + cal_name
 }
 
-// label_matches compares on the wall clock the user sees.
+// label_matches compares on the wall clock the user sees: the zone the
+// meeting's times are in (Parse puts them in the display zone).
 func label_matches(r config.LabelRule, m Meeting) bool {
-	start := m.Start.In(time.Local)
+	start := m.Start
 	if start.Weekday() != r.Weekday || start.Hour() != r.Hour || start.Minute() != r.Minute {
 		return false
 	}

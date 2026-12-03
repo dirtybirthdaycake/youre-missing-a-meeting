@@ -118,3 +118,17 @@ func webhookLabel(i int) string {
 	}
 	return fmt.Sprintf("webhook %d", i+1)
 }
+
+// ResolveLocation turns a Timezone setting into a zone: the named IANA zone,
+// or the system zone for "" or a name that does not resolve (Validate
+// reports those).
+func ResolveLocation(name string) *time.Location {
+	if name == "" {
+		return time.Local
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.Local
+	}
+	return loc
+}

@@ -2,6 +2,7 @@ package config
 
 import (
 	"testing"
+	"time"
 )
 
 func valid_settings() Settings {
@@ -154,5 +155,17 @@ func TestValidateCalendarURL_Valid(t *testing.T) {
 	}
 	if err := validateCalendarURL("webcal://example.com/cal.ics"); err != nil {
 		t.Errorf("unexpected error for webcal: %v", err)
+	}
+}
+
+func TestResolveLocation(t *testing.T) {
+	if ResolveLocation("") != time.Local {
+		t.Error("empty name should be the system zone")
+	}
+	if ResolveLocation("Not/AZone") != time.Local {
+		t.Error("unknown name should be the system zone")
+	}
+	if got := ResolveLocation("Asia/Tokyo").String(); got != "Asia/Tokyo" {
+		t.Errorf("Asia/Tokyo = %s", got)
 	}
 }

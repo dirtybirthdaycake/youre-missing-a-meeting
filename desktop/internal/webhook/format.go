@@ -155,6 +155,7 @@ func formatNtfy(p Payload) ([]byte, error) {
 // format_change builds the body for a change alert. JSON payloads say
 // "kind": "change" so receivers can tell them from reminders.
 func format_change(format config.WebhookFormat, c calendar.Change, now time.Time) ([]byte, error) {
+	c = c.In(now.Location())
 	text := c.Text(now)
 	switch format {
 	case config.FormatDiscord:

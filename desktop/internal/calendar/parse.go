@@ -37,9 +37,19 @@ type rawEvent struct {
 	attendance map[string]Response
 }
 
-// Parse converts raw .ics bytes into a list of Meetings.
+// Parse converts raw .ics bytes into a list of Meetings in the system zone.
 // calendarIdx is passed through to each Meeting.
 func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
+	return ParseIn(data, calendarIdx, time.Local)
+}
+
+// ParseIn is Parse with an explicit display zone: meeting times come back in
+// loc, and floating and all-day events are read as wall-clock time there.
+// A nil loc means the system zone.
+func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error) {
+	if loc == nil {
+		loc = time.Local
+	}
 	cal, err := ics.ParseCalendar(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("parse ics: %w", err)
@@ -58,7 +68,7 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 		if !ok || ev == nil {
 			continue
 		}
-		re, err := parseVEvent(ev, vtimezones)
+		re, err := parseVEvent(ev, vtimezones, loc)
 		if err != nil {
 			continue // skip malformed events
 		}
@@ -77,9 +87,9 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 			UID:     re.uid,
 			Summary: re.summary,
 			// Recurrence expansion is done in the event's own zone (so DST is
-			// handled correctly); everything downstream wants local time.
-			Start:       re.start.In(time.Local),
-			End:         re.end.In(time.Local),
+			// handled correctly); everything downstream wants the display zone.
+			Start:       re.start.In(loc),
+			End:         re.end.In(loc),
 			Location:    re.location,
 			JoinURL:     re.joinURL,
 			Organizer:   re.organizer,
@@ -110,7 +120,7 @@ func occurrence_id(re rawEvent) string {
 	return re.original_start.UTC().Format("20060102T150405Z")
 }
 
-func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent, error) {
+func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *time.Location) (rawEvent, error) {
 	re := rawEvent{}
 
 	if p := ev.GetProperty(ics.ComponentPropertyUniqueId); p != nil {
@@ -130,14 +140,14 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 	}
 
 	var err error
-	re.start, re.isAllDay, err = parseDT(ev.GetProperty(ics.ComponentPropertyDtStart), vtimezones)
+	re.start, re.isAllDay, err = parseDT(ev.GetProperty(ics.ComponentPropertyDtStart), vtimezones, local)
 	if err != nil {
 		return re, fmt.Errorf("DTSTART: %w", err)
 	}
 
 	propDuration := ics.ComponentProperty(ics.PropertyDuration)
 	if end := ev.GetProperty(ics.ComponentPropertyDtEnd); end != nil {
-		re.end, _, err = parseDT(end, vtimezones)
+		re.end, _, err = parseDT(end, vtimezones, local)
 		if err != nil {
 			re.end = re.start
 		}
@@ -180,13 +190,13 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 
 	for _, p := range ev.Properties {
 		if p.IANAToken == string(ics.ComponentPropertyExdate) {
-			re.exdates = append(re.exdates, parseExdates(p, vtimezones)...)
+			re.exdates = append(re.exdates, parseExdates(p, vtimezones, local)...)
 		}
 	}
 
 	propRecurrenceID := ics.ComponentProperty(ics.PropertyRecurrenceId)
 	if p := ev.GetProperty(propRecurrenceID); p != nil {
-		re.recurrenceID, _, _ = parseDT(p, vtimezones)
+		re.recurrenceID, _, _ = parseDT(p, vtimezones, local)
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertySequence); p != nil {
@@ -200,7 +210,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location) (rawEvent
 // comma-separated list (EXDATE:20261205T100000Z,20261206T100000Z); each value
 // is parsed with the line's TZID/VALUE parameters. Unreadable values are
 // skipped so one bad date does not drop the others.
-func parseExdates(p ics.IANAProperty, vtimezones map[string]*time.Location) []time.Time {
+func parseExdates(p ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) []time.Time {
 	var out []time.Time
 	for _, v := range strings.Split(p.Value, ",") {
 		v = strings.TrimSpace(v)
@@ -209,25 +219,29 @@ func parseExdates(p ics.IANAProperty, vtimezones map[string]*time.Location) []ti
 		}
 		one := p
 		one.Value = v
-		if t, _, err := parseDT(&one, vtimezones); err == nil {
+		if t, _, err := parseDT(&one, vtimezones, local); err == nil {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// parseDT extracts a time from a DTSTART or DTEND property.
+// parseDT extracts a time from a DTSTART or DTEND property. Floating and
+// all-day values are read in local (nil means the system zone).
 // Returns (time, isAllDay, error).
-func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location) (time.Time, bool, error) {
+func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) (time.Time, bool, error) {
 	if p == nil {
 		return time.Time{}, false, fmt.Errorf("property is nil")
+	}
+	if local == nil {
+		local = time.Local
 	}
 	val := p.Value
 
 	// DATE value (all-day): YYYYMMDD
 	if isDateValue(p) || len(val) == 8 {
 		// An all-day event starts at local midnight, not midnight UTC.
-		t, err := time.ParseInLocation("20060102", val, time.Local)
+		t, err := time.ParseInLocation("20060102", val, local)
 		return t, true, err
 	}
 
@@ -246,7 +260,7 @@ func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location) (time.Ti
 	// Floating time (no zone specified) is wall-clock time wherever the
 	// user happens to be (RFC 5545 section 3.3.5).
 	if tzName == "" {
-		t, err := time.ParseInLocation("20060102T150405", val, time.Local)
+		t, err := time.ParseInLocation("20060102T150405", val, local)
 		return t, false, err
 	}
 

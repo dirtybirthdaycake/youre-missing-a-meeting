@@ -230,8 +230,25 @@ func summarize(changes []Change) []Change {
 	return out
 }
 
-// Text is the alert line, e.g. "Moved: Standup 10:00 AM → 10:30 AM".
+// In returns c with its times in loc. Snapshot times come back from disk in
+// whatever zone they were saved in, so callers put them in the display zone
+// before formatting.
+func (c Change) In(loc *time.Location) Change {
+	in := func(t time.Time) time.Time {
+		if t.IsZero() {
+			return t
+		}
+		return t.In(loc)
+	}
+	c.Start, c.End = in(c.Start), in(c.End)
+	c.PrevStart, c.PrevEnd = in(c.PrevStart), in(c.PrevEnd)
+	return c
+}
+
+// Text is the alert line, e.g. "Moved: Standup 10:00 AM → 10:30 AM". Times
+// are shown in now's zone.
 func (c Change) Text(now time.Time) string {
+	c = c.In(now.Location())
 	var s string
 	switch c.Kind {
 	case ChangeAdded:

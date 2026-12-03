@@ -299,3 +299,28 @@ func TestDayWord(t *testing.T) {
 		}
 	}
 }
+
+// TestChangeText_InNowZone checks that times saved in another zone (as a
+// snapshot read back from disk is) are shown in now's zone.
+func TestChangeText_InNowZone(t *testing.T) {
+	tokyo := time.FixedZone("JST", 9*3600)
+	berlin := time.FixedZone("CET", 3600)
+	now := time.Date(2026, time.December, 8, 9, 0, 0, 0, berlin)
+	c := Change{
+		Kind:      ChangeMoved,
+		Summary:   "Standup",
+		PrevStart: time.Date(2026, time.December, 8, 18, 0, 0, 0, tokyo), // 10:00 CET
+		PrevEnd:   time.Date(2026, time.December, 8, 18, 30, 0, 0, tokyo),
+		Start:     time.Date(2026, time.December, 8, 11, 0, 0, 0, berlin),
+		End:       time.Date(2026, time.December, 8, 11, 30, 0, 0, berlin),
+	}
+	if got, want := c.Text(now), "Moved: Standup today 10:00 AM → 11:00 AM"; got != want {
+		t.Errorf("Text = %q, want %q", got, want)
+	}
+	if in := c.In(tokyo); in.Start.Location() != tokyo || in.PrevEnd.Location() != tokyo {
+		t.Error("In did not move every time")
+	}
+	if in := (Change{}).In(tokyo); !in.PrevStart.IsZero() {
+		t.Error("In changed a zero time")
+	}
+}

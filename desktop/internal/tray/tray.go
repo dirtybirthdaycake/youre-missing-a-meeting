@@ -137,6 +137,8 @@ func (m *Manager) popover_options() popover.Options {
 	return popover.Options{
 		Source:    m.eng,
 		Calendars: m.calendars,
+		// The Timezone setting, not the process zone, decides "today".
+		Now: m.eng.Now,
 		OnSettings: func() {
 			m.hide_popover()
 			m.open_settings()
@@ -356,7 +358,7 @@ func (m *Manager) pause_item(is_paused bool) *fyne.MenuItem {
 	}
 	pause_for := func(until func(now time.Time) time.Time) func() {
 		return func() {
-			m.eng.PauseUntil(until(time.Now()))
+			m.eng.PauseUntil(until(m.eng.Now()))
 			m.refresh()
 		}
 	}

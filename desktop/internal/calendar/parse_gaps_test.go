@@ -9,7 +9,7 @@ import (
 
 // parseDT with nil property must return an error.
 func TestParseDT_Nil(t *testing.T) {
-	_, _, err := parseDT(nil, nil)
+	_, _, err := parseDT(nil, nil, nil)
 	if err == nil {
 		t.Error("expected error for nil property")
 	}
@@ -24,7 +24,7 @@ func TestParseDT_FloatingTime(t *testing.T) {
 			ICalParameters: map[string][]string{},
 		},
 	}
-	got, all_day, err := parseDT(prop, nil)
+	got, all_day, err := parseDT(prop, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

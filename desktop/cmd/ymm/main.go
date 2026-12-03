@@ -33,9 +33,6 @@ import (
 // version is set at build time by GoReleaser via -ldflags.
 var version = "dev"
 
-// system_local is the OS time zone, kept so the Timezone setting can be cleared.
-var system_local = time.Local
-
 func main() {
 	env_flag := flag.String("env", "", "path to .env file (default: auto-detect)")
 	show_version := flag.Bool("version", false, "print version and exit")
@@ -94,7 +91,6 @@ func main() {
 		ef = config.NewEnvFile()
 		cfg = config.DefaultSettings()
 	}
-	apply_timezone(cfg.Timezone)
 
 	state, err := calendar.LoadState(state_dir)
 	if err != nil {
@@ -173,7 +169,8 @@ func main() {
 		latest := cfg
 		cfg_mu.Unlock()
 		eng.Stop()
-		apply_timezone(latest.Timezone)
+		// The engine takes the Timezone setting from latest; nothing
+		// process-wide changes, so the UI goroutines can keep running.
 		eng.UpdateSettings(latest)
 		eng.Start()
 		if tray_mgr != nil {
@@ -371,22 +368,6 @@ func (u *update_controller) Install() {
 		}
 		u.on_installed(relaunch)
 	}()
-}
-
-// apply_timezone makes the Timezone setting the process-wide local zone, which
-// is what meeting times are displayed in and what floating/all-day events are
-// interpreted in. An empty or unknown name means the OS zone. Call only while
-// the engine is stopped.
-func apply_timezone(name string) {
-	loc := system_local
-	if name != "" {
-		if named, err := time.LoadLocation(name); err == nil {
-			loc = named
-		} else {
-			log.Printf("timezone %q: %v; using system zone", name, err)
-		}
-	}
-	time.Local = loc
 }
 
 // setup_logging mirrors the log to ymm.log in the state directory. The

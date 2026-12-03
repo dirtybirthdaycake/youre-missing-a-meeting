@@ -165,7 +165,7 @@ func (s *state) calendar_editor(i int) fyne.CanvasObject {
 	result := w.NewStyledText("", theme.TextCaption, theme.ColorOk)
 	result.Ellipsis = true
 	test_btn := w.NewButton("Test feed", w.ButtonSecondary, nil)
-	test_btn.OnTapped = func() { test_feed(*cal, result) }
+	test_btn.OnTapped = func() { test_feed(*cal, config.ResolveLocation(s.cfg.Timezone), result) }
 	remove := w.NewButton("Remove", w.ButtonDanger, func() { s.remove_calendar(i) })
 	footer := w.NewHStack(8, test_btn, w.Grow(result), remove)
 
@@ -308,8 +308,9 @@ func short_url(raw string) string {
 	return u.Host + "/…/" + last
 }
 
-// test_feed fetches cal once and reports the result next to the button.
-func test_feed(cal config.CalendarConfig, out *w.Text) {
+// test_feed fetches cal once and reports the result next to the button,
+// with times in loc.
+func test_feed(cal config.CalendarConfig, loc *time.Location, out *w.Text) {
 	out.SetToken(theme.ColorFg3)
 	out.SetText("Fetching…")
 	on_ui := run_on_ui // read on the UI goroutine, not from the fetch goroutine
@@ -323,9 +324,9 @@ func test_feed(cal config.CalendarConfig, out *w.Text) {
 		data, err := calendar.Fetch(ctx, cal.URL, auth)
 		var meetings []calendar.Meeting
 		if err == nil {
-			meetings, err = calendar.Parse(data, 0)
+			meetings, err = calendar.ParseIn(data, 0, loc)
 		}
-		msg, token := test_result(meetings, err, time.Now())
+		msg, token := test_result(meetings, err, time.Now().In(loc))
 		on_ui(func() {
 			out.SetToken(token)
 			out.SetText(msg)

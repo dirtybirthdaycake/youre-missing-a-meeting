@@ -95,12 +95,9 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	// Webhooks are the only way out; the desktop channel has nobody to show.
 	cfg.DesktopNotifications = false
-	loc, err := load_timezone(cfg.Timezone)
-	if err != nil {
+	// The engine applies the zone itself; this only refuses a bad name.
+	if _, err = load_timezone(cfg.Timezone); err != nil {
 		return err
-	}
-	if loc != nil {
-		time.Local = loc
 	}
 
 	if err = os.MkdirAll(opts.StateDir, 0o700); err != nil {
@@ -130,7 +127,7 @@ func Run(ctx context.Context, opts Options) error {
 			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
 		}
 		addr = ln.Addr().String()
-		srv = &http.Server{Handler: Handler(eng, time.Now), ReadHeaderTimeout: 10 * time.Second}
+		srv = &http.Server{Handler: Handler(eng, eng.Now), ReadHeaderTimeout: 10 * time.Second}
 		go func() {
 			if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
 				log.Printf("health server: %v", serve_err)
@@ -156,9 +153,8 @@ func Run(ctx context.Context, opts Options) error {
 	return nil
 }
 
-// load_timezone resolves the Timezone setting, which Run makes the
-// process-wide local zone as the desktop app does. "" (nil) keeps the
-// system zone.
+// load_timezone resolves the Timezone setting. "" (nil) keeps the system
+// zone.
 func load_timezone(name string) (*time.Location, error) {
 	if name == "" {
 		return nil, nil
