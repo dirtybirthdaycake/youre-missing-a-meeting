@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.4...v0.1.5) (2026-12-03)
+
+
+### Features
+
+* **ui:** design system foundation (theme, fonts, icons, widgets) ([#62](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/62)) ([7141158](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/714115805e0552e51d7146c03fdd8d96c6c0099c))
+
 ## [0.1.4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.3...v0.1.4) (2026-12-03)
 
 
