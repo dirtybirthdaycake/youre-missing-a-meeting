@@ -144,6 +144,17 @@ func (f *EnvFile) saveAtomic(path string) error {
 	return nil
 }
 
+// HasSettings reports whether the file sets at least one OUTLOOK_ALERTS_*
+// key, i.e. whether it looks like a settings file for this app at all.
+func (f *EnvFile) HasSettings() bool {
+	for _, l := range f.lines {
+		if strings.HasPrefix(l.key, "OUTLOOK_ALERTS_") {
+			return true
+		}
+	}
+	return false
+}
+
 // NewEnvFile returns an empty EnvFile for creating a .env from scratch.
 func NewEnvFile() *EnvFile {
 	return &EnvFile{}

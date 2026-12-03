@@ -512,8 +512,73 @@ func TestImportExport(t *testing.T) {
 	if err := s.import_from(failing_reader{}); err == nil {
 		t.Error("read errors are reported")
 	}
+	if err := s.import_from(strings.NewReader(strings.Repeat("#", max_import_size+1))); err == nil ||
+		!strings.Contains(err.Error(), "too large") {
+		t.Errorf("oversized file: %v", err)
+	}
 	if err := s.export_to(failing_writer{}); err == nil {
 		t.Error("write errors are reported")
+	}
+}
+
+func TestImport_WrongFileRefused(t *testing.T) {
+	sync_seams(t)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	shown(t, s, pane_general)
+	before := clone_settings(s.cfg)
+	for _, body := range []string{
+		"",
+		"just some notes\nnothing to see here\n",
+		"DATABASE_URL=postgres://x\nAPI_KEY=abc\n",
+	} {
+		err := s.import_from(strings.NewReader(body))
+		if err == nil || !strings.Contains(err.Error(), "no settings for this app") {
+			t.Errorf("%q: err = %v", body, err)
+		}
+	}
+	if len(s.cfg.Calendars) != len(before.Calendars) || len(s.cfg.Webhooks) != len(before.Webhooks) {
+		t.Errorf("a refused import changes nothing: %+v", s.cfg)
+	}
+	if s.saver.pending {
+		t.Error("a refused import does not save")
+	}
+	if s.undo != nil {
+		t.Error("a refused import offers no undo")
+	}
+}
+
+func TestImport_Undo(t *testing.T) {
+	timers := sync_seams(t)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	shown(t, s, pane_general)
+	before := clone_settings(s.cfg)
+	body := "OUTLOOK_ALERTS_CALENDAR_URL=https://z.example.com/z.ics\nOUTLOOK_ALERTS_CALENDAR_NAME=Imported\n"
+	if err := s.import_from(strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.cfg.Calendars) != 1 || s.cfg.Calendars[0].Name != "Imported" || !s.saver.pending {
+		t.Fatalf("valid import applies and saves: %+v", s.cfg.Calendars)
+	}
+	root := shown(t, s, pane_general)
+	if !strings.Contains(texts(root), "Imported settings") {
+		t.Fatalf("undo bar missing on General: %s", texts(root))
+	}
+	button(root, "Undo").Tapped(nil)
+	if len(s.cfg.Calendars) != len(before.Calendars) || s.cfg.Calendars[0].URL != before.Calendars[0].URL ||
+		len(s.cfg.Webhooks) != len(before.Webhooks) {
+		t.Errorf("undo restores the previous settings: %+v", s.cfg)
+	}
+	if s.undo != nil {
+		t.Error("undo clears the offer")
+	}
+	if err := s.import_from(strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+	for _, fire := range *timers {
+		fire()
+	}
+	if s.undo != nil {
+		t.Error("the import undo offer expires")
 	}
 }
 

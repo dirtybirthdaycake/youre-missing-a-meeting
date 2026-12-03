@@ -2,6 +2,7 @@ package settings
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -174,12 +175,16 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 		w.NewButton("Import", w.ButtonSecondary, s.import_settings),
 		w.NewButton("Export", w.ButtonSecondary, s.export_settings))
 
-	return w.NewVStack(14,
-		pane_header("General", nil),
+	parts := []fyne.CanvasObject{pane_header("General", nil)}
+	if bar := s.undo_bar(); bar != nil {
+		parts = append(parts, bar)
+	}
+	parts = append(parts,
 		w.NewListGroup(login, zone, interval),
 		tz_error, interval_error,
 		w.NewListGroup(file),
 	)
+	return w.NewVStack(14, parts...)
 }
 
 func (s *state) import_settings() {
@@ -209,20 +214,36 @@ func (s *state) export_settings() {
 	dlg.Show()
 }
 
+// max_import_size caps how much of a picked file Import reads.
+const max_import_size = 1 << 20
+
 // import_from replaces the settings being edited with those in r (a .env
-// file) and saves them.
+// file) and saves them. A file with no settings for this app is refused
+// and changes nothing; a successful import can be undone.
 func (s *state) import_from(r io.Reader) error {
-	data, err := io.ReadAll(r)
+	data, err := io.ReadAll(io.LimitReader(r, max_import_size+1))
 	if err != nil {
 		return fmt.Errorf("couldn't read the file: %v", err)
 	}
-	_, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
+	if len(data) > max_import_size {
+		return errors.New("that file is too large to be a settings file (over 1 MB)")
+	}
+	ef, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("couldn't read the settings in that file: %v", err)
 	}
+	if !ef.HasSettings() {
+		return errors.New("that file has no settings for this app (no OUTLOOK_ALERTS_ lines); nothing was changed")
+	}
+	previous := clone_settings(s.cfg)
 	s.cfg = clone_settings(imported)
 	s.open_cals = map[int]bool{}
 	s.open_hooks = map[int]bool{}
+	s.offer_undo_text("Imported settings", func() {
+		s.cfg = previous
+		s.open_cals = map[int]bool{}
+		s.open_hooks = map[int]bool{}
+	})
 	s.changed()
 	s.rebuild_pane()
 	return nil

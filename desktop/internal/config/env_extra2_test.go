@@ -216,3 +216,20 @@ func TestNtfyFormat_LoadsAndValidates(t *testing.T) {
 		t.Errorf("ntfy webhook should validate, got %v", errs)
 	}
 }
+
+func TestEnvFile_HasSettings(t *testing.T) {
+	for body, want := range map[string]bool{
+		"":                                   false,
+		"# OUTLOOK_ALERTS_CALENDAR_URL=x\n":  false,
+		"notes\nAPI_KEY=1\n":                 false,
+		"OUTLOOK_ALERTS_CHECK_INTERVAL=60\n": true,
+	} {
+		ef, _, err := LoadSettingsFromReader(strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ef.HasSettings(); got != want {
+			t.Errorf("%q: HasSettings = %v, want %v", body, got, want)
+		}
+	}
+}

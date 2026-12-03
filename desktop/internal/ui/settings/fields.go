@@ -135,9 +135,11 @@ var (
 
 // ---- undo ------------------------------------------------------------------
 
-// undo_entry is a removal that can still be reversed.
+// undo_entry is a change (a removal or an import) that can still be
+// reversed.
 type undo_entry struct {
-	label   string
+	label   string // what was removed, or the whole message when text is set
+	text    string // shown in the bar; "" means "Removed <label>"
 	restore func()
 	expires time.Time
 }
@@ -146,7 +148,16 @@ const undo_window = 6 * time.Second
 
 // offer_undo shows "Removed <label> · Undo" for a few seconds.
 func (s *state) offer_undo(label string, restore func()) {
-	entry := &undo_entry{label: label, restore: restore, expires: time.Now().Add(undo_window)}
+	s.offer_undo_entry(&undo_entry{label: label, restore: restore})
+}
+
+// offer_undo_text shows "<text> · Undo" for a few seconds.
+func (s *state) offer_undo_text(text string, restore func()) {
+	s.offer_undo_entry(&undo_entry{label: text, text: text, restore: restore})
+}
+
+func (s *state) offer_undo_entry(entry *undo_entry) {
+	entry.expires = time.Now().Add(undo_window)
 	s.undo = entry
 	// Read the seams here, on the UI goroutine; the timer must not touch
 	// the package variables later.
@@ -167,7 +178,11 @@ func (s *state) undo_bar() fyne.CanvasObject {
 		return nil
 	}
 	entry := s.undo
-	text := w.NewStyledText("Removed "+entry.label, theme.TextSmall, theme.ColorFg2)
+	msg := entry.text
+	if msg == "" {
+		msg = "Removed " + entry.label
+	}
+	text := w.NewStyledText(msg, theme.TextSmall, theme.ColorFg2)
 	text.Ellipsis = true
 	undo := w.NewButton("Undo", w.ButtonLink, func() {
 		s.undo = nil
