@@ -225,6 +225,77 @@ func TestRemoveCalendar_UndoRestoresWebhookScope(t *testing.T) {
 	}
 }
 
+func TestRemoveCalendar_RemovesWebhookScopedOnlyToIt(t *testing.T) {
+	// A webhook that targets only the removed calendar must not be left with
+	// an empty list, which would mean "all calendars".
+	sync_seams(t)
+	cfg := sample_settings()
+	cfg.Webhooks = []config.WebhookConfig{
+		{URL: "https://hooks.example.com/work", Format: config.FormatSlack, Calendars: []int{1}},
+		{URL: "https://hooks.example.com/all", Format: config.FormatJSON},
+		{URL: "https://hooks.example.com/home", Format: config.FormatDiscord, Calendars: []int{2}},
+	}
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	s.pane = pane_calendars
+	s.remove_calendar(0)
+	if len(s.cfg.Webhooks) != 2 {
+		t.Fatalf("webhooks after remove = %+v, want the Work-only one removed", s.cfg.Webhooks)
+	}
+	if h := s.cfg.Webhooks[0]; h.URL != "https://hooks.example.com/all" || len(h.Calendars) != 0 {
+		t.Errorf("all-calendars webhook changed: %+v", h)
+	}
+	if h := s.cfg.Webhooks[1]; h.URL != "https://hooks.example.com/home" || len(h.Calendars) != 1 || h.Calendars[0] != 1 {
+		t.Errorf("Home webhook = %+v, want scope [1]", h)
+	}
+	if s.undo == nil || s.undo.label != "Work and its Slack webhook" {
+		t.Fatalf("undo = %+v", s.undo)
+	}
+	s.undo.restore()
+	if len(s.cfg.Calendars) != 2 || s.cfg.Calendars[0].Name != "Work" {
+		t.Fatalf("calendars after undo: %+v", s.cfg.Calendars)
+	}
+	if len(s.cfg.Webhooks) != 3 {
+		t.Fatalf("webhooks after undo: %+v", s.cfg.Webhooks)
+	}
+	for i, want := range cfg.Webhooks {
+		got := s.cfg.Webhooks[i]
+		if got.URL != want.URL || len(got.Calendars) != len(want.Calendars) ||
+			(len(want.Calendars) == 1 && got.Calendars[0] != want.Calendars[0]) {
+			t.Errorf("webhook %d after undo = %+v, want %+v", i, got, want)
+		}
+	}
+}
+
+func TestRemoveCalendar_KeepsMultiCalendarWebhook(t *testing.T) {
+	sync_seams(t)
+	cfg := sample_settings()
+	cfg.Calendars = append(cfg.Calendars, config.CalendarConfig{URL: "https://c.example.com/c.ics", Name: "Team", ReminderMinutes: []int{5}})
+	cfg.Webhooks = []config.WebhookConfig{
+		{URL: "https://hooks.example.com/x", Format: config.FormatSlack, Calendars: []int{1, 3}},
+		{URL: "https://hooks.example.com/y", Format: config.FormatNtfy, Calendars: []int{1}},
+		{URL: "https://hooks.example.com/z", Format: config.FormatJSON, Calendars: []int{1}},
+	}
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	s.pane = pane_calendars
+	s.remove_calendar(0)
+	if len(s.cfg.Webhooks) != 1 {
+		t.Fatalf("webhooks after remove = %+v", s.cfg.Webhooks)
+	}
+	if got := s.cfg.Webhooks[0].Calendars; len(got) != 1 || got[0] != 2 {
+		t.Errorf("multi-calendar webhook scope = %v, want [2]", got)
+	}
+	if s.undo.label != "Work and its 2 webhooks" {
+		t.Errorf("undo label = %q", s.undo.label)
+	}
+	s.undo.restore()
+	if len(s.cfg.Webhooks) != 3 {
+		t.Fatalf("webhooks after undo: %+v", s.cfg.Webhooks)
+	}
+	if got := s.cfg.Webhooks[0].Calendars; len(got) != 2 || got[0] != 1 || got[1] != 3 {
+		t.Errorf("scope after undo = %v, want [1 3]", got)
+	}
+}
+
 func TestRemoveWebhook_Undo(t *testing.T) {
 	// Removing autosaves; run that inline so it cannot race the test.
 	sync_seams(t)

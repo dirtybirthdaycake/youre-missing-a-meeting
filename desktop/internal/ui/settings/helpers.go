@@ -70,7 +70,8 @@ func display_name_to_format(name string) config.WebhookFormat {
 // reindex_after_delete fixes up a webhook's 1-indexed calendar list after
 // calendar number deleted has been removed: the reference to it is dropped
 // and every later calendar moves down one. A webhook that targeted only the
-// deleted calendar ends up with an empty list, which means "all calendars".
+// deleted calendar ends up with an empty list, which means "all calendars";
+// remove_calendar removes such a webhook rather than widen it.
 func reindex_after_delete(indices []int, deleted int) []int {
 	if len(indices) == 0 {
 		return indices

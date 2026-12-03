@@ -229,28 +229,49 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 	return flow
 }
 
+// remove_calendar deletes calendar i and renumbers every webhook's calendar
+// list. A webhook that targeted only this calendar is removed with it: left
+// with an empty list it would mean "all calendars" and start sending alerts
+// from every other calendar. Undo restores the calendar and those webhooks.
 func (s *state) remove_calendar(i int) {
 	removed := s.cfg.Calendars[i]
-	old_hooks := make([][]int, len(s.cfg.Webhooks))
-	for h := range s.cfg.Webhooks {
-		old_hooks[h] = append([]int(nil), s.cfg.Webhooks[h].Calendars...)
-		s.cfg.Webhooks[h].Calendars = reindex_after_delete(s.cfg.Webhooks[h].Calendars, i+1)
+	old_hooks := make([]config.WebhookConfig, len(s.cfg.Webhooks))
+	kept := make([]config.WebhookConfig, 0, len(s.cfg.Webhooks))
+	var dropped []config.WebhookConfig
+	for h, hook := range s.cfg.Webhooks {
+		old_hooks[h] = hook
+		old_hooks[h].Calendars = append([]int(nil), hook.Calendars...)
+		scoped := len(hook.Calendars) > 0
+		hook.Calendars = reindex_after_delete(hook.Calendars, i+1)
+		if scoped && len(hook.Calendars) == 0 {
+			dropped = append(dropped, hook)
+			continue
+		}
+		kept = append(kept, hook)
 	}
+	s.cfg.Webhooks = kept
 	s.cfg.Calendars = append(s.cfg.Calendars[:i:i], s.cfg.Calendars[i+1:]...)
 	s.open_cals = map[int]bool{}
+	if len(dropped) > 0 {
+		s.open_hooks = map[int]bool{}
+	}
 	label := removed.Name
 	if label == "" {
 		label = "calendar"
+	}
+	switch len(dropped) {
+	case 0:
+	case 1:
+		label += " and its " + format_display_name(dropped[0].Format) + " webhook"
+	default:
+		label += fmt.Sprintf(" and its %d webhooks", len(dropped))
 	}
 	s.offer_undo(label, func() {
 		cals := append([]config.CalendarConfig(nil), s.cfg.Calendars[:i]...)
 		cals = append(cals, removed)
 		s.cfg.Calendars = append(cals, s.cfg.Calendars[i:]...)
-		for h := range s.cfg.Webhooks {
-			if h < len(old_hooks) {
-				s.cfg.Webhooks[h].Calendars = old_hooks[h]
-			}
-		}
+		s.cfg.Webhooks = old_hooks
+		s.open_hooks = map[int]bool{}
 	})
 	s.changed()
 	s.rebuild_pane()
