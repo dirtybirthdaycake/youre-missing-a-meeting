@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.2...v0.1.3) (2026-12-03)
+
+
+### Features
+
+* **calendar:** free/busy-only feed support ([#56](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/56)) ([d93348a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d93348a12fdb37639c3833a33c3cae085b21bc92)), closes [#46](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/46)
+
 ## [0.1.2](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.1...v0.1.2) (2026-12-03)
 
 
