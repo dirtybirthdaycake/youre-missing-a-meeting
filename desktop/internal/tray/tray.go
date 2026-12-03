@@ -138,7 +138,7 @@ func (m *Manager) rebuild() {
 		status_text += " (" + truncate(status_err.Error(), 60) + ")"
 	}
 	if is_paused {
-		status_text = "Status: alerts paused"
+		status_text = "Status: " + pause_status(m.eng.PausedUntil(), time.Now())
 	}
 	status_item := fyne.NewMenuItem(status_text, nil)
 	status_item.Disabled = true
@@ -154,19 +154,53 @@ func (m *Manager) rebuild() {
 	items = append(items, fyne.NewMenuItemSeparator())
 	items = append(items, fyne.NewMenuItem("Settings…", m.on_settings))
 
-	pause_label := "Pause alerts"
-	if is_paused {
-		pause_label = "Resume alerts"
-	}
-	items = append(items, fyne.NewMenuItem(pause_label, func() {
-		m.eng.SetPaused(!m.eng.Paused())
-		m.refresh()
-	}))
+	items = append(items, m.pause_item(is_paused))
 
 	items = append(items, fyne.NewMenuItemSeparator())
 	items = append(items, fyne.NewMenuItem("Quit", m.fyneApp.Quit))
 
 	m.deskApp.SetSystemTrayMenu(fyne.NewMenu("", items...))
+}
+
+// pause_item is "Resume alerts" while paused, otherwise a "Pause alerts"
+// submenu with the pause durations.
+func (m *Manager) pause_item(is_paused bool) *fyne.MenuItem {
+	if is_paused {
+		return fyne.NewMenuItem("Resume alerts", func() {
+			m.eng.Resume()
+			m.refresh()
+		})
+	}
+	pause_for := func(until func(now time.Time) time.Time) func() {
+		return func() {
+			m.eng.PauseUntil(until(time.Now()))
+			m.refresh()
+		}
+	}
+	item := fyne.NewMenuItem("Pause alerts", nil)
+	item.ChildMenu = fyne.NewMenu("",
+		fyne.NewMenuItem("For 30 minutes", pause_for(func(now time.Time) time.Time { return now.Add(30 * time.Minute) })),
+		fyne.NewMenuItem("For 1 hour", pause_for(func(now time.Time) time.Time { return now.Add(time.Hour) })),
+		fyne.NewMenuItem("For the rest of today", pause_for(engine.EndOfDay)),
+		fyne.NewMenuItem("Until I resume", pause_for(func(time.Time) time.Time { return engine.PausedIndefinitely })),
+	)
+	return item
+}
+
+// pause_status describes the current pause for the status line.
+func pause_status(until, now time.Time) string {
+	if until.IsZero() || !until.Before(engine.PausedIndefinitely) {
+		return "alerts paused"
+	}
+	// A pause read back from disk carries the offset it was saved with.
+	until = until.In(now.Location())
+	if until.Equal(engine.EndOfDay(now)) {
+		return "alerts paused for the rest of today"
+	}
+	if until.YearDay() == now.YearDay() && until.Year() == now.Year() {
+		return "alerts paused until " + until.Format("3:04 PM")
+	}
+	return "alerts paused until " + until.Format("Mon 3:04 PM")
 }
 
 // tray_icon picks the icon for the current state. Paused wins over alerted:

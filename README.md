@@ -49,7 +49,7 @@ Tray menu (macOS / Windows / Linux)
 | **Start at login** | Registers with the OS autostart mechanism on each platform |
 | **Single-instance lock** | A second launch exits instead of sending every reminder twice |
 | **Smart polling** | Next fetch is scheduled relative to the nearest upcoming meeting |
-| **Pause alerts** | Tray toggle that silences desktop and webhook alerts until resumed |
+| **Pause alerts** | Silences desktop and webhook alerts for 30 minutes, 1 hour, the rest of today, or until resumed. The pause survives a restart |
 
 ---
 
@@ -93,7 +93,7 @@ Settings are stored in a `.env` file. The app looks next to the executable, then
 | Linux | `$XDG_CONFIG_HOME/youre-missing-a-meeting/.env` or `~/.config/youre-missing-a-meeting/.env` |
 | Windows | `%APPDATA%\youre-missing-a-meeting\.env` |
 
-The same directory holds `state.json` (reminders already sent), `snooze.json`, and `ymm.log`. The Windows build has no console window, so `ymm.log` is the place to look when something misbehaves.
+The same directory holds `state.json` (reminders already sent), `snooze.json`, `pause.json` (only while alerts are paused), and `ymm.log`. The Windows build has no console window, so `ymm.log` is the place to look when something misbehaves.
 
 You can also pass `--env /path/to/.env` to load a specific file, or use the **Settings** window in the tray menu.
 

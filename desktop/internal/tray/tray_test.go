@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 )
 
 func TestTruncate(t *testing.T) {
@@ -100,5 +101,27 @@ func TestConflicts_FreeBusyBlocks(t *testing.T) {
 	}
 	if !conflicts(first, []calendar.Meeting{first, overlap}) {
 		t.Error("overlapping blocks conflict, as for full feeds")
+	}
+}
+
+func TestPauseStatus(t *testing.T) {
+	loc := time.FixedZone("test", -5*60*60)
+	now := time.Date(2026, time.March, 10, 14, 0, 0, 0, loc) // a Tuesday
+	cases := []struct {
+		name  string
+		until time.Time
+		want  string
+	}{
+		{"indefinite", engine.PausedIndefinitely, "alerts paused"},
+		{"zero", time.Time{}, "alerts paused"},
+		{"later today", now.Add(30 * time.Minute), "alerts paused until 2:30 PM"},
+		{"rest of today", engine.EndOfDay(now), "alerts paused for the rest of today"},
+		{"tomorrow", now.Add(20 * time.Hour), "alerts paused until Wed 10:00 AM"},
+		{"saved in another offset", now.Add(time.Hour).UTC(), "alerts paused until 3:00 PM"},
+	}
+	for _, c := range cases {
+		if got := pause_status(c.until, now); got != c.want {
+			t.Errorf("%s: pause_status = %q, want %q", c.name, got, c.want)
+		}
 	}
 }

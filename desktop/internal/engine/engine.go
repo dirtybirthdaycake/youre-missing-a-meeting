@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
@@ -46,7 +46,7 @@ type NotifyFunc func(title, body string)
 // Engine runs the calendar-fetch-and-remind loop in the background.
 //
 // One Engine lives for the whole process. To apply new settings call Stop,
-// UpdateSettings, then Start again; snoozes, the paused flag and the tray's
+// UpdateSettings, then Start again; snoozes, the pause and the tray's
 // reference to the engine all survive the restart.
 type Engine struct {
 	settings   config.Settings
@@ -66,7 +66,9 @@ type Engine struct {
 	wg     sync.WaitGroup
 	wake   chan struct{} // nudges the loop to re-evaluate its sleep
 
-	paused        atomic.Bool
+	pause_mu      sync.Mutex
+	pause_until   time.Time // zero = not paused; PausedIndefinitely = until resumed
+	pause_file    string    // path for persistent pause state; "" = no persistence
 	snoozeMu      sync.Mutex
 	snoozed       map[string]time.Time // Meeting.Key() → remind again at
 	snooze_file   string               // path for persistent snooze state; "" = no persistence
@@ -75,7 +77,8 @@ type Engine struct {
 
 // New creates an Engine. notify may be nil (desktop notifications will be skipped).
 // snooze_file is the path to a JSON file used to persist snooze state across restarts;
-// pass an empty string to disable persistence.
+// pass an empty string to disable persistence. The pause is persisted to
+// pause.json in the same directory.
 func New(settings config.Settings, state *calendar.State, notify NotifyFunc, snooze_file string) *Engine {
 	e := &Engine{
 		settings:    settings,
@@ -85,7 +88,11 @@ func New(settings config.Settings, state *calendar.State, notify NotifyFunc, sno
 		snoozed:     make(map[string]time.Time),
 		snooze_file: snooze_file,
 	}
+	if snooze_file != "" {
+		e.pause_file = filepath.Join(filepath.Dir(snooze_file), pause_file_name)
+	}
 	e.load_snooze()
+	e.load_pause()
 	return e
 }
 
@@ -143,13 +150,15 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 	e.setStatus(StatusIdle, nil)
 }
 
-// SetPaused turns alert delivery on or off. While paused the engine keeps
-// fetching so the tray stays current, but reminders that come due are dropped
-// rather than queued up for a burst on resume.
-func (e *Engine) SetPaused(paused bool) { e.paused.Store(paused) }
-
-// Paused reports whether alerts are currently paused.
-func (e *Engine) Paused() bool { return e.paused.Load() }
+// SetPaused pauses alerts until Resume is called (true) or resumes them
+// (false). It is shorthand for PauseUntil(PausedIndefinitely) and Resume.
+func (e *Engine) SetPaused(paused bool) {
+	if paused {
+		e.PauseUntil(PausedIndefinitely)
+		return
+	}
+	e.Resume()
+}
 
 // Snooze asks for the meeting identified by key (Meeting.Key()) to be
 // announced again once d has elapsed. Regular reminders for that meeting are
@@ -232,6 +241,9 @@ func (e *Engine) run(ctx context.Context) {
 		if until, ok := e.next_snooze_expiry(); ok && until.Before(next) {
 			next = until
 		}
+		if until, ok := e.pause_expiry(); ok && until.Before(next) {
+			next = until
+		}
 		timer := time.NewTimer(time.Until(next))
 		select {
 		case <-ctx.Done():
@@ -268,6 +280,7 @@ func (e *Engine) tick(ctx context.Context) {
 	}
 
 	now := time.Now()
+	e.clear_expired_pause(now)
 	reminders := calendar.PendingReminders(meetings, now, e.settings, e.state.HasSent)
 	for _, r := range reminders {
 		e.dispatch(ctx, r)
@@ -344,7 +357,7 @@ func (e *Engine) dispatch(ctx context.Context, r calendar.Reminder) {
 	// A snoozed meeting is announced by fire_expired_snoozes instead, and a
 	// paused engine or muted calendar drops the alert. Either way the
 	// reminder is consumed, so unmuting or resuming does not replay it.
-	if !is_snoozed && !e.paused.Load() && !e.is_muted(r.Meeting.CalendarIdx) {
+	if !is_snoozed && !e.paused_at(time.Now()) && !e.is_muted(r.Meeting.CalendarIdx) {
 		e.deliver(ctx, r)
 	}
 
@@ -411,7 +424,7 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 	}
 	e.save_snooze()
 
-	if e.paused.Load() {
+	if e.paused_at(now) {
 		return
 	}
 	sort.Strings(expired)
@@ -461,7 +474,7 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 		}
 		e.agendaSentDay = fire_at.YearDay()
 
-		if e.paused.Load() || !e.settings.DesktopNotifications || e.notify == nil {
+		if e.paused_at(time.Now()) || !e.settings.DesktopNotifications || e.notify == nil {
 			continue
 		}
 		today := e.agenda_meetings(fire_at)
