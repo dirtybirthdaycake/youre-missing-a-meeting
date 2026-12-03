@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.9...v0.1.10) (2026-12-03)
+
+
+### Features
+
+* **headless:** ymmd headless service with Docker image and health endpoint ([#72](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/72)) ([a5d4600](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/a5d46005b220e6a3387bde8e65843cfe81139bc9)), closes [#48](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/48)
+
 ## [0.1.9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.8...v0.1.9) (2026-12-03)
 
 
