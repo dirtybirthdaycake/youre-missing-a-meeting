@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -515,12 +516,15 @@ func parseFormat(v string) WebhookFormat {
 }
 
 // parseHeaders parses "Header-Name: value, Header-Name2: value2".
+// A comma or backslash inside a name or value is escaped as `\,` or `\\`
+// (see formatHeaders). Any other backslash is kept as written, so files
+// saved before the escaping was introduced load unchanged.
 func parseHeaders(v string) map[string]string {
 	if v == "" {
 		return nil
 	}
 	out := map[string]string{}
-	for _, part := range strings.Split(v, ",") {
+	for _, part := range splitHeaders(v) {
 		idx := strings.IndexByte(part, ':')
 		if idx < 0 {
 			continue
@@ -537,13 +541,44 @@ func parseHeaders(v string) map[string]string {
 	return out
 }
 
+// splitHeaders splits v at unescaped commas and removes the `\,` and
+// `\\` escapes from each part.
+func splitHeaders(v string) []string {
+	var parts []string
+	var cur strings.Builder
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		switch {
+		case c == '\\' && i+1 < len(v) && (v[i+1] == ',' || v[i+1] == '\\'):
+			cur.WriteByte(v[i+1])
+			i++
+		case c == ',':
+			parts = append(parts, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	return append(parts, cur.String())
+}
+
+var headerEscaper = strings.NewReplacer(`\`, `\\`, `,`, `\,`)
+
+// formatHeaders writes h on one line as "Name: value, Name2: value2",
+// sorted by name. Commas and backslashes in names and values are escaped
+// so parseHeaders reads the same map back.
 func formatHeaders(h map[string]string) string {
 	if len(h) == 0 {
 		return ""
 	}
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
 	parts := make([]string, 0, len(h))
-	for k, v := range h {
-		parts = append(parts, k+": "+v)
+	for _, k := range keys {
+		parts = append(parts, headerEscaper.Replace(k)+": "+headerEscaper.Replace(h[k]))
 	}
 	return strings.Join(parts, ", ")
 }

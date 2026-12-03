@@ -159,7 +159,7 @@ func TestSavedEnvLoadsUnderSystemd(t *testing.T) {
 	s.Webhooks = []WebhookConfig{{
 		URL:     "https://hooks.example/T0/B0/xyz",
 		Format:  FormatSlack,
-		Headers: map[string]string{"X-Token": `a "quoted" value`},
+		Headers: map[string]string{"X-Token": `a "quoted" value`, "Accept": `text/plain, a\,b \ c`},
 	}}
 
 	var buf bytes.Buffer

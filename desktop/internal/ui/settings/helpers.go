@@ -122,8 +122,9 @@ func str_to_int_slice(s string) []int {
 	return out
 }
 
-// format_headers_text serialises a headers map as newline-separated "Key: Value" lines.
-// Newlines (not commas) are used so that values containing commas are preserved correctly.
+// format_headers_text serialises a headers map as newline-separated "Key: Value" lines
+// for the Headers field. Values may contain commas: the settings file escapes them
+// when it stores the headers on one line (see formatHeaders in internal/config).
 func format_headers_text(h map[string]string) string {
 	if len(h) == 0 {
 		return ""
