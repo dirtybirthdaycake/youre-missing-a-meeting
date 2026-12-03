@@ -10,7 +10,7 @@ import (
 
 func TestReminderSummary_Empty(t *testing.T) {
 	got := reminder_summary(nil)
-	want := "5 min reminder"
+	want := "5 min"
 	if got != want {
 		t.Errorf("reminder_summary(nil) = %q, want %q", got, want)
 	}
@@ -18,7 +18,7 @@ func TestReminderSummary_Empty(t *testing.T) {
 
 func TestReminderSummary_Single(t *testing.T) {
 	got := reminder_summary([]int{10})
-	want := "10 min reminder"
+	want := "10 min"
 	if got != want {
 		t.Errorf("reminder_summary([10]) = %q, want %q", got, want)
 	}
@@ -26,7 +26,7 @@ func TestReminderSummary_Single(t *testing.T) {
 
 func TestReminderSummary_Multiple(t *testing.T) {
 	got := reminder_summary([]int{5, 10, 15})
-	want := "5 min, 10 min, 15 min reminder"
+	want := "15, 10, 5 min"
 	if got != want {
 		t.Errorf("reminder_summary([5,10,15]) = %q, want %q", got, want)
 	}
@@ -138,27 +138,5 @@ func TestWebhookScopeSummary_MultipleCalendars(t *testing.T) {
 	want := "Work, Family"
 	if got != want {
 		t.Errorf("webhook_scope_summary([1,3]) = %q, want %q", got, want)
-	}
-}
-
-func TestCalendarSummary_Muted(t *testing.T) {
-	cal := config.CalendarConfig{ReminderMinutes: []int{5}}
-	if got := calendar_summary(cal); got != "5 min reminder" {
-		t.Errorf("unmuted summary = %q", got)
-	}
-	cal.Muted = true
-	if got := calendar_summary(cal); got != "5 min reminder (muted)" {
-		t.Errorf("muted summary = %q", got)
-	}
-}
-
-func TestFreeBusyMode_LabelRoundTrip(t *testing.T) {
-	for _, m := range []config.FreeBusyMode{config.FreeBusyAuto, config.FreeBusyOn, config.FreeBusyOff} {
-		if got := free_busy_mode(free_busy_label(m)); got != m {
-			t.Errorf("round trip of %q gave %q", m, got)
-		}
-	}
-	if free_busy_label("") != "Detect automatically" {
-		t.Error("an unset mode should show as automatic")
 	}
 }

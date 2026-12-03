@@ -1,0 +1,161 @@
+package settings
+
+import (
+	"image/color"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	fynetheme "fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
+)
+
+// field is a labelled input with a validation caption under it.
+type field struct {
+	box   fyne.CanvasObject
+	error *w.Text
+}
+
+// set_error shows msg under the field, or hides the caption when msg is "".
+func (f *field) set_error(msg string) {
+	f.error.SetText(msg)
+}
+
+func new_field(label string, input fyne.CanvasObject) *field {
+	l := w.NewStyledText(label, theme.TextCaption, theme.ColorFg2)
+	l.Bold = true
+	e := w.NewCaption(theme.ColorAlert)
+	e.Ellipsis = true
+	return &field{box: w.NewVStack(5, l, quiet_scroll(input), e), error: e}
+}
+
+func new_entry(text, placeholder string, mono bool, changed func(string)) *widget.Entry {
+	e := widget.NewEntry()
+	e.SetPlaceHolder(placeholder)
+	e.SetText(text)
+	if mono {
+		e.TextStyle = fyne.TextStyle{Monospace: true}
+	}
+	e.OnChanged = changed
+	return e
+}
+
+// small_text_theme sets mono inputs at 13 px, as in the design, and hides
+// the entry's inner scroller (see quiet_theme).
+type small_text_theme struct{ quiet_theme }
+
+func (t small_text_theme) Size(n fyne.ThemeSizeName) float32 {
+	if n == fynetheme.SizeNameText {
+		return theme.TextSmall
+	}
+	return t.quiet_theme.Size(n)
+}
+
+// mono places a monospace entry at the smaller mono size.
+func mono(e fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewThemeOverride(e, small_text_theme{quiet_theme{fyne.CurrentApp().Settings().Theme()}})
+}
+
+// quiet_theme hides the scroll bar and edge shadow a single-line entry draws
+// when its text is longer than the box. They are square and spill over the
+// rounded border; clipped text already shows there is more.
+type quiet_theme struct{ fyne.Theme }
+
+func (t quiet_theme) Size(n fyne.ThemeSizeName) float32 {
+	switch n {
+	case fynetheme.SizeNameScrollBar, fynetheme.SizeNameScrollBarSmall:
+		return 0
+	}
+	return t.Theme.Size(n)
+}
+
+func (t quiet_theme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if n == fynetheme.ColorNameShadow || n == fynetheme.ColorNameScrollBar {
+		return color.Transparent
+	}
+	return t.Theme.Color(n, v)
+}
+
+func quiet_scroll(obj fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewThemeOverride(obj, quiet_theme{fyne.CurrentApp().Settings().Theme()})
+}
+
+func new_password(text, placeholder string, changed func(string)) *widget.Entry {
+	e := widget.NewPasswordEntry()
+	e.SetPlaceHolder(placeholder)
+	e.SetText(text)
+	e.OnChanged = changed
+	return e
+}
+
+// switch_row is "Label ............ [switch]" inside an edit area.
+func switch_row(label string, on bool, changed func(bool)) fyne.CanvasObject {
+	return w.NewHStack(10, w.Grow(w.NewText(label)), w.NewSwitch(on, changed))
+}
+
+func pane_header(title string, action fyne.CanvasObject) fyne.CanvasObject {
+	t := w.NewStyledText(title, theme.TextTitle, theme.ColorFg)
+	t.Bold = true
+	if action == nil {
+		return t
+	}
+	return w.NewHStack(8, w.Grow(t), action)
+}
+
+// sized gives obj a fixed width.
+func sized(obj fyne.CanvasObject, width float32) fyne.CanvasObject {
+	return container.New(&fixed_width{width: width}, obj)
+}
+
+// run_async, run_on_ui and after are the window's only ways to leave the
+// UI goroutine and come back, so tests can run them synchronously.
+var (
+	run_async = func(f func()) { go f() }
+	run_on_ui = func(f func()) { fyne.Do(f) }
+	after     = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+)
+
+// ---- undo ------------------------------------------------------------------
+
+// undo_entry is a removal that can still be reversed.
+type undo_entry struct {
+	label   string
+	restore func()
+	expires time.Time
+}
+
+const undo_window = 6 * time.Second
+
+// offer_undo shows "Removed <label> · Undo" for a few seconds.
+func (s *state) offer_undo(label string, restore func()) {
+	entry := &undo_entry{label: label, restore: restore, expires: time.Now().Add(undo_window)}
+	s.undo = entry
+	after(undo_window, func() {
+		run_on_ui(func() {
+			if s.undo == entry {
+				s.undo = nil
+				s.rebuild_pane()
+			}
+		})
+	})
+}
+
+// undo_bar returns the undo row for the current pane, or nil.
+func (s *state) undo_bar() fyne.CanvasObject {
+	if s.undo == nil {
+		return nil
+	}
+	entry := s.undo
+	text := w.NewStyledText("Removed "+entry.label, theme.TextSmall, theme.ColorFg2)
+	text.Ellipsis = true
+	undo := w.NewButton("Undo", w.ButtonLink, func() {
+		s.undo = nil
+		entry.restore()
+		s.changed()
+		s.rebuild_pane()
+	})
+	return w.NewPanel(w.NewHStack(8, w.Grow(text), undo), theme.ColorSurface3, theme.RadiusControl, 12, 8)
+}

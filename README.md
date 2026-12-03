@@ -181,7 +181,7 @@ desktop/
 │   ├── ui/placement/  # Moves the popover next to the tray, per OS
 │   ├── ui/theme/      # Colors, fonts, sizes and icons from docs/design
 │   ├── ui/widgets/    # Reusable widgets (switch, chip, list group, …)
-│   ├── ui/settings/   # Fyne settings window
+│   ├── ui/settings/   # Settings window: sidebar panes, autosave, inline Undo
 │   ├── autostart/     # Platform-specific login-item registration
 │   ├── updater/       # GitHub Releases version check
 │   ├── webhook/       # HTTP POST formatting (JSON, Slack, Discord)
@@ -224,7 +224,7 @@ The codebase reflects solid Go idioms throughout. Package boundaries are clean: 
 
 **Where human review would add value:**
 
-The settings UI is functional but visually minimal — a production product would want a designer's pass. The `.env` file as a configuration surface is pragmatic but not user-friendly for non-technical users; a future version would benefit from proper keychain integration for credential storage. The Windows cross-compilation via mingw works but has not been tested end-to-end on a real Windows machine — the CI runner validates the build, not the runtime behaviour. The autostart implementations are straightforward but do not handle edge cases like the executable path changing after an in-place update.
+The settings window follows the design language in `docs/design`: changes autosave, invalid fields are flagged inline, and removals can be undone for a few seconds. The `.env` file as a configuration surface is pragmatic but not user-friendly for non-technical users; a future version would benefit from proper keychain integration for credential storage. The Windows cross-compilation via mingw works but has not been tested end-to-end on a real Windows machine — the CI runner validates the build, not the runtime behaviour. The autostart implementations are straightforward but do not handle edge cases like the executable path changing after an in-place update.
 
 **Overall:**
 

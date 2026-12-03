@@ -138,6 +138,11 @@ func main() {
 	exec_path, exec_err := os.Executable()
 
 	on_save := func(new_cfg config.Settings) error {
+		// Mute is set from the tray popover, so the settings window may hold
+		// a stale copy: keep the current mute for each feed it still lists.
+		cfg_mu.Lock()
+		new_cfg.Calendars = keep_mute(new_cfg.Calendars, cfg.Calendars)
+		cfg_mu.Unlock()
 		if errs := config.Validate(new_cfg); len(errs) > 0 {
 			return errors.Join(errs...)
 		}
@@ -175,7 +180,19 @@ func main() {
 		cfg_mu.Lock()
 		snapshot := cfg
 		cfg_mu.Unlock()
-		settings_win = uisettings.Show(a, snapshot, on_save)
+		settings_win = uisettings.ShowWithExtras(a, snapshot, on_save, uisettings.Extras{
+			IsMuted: func(feed_url string) bool {
+				cfg_mu.Lock()
+				defer cfg_mu.Unlock()
+				for _, c := range cfg.Calendars {
+					if c.URL == feed_url {
+						return c.Muted
+					}
+				}
+				return false
+			},
+			Version: version,
+		})
 		settings_win.SetOnClosed(func() { settings_win = nil })
 	}
 
@@ -267,4 +284,21 @@ func setup_logging(state_dir string) {
 	// File first: io.MultiWriter stops at the first failing writer, and
 	// stderr is not writable in a GUI-subsystem process.
 	log.SetOutput(io.MultiWriter(f, os.Stderr))
+}
+
+// keep_mute returns cals with each calendar's Muted flag taken from the
+// calendar with the same feed URL in current, when there is one. The copy
+// leaves the caller's slice untouched.
+func keep_mute(cals, current []config.CalendarConfig) []config.CalendarConfig {
+	muted := map[string]bool{}
+	for _, c := range current {
+		muted[c.URL] = c.Muted
+	}
+	out := append([]config.CalendarConfig(nil), cals...)
+	for i := range out {
+		if m, ok := muted[out[i].URL]; ok {
+			out[i].Muted = m
+		}
+	}
+	return out
 }

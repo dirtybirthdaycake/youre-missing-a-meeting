@@ -1,0 +1,398 @@
+package settings
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
+)
+
+// preset_reminders are the reminder chips every calendar shows.
+var preset_reminders = []int{0, 1, 5, 10, 15, 30}
+
+func (s *state) build_calendars_pane() fyne.CanvasObject {
+	add := w.NewButton("+ Add", w.ButtonSecondary, func() {
+		s.cfg.Calendars = append(s.cfg.Calendars, config.CalendarConfig{ReminderMinutes: []int{5}})
+		s.open_cals[len(s.cfg.Calendars)-1] = true
+		s.rebuild_pane()
+	})
+	parts := []fyne.CanvasObject{pane_header("Calendars", add)}
+	if bar := s.undo_bar(); bar != nil {
+		parts = append(parts, bar)
+	}
+	if len(s.cfg.Calendars) == 0 {
+		parts = append(parts, w.NewParagraph("Add an iCal or WebCal link to start getting reminders."))
+		return w.NewVStack(14, parts...)
+	}
+	var rows []fyne.CanvasObject
+	for i := range s.cfg.Calendars {
+		rows = append(rows, s.calendar_row(i))
+	}
+	parts = append(parts, w.NewListGroup(rows...))
+	return w.NewVStack(14, parts...)
+}
+
+func (s *state) calendar_title(i int) string {
+	if s.cfg.Calendars[i].Name != "" {
+		return s.cfg.Calendars[i].Name
+	}
+	if s.cfg.Calendars[i].URL == "" {
+		return "New calendar"
+	}
+	return fmt.Sprintf("Calendar %d", i+1)
+}
+
+func (s *state) calendar_muted(i int) bool {
+	return s.extras.IsMuted != nil && s.cfg.Calendars[i].URL != "" && s.extras.IsMuted(s.cfg.Calendars[i].URL)
+}
+
+func (s *state) calendar_subtitle(i int) string {
+	c := s.cfg.Calendars[i]
+	if c.URL == "" {
+		return "Paste a feed link to finish"
+	}
+	if s.calendar_muted(i) {
+		return "Muted · " + short_url(c.URL)
+	}
+	return short_url(c.URL) + " · " + reminder_summary(c.ReminderMinutes)
+}
+
+func (s *state) calendar_row(i int) fyne.CanvasObject {
+	dot := w.NewDot(!s.calendar_muted(i), 10)
+	body := s.calendar_editor(i)
+	row := w.NewExpandableRow(s.calendar_title(i), s.calendar_subtitle(i), dot, body)
+	row.Open = s.open_cals[i]
+	row.OnToggle = func(open bool) {
+		s.open_cals[i] = open
+	}
+	// The header follows edits without rebuilding the pane.
+	refresh_header := func() {
+		row.Title.SetText(s.calendar_title(i))
+		row.Subtitle.SetText(s.calendar_subtitle(i))
+	}
+	s.cal_header_hooks(i, refresh_header)
+	return row
+}
+
+// cal_hooks lets editors refresh their row header; keyed by calendar index.
+func (s *state) cal_header_hooks(i int, f func()) {
+	if s.cal_hooks == nil {
+		s.cal_hooks = map[int]func(){}
+	}
+	s.cal_hooks[i] = f
+}
+
+func (s *state) cal_changed(i int) {
+	if f := s.cal_hooks[i]; f != nil {
+		f()
+	}
+	s.changed()
+}
+
+func (s *state) calendar_editor(i int) fyne.CanvasObject {
+	cal := &s.cfg.Calendars[i]
+
+	url_entry := new_entry(cal.URL, "https://… or webcal://…", true, nil)
+	url_field := new_field("Feed URL", mono(url_entry))
+	url_entry.OnChanged = func(v string) {
+		cal.URL = strings.TrimSpace(v)
+		url_field.set_error(calendar_url_problem(cal.URL))
+		s.cal_changed(i)
+	}
+	if cal.URL != "" {
+		url_field.set_error(calendar_url_problem(cal.URL))
+	}
+
+	name_entry := new_entry(cal.Name, "Work", false, func(v string) {
+		cal.Name = strings.TrimSpace(v)
+		s.cal_changed(i)
+	})
+	name_field := new_field("Name", name_entry)
+
+	reminders := new_field("Remind me before", s.reminder_chips(i))
+
+	skip_free := switch_row("Skip meetings marked Free", cal.SkipFree, func(v bool) {
+		cal.SkipFree = v
+		s.changed()
+	})
+	skip_all_day := switch_row("Skip all-day events", cal.SkipAllDay, func(v bool) {
+		cal.SkipAllDay = v
+		s.changed()
+	})
+	change_alerts := switch_row("Alert me when meetings are added, moved or cancelled", !cal.NoChangeAlerts, func(v bool) {
+		cal.NoChangeAlerts = !v
+		s.changed()
+	})
+	free_busy := s.free_busy_section(i)
+
+	bearer := new_password(cal.BearerToken, "Bearer token", func(v string) {
+		cal.BearerToken = strings.TrimSpace(v)
+		s.changed()
+	})
+	user := new_entry(cal.Username, "Username", false, func(v string) {
+		cal.Username = strings.TrimSpace(v)
+		s.changed()
+	})
+	pass := new_password(cal.Password, "Password", func(v string) {
+		cal.Password = v
+		s.changed()
+	})
+	signin := new_field("Sign-in (optional)", w.NewVStack(8, bearer, w.NewHStack(10, w.Grow(user), w.Grow(pass))))
+
+	result := w.NewStyledText("", theme.TextCaption, theme.ColorOk)
+	result.Ellipsis = true
+	test_btn := w.NewButton("Test feed", w.ButtonSecondary, nil)
+	test_btn.OnTapped = func() { test_feed(*cal, result) }
+	remove := w.NewButton("Remove", w.ButtonDanger, func() { s.remove_calendar(i) })
+	footer := w.NewHStack(8, test_btn, w.Grow(result), remove)
+
+	return w.Inset(w.NewVStack(12,
+		url_field.box, name_field.box, reminders.box,
+		skip_free, skip_all_day, change_alerts, free_busy, signin.box, footer,
+	), 4, 12, 14, 12)
+}
+
+// reminder_chips shows the preset minutes plus any custom ones, and a chip
+// input for adding more. The last selected chip cannot be turned off, since
+// a calendar needs at least one reminder.
+func (s *state) reminder_chips(i int) fyne.CanvasObject {
+	cal := &s.cfg.Calendars[i]
+	values := append([]int(nil), preset_reminders...)
+	for _, m := range cal.ReminderMinutes {
+		if !contains(values, m) {
+			values = append(values, m)
+		}
+	}
+	sort.Ints(values)
+
+	flow := w.NewFlow(6, 270)
+	for _, m := range values {
+		m := m
+		var chip *w.Chip
+		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), contains(cal.ReminderMinutes, m), func(on bool) {
+			if on {
+				cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
+			} else if len(cal.ReminderMinutes) > 1 {
+				cal.ReminderMinutes = without(cal.ReminderMinutes, m)
+			} else {
+				chip.SetSelected(true)
+				return
+			}
+			s.cal_changed(i)
+		})
+		flow.Add(chip)
+	}
+	flow.Add(w.NewChipEntry("+ min", func(m int) {
+		if !contains(cal.ReminderMinutes, m) {
+			cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
+			s.cal_changed(i)
+		}
+		s.rebuild_pane()
+	}))
+	return flow
+}
+
+func (s *state) remove_calendar(i int) {
+	removed := s.cfg.Calendars[i]
+	old_hooks := make([][]int, len(s.cfg.Webhooks))
+	for h := range s.cfg.Webhooks {
+		old_hooks[h] = append([]int(nil), s.cfg.Webhooks[h].Calendars...)
+		s.cfg.Webhooks[h].Calendars = reindex_after_delete(s.cfg.Webhooks[h].Calendars, i+1)
+	}
+	s.cfg.Calendars = append(s.cfg.Calendars[:i:i], s.cfg.Calendars[i+1:]...)
+	s.open_cals = map[int]bool{}
+	label := removed.Name
+	if label == "" {
+		label = "calendar"
+	}
+	s.offer_undo(label, func() {
+		cals := append([]config.CalendarConfig(nil), s.cfg.Calendars[:i]...)
+		cals = append(cals, removed)
+		s.cfg.Calendars = append(cals, s.cfg.Calendars[i:]...)
+		for h := range s.cfg.Webhooks {
+			if h < len(old_hooks) {
+				s.cfg.Webhooks[h].Calendars = old_hooks[h]
+			}
+		}
+	})
+	s.changed()
+	s.rebuild_pane()
+}
+
+// calendar_url_problem returns a message for a feed URL that cannot work,
+// or "" when it looks fine.
+func calendar_url_problem(raw string) string {
+	if raw == "" {
+		return "Paste the calendar's iCal or WebCal link."
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "This doesn't look like a link. It should start with https:// or webcal://."
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "webcal", "webcals":
+		return ""
+	}
+	return "Use an https:// or webcal:// link."
+}
+
+// short_url shows a feed URL as host/…/last-part, hiding the middle where
+// private calendar links keep their secret token.
+func short_url(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return mask_url(raw)
+	}
+	last := path.Base(u.Path)
+	if last == "." || last == "/" || last == "" {
+		return u.Host
+	}
+	return u.Host + "/…/" + last
+}
+
+// test_feed fetches cal once and reports the result next to the button.
+func test_feed(cal config.CalendarConfig, out *w.Text) {
+	out.SetToken(theme.ColorFg3)
+	out.SetText("Fetching…")
+	run_async(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var auth *calendar.FetchAuth
+		if cal.BearerToken != "" || cal.Username != "" {
+			auth = &calendar.FetchAuth{BearerToken: cal.BearerToken, Username: cal.Username, Password: cal.Password}
+		}
+		data, err := calendar.Fetch(ctx, cal.URL, auth)
+		var meetings []calendar.Meeting
+		if err == nil {
+			meetings, err = calendar.Parse(data, 0)
+		}
+		msg, token := test_result(meetings, err, time.Now())
+		run_on_ui(func() {
+			out.SetToken(token)
+			out.SetText(msg)
+		})
+	})
+}
+
+func test_result(meetings []calendar.Meeting, err error, now time.Time) (string, fyne.ThemeColorName) {
+	if err != nil {
+		return "Couldn't read the feed: " + err.Error(), theme.ColorAlert
+	}
+	msg := fmt.Sprintf("OK · %d events", len(meetings))
+	var next *calendar.Meeting
+	for i := range meetings {
+		m := &meetings[i]
+		if m.Start.After(now) && (next == nil || m.Start.Before(next.Start)) {
+			next = m
+		}
+	}
+	if next != nil {
+		d := next.Start.Sub(now)
+		if d < time.Hour {
+			msg += fmt.Sprintf(", next in %d min", int(d.Minutes())+1)
+		} else {
+			msg += ", next " + next.Start.Format("Mon 15:04")
+		}
+	}
+	return msg, theme.ColorOk
+}
+
+func contains(list []int, v int) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func without(list []int, v int) []int {
+	var out []int
+	for _, x := range list {
+		if x != v {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func sorted_desc(list []int) []int {
+	out := append([]int(nil), list...)
+	sort.Sort(sort.Reverse(sort.IntSlice(out)))
+	return out
+}
+
+// free_busy_modes are the chip labels for the free/busy setting, in the
+// order auto, on, off.
+var free_busy_modes = []struct {
+	label string
+	mode  config.FreeBusyMode
+}{
+	{"Detect", config.FreeBusyAuto},
+	{"Always", config.FreeBusyOn},
+	{"Never", config.FreeBusyOff},
+}
+
+// free_busy_section is the "Free/busy feed" choice and its two options.
+// The options only apply to free/busy feeds, so they hide under "Never".
+func (s *state) free_busy_section(i int) fyne.CanvasObject {
+	cal := &s.cfg.Calendars[i]
+	away := switch_row("Remind for out-of-office blocks", cal.IncludeAway, func(v bool) {
+		cal.IncludeAway = v
+		s.changed()
+	})
+	first := switch_row("Only the first of back-to-back blocks", cal.FirstOfBackToBack, func(v bool) {
+		cal.FirstOfBackToBack = v
+		s.changed()
+	})
+	options := w.NewVStack(12, away, first)
+	show_options := func() {
+		if cal.FreeBusy == config.FreeBusyOff {
+			options.Hide()
+		} else {
+			options.Show()
+		}
+	}
+	show_options()
+
+	flow := w.NewFlow(6, 270)
+	var chips []*w.Chip
+	for _, m := range free_busy_modes {
+		m := m
+		chip := w.NewChip(m.label, nil)
+		chip.Selected = free_busy_or_auto(cal.FreeBusy) == m.mode
+		chip.OnTapped = func() {
+			cal.FreeBusy = m.mode
+			for _, c := range chips {
+				c.SetSelected(c.Label == m.label)
+			}
+			show_options()
+			if s.pane_host != nil {
+				s.pane_host.Refresh()
+			}
+			s.changed()
+		}
+		chips = append(chips, chip)
+		flow.Add(chip)
+	}
+	hint := w.NewStyledText("For feeds that only share busy times, not titles", theme.TextCaption, theme.ColorFg3)
+	hint.Ellipsis = true
+	return w.NewVStack(12, new_field("Free/busy feed", w.NewVStack(5, flow, hint)).box, options)
+}
+
+func free_busy_or_auto(m config.FreeBusyMode) config.FreeBusyMode {
+	if m == config.FreeBusyOn || m == config.FreeBusyOff {
+		return m
+	}
+	return config.FreeBusyAuto
+}

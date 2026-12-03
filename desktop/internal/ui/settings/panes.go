@@ -1,0 +1,254 @@
+package settings
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
+)
+
+const releases_url = "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
+
+// system_zone_label is the first time zone option; it maps to "".
+const system_zone_label = "System default"
+
+// common_zones are offered in the time zone list. Any IANA name can also be
+// typed in.
+var common_zones = []string{
+	"UTC",
+	"America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York",
+	"America/Toronto", "America/Sao_Paulo", "America/Mexico_City",
+	"Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Paris", "Europe/Berlin",
+	"Europe/Amsterdam", "Europe/Madrid", "Europe/Rome", "Europe/Stockholm", "Europe/Warsaw",
+	"Europe/Athens", "Europe/Istanbul", "Europe/Moscow",
+	"Africa/Johannesburg", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore",
+	"Asia/Shanghai", "Asia/Tokyo", "Asia/Seoul", "Australia/Sydney", "Pacific/Auckland",
+}
+
+// leading_int reads the number at the start of "60 s" or "10 min".
+func leading_int(s string) (int, bool) {
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(fields[0])
+	return n, err == nil
+}
+
+// number_entry is a small mono input showing a value with its unit.
+func number_entry(value int, unit string, changed func(int, bool)) *widget.Entry {
+	e := new_entry(fmt.Sprintf("%d %s", value, unit), "", true, nil)
+	e.OnChanged = func(v string) {
+		n, ok := leading_int(v)
+		changed(n, ok)
+	}
+	return e
+}
+
+// ---- Alerts ----------------------------------------------------------------
+
+func (s *state) build_alerts_pane() fyne.CanvasObject {
+	desktop := w.NewListRow("Desktop notifications", "Native OS notification for each reminder",
+		w.NewSwitch(s.cfg.DesktopNotifications, func(v bool) {
+			s.cfg.DesktopNotifications = v
+			s.changed()
+		}))
+
+	agenda_error := w.NewCaption(theme.ColorAlert)
+	agenda_time := new_entry(s.cfg.DailyAgendaTime, "08:00", true, func(v string) {
+		v = strings.TrimSpace(v)
+		s.cfg.DailyAgendaTime = v
+		if _, err := time.Parse("15:04", v); err != nil {
+			agenda_error.SetText("Use 24-hour time, like 08:00")
+		} else {
+			agenda_error.SetText("")
+		}
+		s.changed()
+	})
+	agenda := w.NewListRow("Morning agenda", "Summary of today's meetings",
+		sized(mono(agenda_time), 84),
+		w.NewSwitch(s.cfg.DailyAgendaEnabled, func(v bool) {
+			s.cfg.DailyAgendaEnabled = v
+			s.changed()
+		}))
+
+	late_error := w.NewCaption(theme.ColorAlert)
+	late := w.NewListRow("Late reminders", "Still alert if the app was asleep, up to",
+		sized(mono(number_entry(s.cfg.LateWindowMinutes, "min", func(n int, ok bool) {
+			if !ok || n < 0 {
+				late_error.SetText("Enter a number of minutes, 0 or more")
+				return
+			}
+			late_error.SetText("")
+			s.cfg.LateWindowMinutes = n
+			s.changed()
+		})), 84))
+
+	change_error := w.NewCaption(theme.ColorAlert)
+	change_window := w.NewListRow("Change alerts", "Report added, moved and cancelled meetings in the next",
+		sized(mono(number_entry(s.cfg.ChangeWindowHours, "h", func(n int, ok bool) {
+			if !ok || n < 1 {
+				change_error.SetText("Enter a number of hours, 1 or more")
+				return
+			}
+			change_error.SetText("")
+			s.cfg.ChangeWindowHours = n
+			s.changed()
+		})), 84))
+	change_details := w.NewListRow("Renames and location changes", "Also alert when only these change",
+		w.NewSwitch(s.cfg.ChangeAlertDetails, func(v bool) {
+			s.cfg.ChangeAlertDetails = v
+			s.changed()
+		}))
+
+	test := w.NewButton("Send a test notification", w.ButtonLink, func() {
+		s.app.SendNotification(&fyne.Notification{
+			Title:   "You're Missing a Meeting",
+			Content: "Notifications are working.",
+		})
+	})
+	return w.NewVStack(14,
+		pane_header("Alerts", nil),
+		w.NewListGroup(desktop, agenda, late),
+		agenda_error, late_error,
+		w.NewListGroup(change_window, change_details),
+		change_error,
+		test,
+	)
+}
+
+// ---- General ---------------------------------------------------------------
+
+func (s *state) build_general_pane() fyne.CanvasObject {
+	login := w.NewListRow("Start at login", "", w.NewSwitch(s.cfg.StartAtLogin, func(v bool) {
+		s.cfg.StartAtLogin = v
+		s.changed()
+	}))
+
+	tz_error := w.NewCaption(theme.ColorAlert)
+	tz := widget.NewSelectEntry(append([]string{system_zone_label}, common_zones...))
+	if s.cfg.Timezone == "" {
+		tz.SetText(system_zone_label)
+	} else {
+		tz.SetText(s.cfg.Timezone)
+	}
+	tz.OnChanged = func(v string) {
+		v = strings.TrimSpace(v)
+		if v == system_zone_label || v == "" {
+			s.cfg.Timezone = ""
+			tz_error.SetText("")
+			s.changed()
+			return
+		}
+		if _, err := time.LoadLocation(v); err != nil {
+			tz_error.SetText("Unknown time zone. Use a name like Europe/Berlin.")
+			return
+		}
+		tz_error.SetText("")
+		s.cfg.Timezone = v
+		s.changed()
+	}
+	zone := w.NewListRow("Time zone", "Used to read floating times", sized(tz, 170))
+
+	interval_error := w.NewCaption(theme.ColorAlert)
+	interval := w.NewListRow("Check every", "How often reminders are evaluated",
+		sized(mono(number_entry(s.cfg.CheckIntervalSeconds, "s", func(n int, ok bool) {
+			if !ok || n < 10 {
+				interval_error.SetText("Check at least every 10 seconds")
+				return
+			}
+			interval_error.SetText("")
+			s.cfg.CheckIntervalSeconds = n
+			s.changed()
+		})), 84))
+
+	file := w.NewListRow("Settings file", "Move your setup between machines",
+		w.NewButton("Import", w.ButtonSecondary, s.import_settings),
+		w.NewButton("Export", w.ButtonSecondary, s.export_settings))
+
+	version := s.extras.Version
+	if version == "" {
+		version = "dev"
+	}
+	about := w.NewHStack(4,
+		w.NewStyledText("Version "+version+" ·", theme.TextCaption, theme.ColorFg3),
+		w.NewButton("Check for updates", w.ButtonLink, func() {
+			if u, err := url.Parse(releases_url); err == nil {
+				_ = s.app.OpenURL(u)
+			}
+		}),
+	)
+
+	return w.NewVStack(14,
+		pane_header("General", nil),
+		w.NewListGroup(login, zone, interval),
+		tz_error, interval_error,
+		w.NewListGroup(file),
+		about,
+	)
+}
+
+func (s *state) import_settings() {
+	dlg := dialog.NewFileOpen(func(rc fyne.URIReadCloser, err error) {
+		if err != nil || rc == nil {
+			return
+		}
+		defer rc.Close()
+		if err := s.import_from(rc); err != nil {
+			dialog.ShowError(err, s.win)
+		}
+	}, s.win)
+	dlg.Show()
+}
+
+func (s *state) export_settings() {
+	dlg := dialog.NewFileSave(func(wc fyne.URIWriteCloser, err error) {
+		if err != nil || wc == nil {
+			return
+		}
+		defer wc.Close()
+		if err := s.export_to(wc); err != nil {
+			dialog.ShowError(err, s.win)
+		}
+	}, s.win)
+	dlg.SetFileName(".env")
+	dlg.Show()
+}
+
+// import_from replaces the settings being edited with those in r (a .env
+// file) and saves them.
+func (s *state) import_from(r io.Reader) error {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return fmt.Errorf("couldn't read the file: %v", err)
+	}
+	_, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("couldn't read the settings in that file: %v", err)
+	}
+	s.cfg = clone_settings(imported)
+	s.open_cals = map[int]bool{}
+	s.open_hooks = map[int]bool{}
+	s.changed()
+	s.rebuild_pane()
+	return nil
+}
+
+// export_to writes the complete settings to w as a .env file.
+func (s *state) export_to(w io.Writer) error {
+	if err := config.SaveSettingsToWriter(config.NewEnvFile(), s.snapshot(), w); err != nil {
+		return fmt.Errorf("couldn't write the file: %v", err)
+	}
+	return nil
+}
