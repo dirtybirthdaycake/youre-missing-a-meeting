@@ -198,3 +198,84 @@ func TestParseExdates_SkipsBadValues(t *testing.T) {
 		t.Fatalf("got %v, want 2 dates", got)
 	}
 }
+
+// An occurrence originally scheduled outside the expansion window but moved
+// into it is emitted once, at its new time (#98).
+func TestExpandRecurrences_OverrideMovedIntoWindow(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Hour)
+	// Quarterly series with occurrences 82 days ago, in 9 days and in 100
+	// days; the last is beyond the 90-day horizon and has been moved to
+	// tomorrow.
+	first := now.Add(100*24*time.Hour - 2*91*24*time.Hour)
+	original := now.Add(100 * 24 * time.Hour)
+	moved := now.Add(24 * time.Hour)
+	f := func(t time.Time) string { return t.Format("20060102T150405Z") }
+	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:quarterly@test\r\nSUMMARY:Quarterly review\r\n" +
+		"DTSTART:" + f(first) + "\r\nDTEND:" + f(first.Add(time.Hour)) + "\r\n" +
+		"RRULE:FREQ=DAILY;INTERVAL=91;COUNT=3\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:quarterly@test\r\nSUMMARY:Quarterly review (moved)\r\n" +
+		"RECURRENCE-ID:" + f(original) + "\r\nSEQUENCE:1\r\n" +
+		"DTSTART:" + f(moved) + "\r\nDTEND:" + f(moved.Add(time.Hour)) + "\r\n" +
+		"END:VEVENT\r\nEND:VCALENDAR\r\n"
+
+	meetings, err := Parse([]byte(ics), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	for _, m := range meetings {
+		if m.Start.Equal(original) {
+			t.Errorf("occurrence still at its original time %v", original)
+		}
+		if m.Start.Equal(moved) {
+			count++
+			if m.Summary != "Quarterly review (moved)" {
+				t.Errorf("moved occurrence summary = %q", m.Summary)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("moved occurrence emitted %d times, want 1 (meetings: %v)", count, meetings)
+	}
+}
+
+// Overrides matched to an occurrence inside the window are swapped in, not
+// emitted a second time; overrides that stay outside the window stay out (#98).
+func TestExpandRecurrencesIn_OverrideWindowEdges(t *testing.T) {
+	base := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	from, until := base, base.Add(10*day)
+	master := rawEvent{
+		uid: "weekly@test", summary: "Weekly",
+		start: base, end: base.Add(time.Hour),
+		rrule: "FREQ=WEEKLY;COUNT=4", // base, +7d, +14d, +21d
+	}
+	inside := rawEvent{ // matched: +7d moved to +8d
+		uid: "weekly@test", summary: "inside", recurrenceID: base.Add(7 * day),
+		start: base.Add(8 * day), end: base.Add(8*day + time.Hour),
+	}
+	movedIn := rawEvent{ // +14d (outside) moved to +3d (inside)
+		uid: "weekly@test", summary: "moved-in", recurrenceID: base.Add(14 * day),
+		start: base.Add(3 * day), end: base.Add(3*day + time.Hour),
+	}
+	stillOut := rawEvent{ // +21d (outside) moved to +20d (outside)
+		uid: "weekly@test", summary: "still-out", recurrenceID: base.Add(21 * day),
+		start: base.Add(20 * day), end: base.Add(20*day + time.Hour),
+	}
+	got := expandRecurrencesIn([]rawEvent{master, inside, movedIn, stillOut}, from, until)
+
+	var summaries []string
+	for _, ev := range got {
+		summaries = append(summaries, ev.summary)
+	}
+	want := []string{"Weekly", "moved-in", "inside"}
+	if len(summaries) != len(want) {
+		t.Fatalf("got %v, want %v", summaries, want)
+	}
+	for i := range want {
+		if summaries[i] != want[i] {
+			t.Fatalf("got %v, want %v", summaries, want)
+		}
+	}
+}

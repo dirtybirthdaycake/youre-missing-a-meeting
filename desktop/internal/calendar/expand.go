@@ -11,6 +11,16 @@ import (
 // master events and per-occurrence overrides) and returns a flat list of
 // individual occurrences, deduplicated by UID+start-time.
 func expandRecurrences(events []rawEvent) []rawEvent {
+	// Use a wide window so that test data with fixed past dates is included.
+	now := time.Now()
+	lookback := now.Add(-365 * 24 * time.Hour) // 1 year back
+	horizon := now.Add(90 * 24 * time.Hour)    // 90 days ahead
+	return expandRecurrencesIn(events, lookback, horizon)
+}
+
+// expandRecurrencesIn is expandRecurrences with an explicit expansion window
+// [from, until] (both inclusive).
+func expandRecurrencesIn(events []rawEvent, from, until time.Time) []rawEvent {
 	// Separate masters (have RRULE) from overrides (have RECURRENCE-ID).
 	type masterKey struct{ uid string }
 	masters := map[masterKey]rawEvent{}
@@ -33,17 +43,28 @@ func expandRecurrences(events []rawEvent) []rawEvent {
 	var out []rawEvent
 	out = append(out, singles...)
 
-	// Expand each master.
-	// Use a wide window so that test data with fixed past dates is included.
-	horizon := time.Now().Add(90 * 24 * time.Hour)    // 90 days ahead
-	lookback := time.Now().Add(-365 * 24 * time.Hour) // 1 year back
+	inWindow := func(t time.Time) bool {
+		return !t.Before(from) && !t.After(until)
+	}
 
+	// Expand each master.
 	for _, master := range masters {
-		occurrences := expandMaster(master, lookback, horizon)
+		occurrences := expandMaster(master, from, until)
 		for _, occ := range occurrences {
 			// Apply override if one exists for this start time.
 			occ = applyOverride(occ, overrides[master.uid])
 			out = append(out, occ)
+		}
+
+		// An occurrence originally scheduled outside the window but moved
+		// into it has no generated occurrence to replace, so emit it as is.
+		// Overrides whose RECURRENCE-ID lies inside the window were either
+		// swapped in above or point at an occurrence the rule does not
+		// produce (e.g. one removed by EXDATE), so they are left alone.
+		for _, ov := range overrides[master.uid] {
+			if !inWindow(ov.recurrenceID) && inWindow(ov.start) {
+				out = append(out, ov)
+			}
 		}
 	}
 
