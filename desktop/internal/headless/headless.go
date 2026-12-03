@@ -1,0 +1,250 @@
+// Package headless runs the reminder engine with no GUI: no tray, settings
+// window or desktop notifications. Reminders go out through webhooks only.
+// It is what cmd/ymmd runs, on a server, NAS, Raspberry Pi or container, and
+// it must stay free of Fyne and cgo.
+package headless
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
+)
+
+// StateDirEnv names the environment variable that sets the state directory.
+const StateDirEnv = "YMM_STATE_DIR"
+
+// Options configure a headless run.
+type Options struct {
+	// EnvPath is a .env file to read. "" means none: settings come from the
+	// environment only.
+	EnvPath string
+	// Environ is the process environment ("KEY=value"); its OUTLOOK_ALERTS_*
+	// entries override the file.
+	Environ []string
+	// StateDir holds sent-reminder state, snoozes and change snapshots.
+	StateDir string
+	// Listen, when not "", serves /healthz and /next on this address.
+	Listen string
+	// Ready, when not nil, receives the health server's address once it is
+	// listening ("" when Listen is off) and the engine has started.
+	Ready chan<- string
+}
+
+// LoadSettings reads the .env file at path (if any) and overlays the
+// environment, which wins.
+func LoadSettings(path string, environ []string) (config.Settings, error) {
+	ef := config.NewEnvFile()
+	if path != "" {
+		loaded, _, err := config.LoadSettings(path)
+		if err != nil {
+			return config.Settings{}, fmt.Errorf("read %s: %w", path, err)
+		}
+		ef = loaded
+	}
+	config.OverlayEnviron(ef, environ)
+	return config.SettingsFromEnvFile(ef), nil
+}
+
+// Validate checks s for a headless run. Besides the usual checks, at least
+// one webhook is required: without one a headless instance would silently
+// do nothing.
+func Validate(s config.Settings) error {
+	errs := config.Validate(s)
+	if len(s.Webhooks) == 0 {
+		errs = append(errs, errors.New("at least one webhook is required in headless mode (set OUTLOOK_ALERTS_WEBHOOK_URL)"))
+	}
+	return errors.Join(errs...)
+}
+
+// StateDir picks the state directory: flag, then YMM_STATE_DIR, then the
+// per-user settings directory.
+func StateDir(flag_value string, environ []string) (string, error) {
+	if flag_value != "" {
+		return flag_value, nil
+	}
+	for _, kv := range environ {
+		if v, ok := strings.CutPrefix(kv, StateDirEnv+"="); ok && v != "" {
+			return v, nil
+		}
+	}
+	return config.StateDir()
+}
+
+// Run loads the settings, starts the engine and blocks until ctx is done,
+// then stops the engine cleanly.
+func Run(ctx context.Context, opts Options) error {
+	cfg, err := LoadSettings(opts.EnvPath, opts.Environ)
+	if err != nil {
+		return err
+	}
+	if err = Validate(cfg); err != nil {
+		return fmt.Errorf("invalid settings: %w", err)
+	}
+	// Webhooks are the only way out; the desktop channel has nobody to show.
+	cfg.DesktopNotifications = false
+	loc, err := load_timezone(cfg.Timezone)
+	if err != nil {
+		return err
+	}
+	if loc != nil {
+		time.Local = loc
+	}
+
+	if err = os.MkdirAll(opts.StateDir, 0o700); err != nil {
+		return fmt.Errorf("state dir: %w", err)
+	}
+	release, err := singleinstance.Acquire(opts.StateDir)
+	if errors.Is(err, singleinstance.ErrAlreadyRunning) {
+		return fmt.Errorf("another instance is already using %s", opts.StateDir)
+	}
+	if err != nil {
+		log.Printf("single-instance lock unavailable: %v", err)
+	} else {
+		defer release()
+	}
+
+	state, err := calendar.LoadState(opts.StateDir)
+	if err != nil {
+		return fmt.Errorf("load state: %w", err)
+	}
+	eng := engine.New(cfg, state, nil, filepath.Join(opts.StateDir, "snooze.json"))
+
+	addr := ""
+	var srv *http.Server
+	if opts.Listen != "" {
+		ln, listen_err := net.Listen("tcp", opts.Listen)
+		if listen_err != nil {
+			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
+		}
+		addr = ln.Addr().String()
+		srv = &http.Server{Handler: Handler(eng, time.Now), ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
+				log.Printf("health server: %v", serve_err)
+			}
+		}()
+		log.Printf("health check on http://%s/healthz", addr)
+	}
+
+	eng.Start()
+	log.Printf("ymmd: watching %d calendar(s), sending to %d webhook(s)", len(cfg.Calendars), len(cfg.Webhooks))
+	if opts.Ready != nil {
+		opts.Ready <- addr
+	}
+
+	<-ctx.Done()
+	log.Print("ymmd: shutting down")
+	if srv != nil {
+		shutdown_ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = srv.Shutdown(shutdown_ctx)
+		cancel()
+	}
+	eng.Stop()
+	return nil
+}
+
+// load_timezone resolves the Timezone setting, which Run makes the
+// process-wide local zone as the desktop app does. "" (nil) keeps the
+// system zone.
+func load_timezone(name string) (*time.Location, error) {
+	if name == "" {
+		return nil, nil
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("time zone %q: %w", name, err)
+	}
+	return loc, nil
+}
+
+// Source is the part of the engine the health endpoints read.
+type Source interface {
+	Status() (engine.Status, error)
+	LastFetch() time.Time
+	UpcomingMeetings() []calendar.Meeting
+}
+
+// health is the /healthz body.
+type health struct {
+	Status    string `json:"status"`
+	Error     string `json:"error,omitempty"`
+	LastFetch string `json:"last_fetch,omitempty"`
+}
+
+// next_meeting is one /next entry.
+type next_meeting struct {
+	Summary  string `json:"summary"`
+	Start    string `json:"start"`
+	End      string `json:"end"`
+	Calendar int    `json:"calendar"`
+	JoinURL  string `json:"join_url,omitempty"`
+	AllDay   bool   `json:"all_day,omitempty"`
+}
+
+// max_next caps the /next list.
+const max_next = 20
+
+// Handler serves /healthz and /next. /healthz answers 503 until the first
+// fetch has finished and while the last one failed, so container health
+// checks notice a feed that stopped working.
+func Handler(src Source, now func() time.Time) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		st, err := src.Status()
+		h := health{Status: st.String()}
+		code := http.StatusOK
+		if err != nil {
+			h.Error = err.Error()
+		}
+		if last := src.LastFetch(); !last.IsZero() {
+			h.LastFetch = last.Format(time.RFC3339)
+		} else {
+			code = http.StatusServiceUnavailable
+		}
+		if st == engine.StatusFetchFail {
+			code = http.StatusServiceUnavailable
+		}
+		write_json(w, code, h)
+	})
+	mux.HandleFunc("GET /next", func(w http.ResponseWriter, r *http.Request) {
+		t := now()
+		out := []next_meeting{}
+		for _, m := range src.UpcomingMeetings() {
+			if !m.End.After(t) {
+				continue
+			}
+			out = append(out, next_meeting{
+				Summary:  m.Summary,
+				Start:    m.Start.Format(time.RFC3339),
+				End:      m.End.Format(time.RFC3339),
+				Calendar: m.CalendarIdx + 1,
+				JoinURL:  m.JoinURL,
+				AllDay:   m.IsAllDay,
+			})
+			if len(out) == max_next {
+				break
+			}
+		}
+		write_json(w, http.StatusOK, out)
+	})
+	return mux
+}
+
+func write_json(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

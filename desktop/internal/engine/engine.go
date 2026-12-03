@@ -55,6 +55,7 @@ type Engine struct {
 	statusMu   sync.RWMutex
 	status     Status
 	lastError  error
+	last_fetch time.Time // see LastFetch
 	meetings   []calendar.Meeting
 	meetingsMu sync.RWMutex
 	// by_calendar is the last successful fetch of each calendar, so one feed
@@ -484,6 +485,17 @@ func (e *Engine) setStatus(s Status, err error) {
 	defer e.statusMu.Unlock()
 	e.status = s
 	e.lastError = err
+	if s == StatusOK || s == StatusFetchFail {
+		e.last_fetch = time.Now()
+	}
+}
+
+// LastFetch returns when the last fetch finished, successfully or not, or
+// the zero time before the first one.
+func (e *Engine) LastFetch() time.Time {
+	e.statusMu.RLock()
+	defer e.statusMu.RUnlock()
+	return e.last_fetch
 }
 
 // run_daily_agenda sends a morning digest of today's meetings at the configured time.

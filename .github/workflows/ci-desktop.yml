@@ -146,3 +146,32 @@ jobs:
           args: release --snapshot --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  headless:
+    name: Headless (CGO off + Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.24"
+          cache-dependency-path: desktop/go.sum
+
+      - name: Build ymmd with CGO_ENABLED=0 (amd64, arm64, armv7)
+        working-directory: desktop
+        run: |
+          for arch in amd64 arm64 arm; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -o /dev/null ./cmd/ymmd
+          done
+          # The headless binary must not pull in the GUI toolkit.
+          if go list -deps ./cmd/ymmd | grep -q fyne.io; then
+            echo "ymmd depends on Fyne" && exit 1
+          fi
+
+      - name: Build container image
+        working-directory: desktop
+        run: docker build -f deploy/Dockerfile -t ymmd:ci .
+
+      - name: Container starts and reports its version
+        run: docker run --rm --entrypoint ymmd ymmd:ci --version

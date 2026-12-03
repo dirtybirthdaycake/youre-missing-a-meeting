@@ -1,0 +1,17 @@
+# Headless reminders: webhooks only, no desktop. Put your settings in a .env
+# file next to this one (same OUTLOOK_ALERTS_* keys the desktop app writes),
+# then: docker compose up -d
+services:
+  ymmd:
+    image: ghcr.io/dirtybirthdaycake/ymmd:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ymmd-state:/state
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  ymmd-state:

@@ -516,3 +516,24 @@ func formatHeaders(h map[string]string) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// env_prefix starts every settings key.
+const env_prefix = "OUTLOOK_ALERTS_"
+
+// OverlayEnviron copies the OUTLOOK_ALERTS_* entries of environ ("KEY=value"
+// strings, as from os.Environ) into ef, so process environment variables win
+// over the file. Other variables are ignored.
+func OverlayEnviron(ef *EnvFile, environ []string) {
+	for _, kv := range environ {
+		key, value, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(key, env_prefix) {
+			continue
+		}
+		ef.set(key, value)
+	}
+}
+
+// SettingsFromEnvFile builds Settings from the values in ef.
+func SettingsFromEnvFile(ef *EnvFile) Settings {
+	return settingsFromEnv(ef)
+}

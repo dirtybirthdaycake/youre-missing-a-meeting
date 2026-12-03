@@ -169,6 +169,16 @@ For ntfy, use the topic URL (`https://ntfy.sh/my-topic`) as the webhook URL.
 
 Additional calendar feeds use a numbered suffix: `OUTLOOK_ALERTS_CALENDAR_2_URL`, `OUTLOOK_ALERTS_CALENDAR_2_NAME`, etc. (up to 20).
 
+### Headless mode (server, NAS, Raspberry Pi, Docker)
+
+`ymmd` runs the same engine with no tray or window and sends reminders through webhooks only, so at least one webhook is required. It reads the same `OUTLOOK_ALERTS_*` keys from `--config <file>` and/or the environment (the environment wins), keeps its state in `--state-dir` or `$YMM_STATE_DIR`, and with `--listen :8080` serves `/healthz` and `/next` (upcoming meetings as JSON).
+
+```bash
+docker run -d --env-file .env -v ymmd-state:/state -p 127.0.0.1:8080:8080 ghcr.io/dirtybirthdaycake/ymmd:latest
+```
+
+Release archives named `ymmd_*` hold static binaries for Linux (amd64, arm64, armv7), macOS and Windows. `desktop/deploy/` has a `docker-compose.yml` and a systemd unit.
+
 ---
 
 ## Architecture
@@ -176,10 +186,12 @@ Additional calendar feeds use a numbered suffix: `OUTLOOK_ALERTS_CALENDAR_2_URL`
 ```
 desktop/
 ├── cmd/ymm/           # Entry point — wires Fyne app, engine, tray, settings
+├── cmd/ymmd/          # Headless entry point: engine + webhooks, no GUI, no CGo
 ├── internal/
 │   ├── calendar/      # iCal fetch, parse, recurrence expansion, reminder scheduling
 │   ├── config/        # .env read/write, settings struct, validation
 │   ├── engine/        # Background poll loop, dispatch, snooze, daily agenda
+│   ├── headless/      # ymmd run loop, env overlay, /healthz and /next
 │   ├── tray/          # System tray icon, right-click menu, popover window
 │   ├── ui/popover/    # Tray popover content (hero card, agenda, pause, mute)
 │   ├── ui/placement/  # Moves the popover next to the tray, per OS

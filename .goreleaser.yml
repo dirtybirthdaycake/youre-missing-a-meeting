@@ -36,6 +36,25 @@ builds:
       - -H windowsgui
       - -X main.version={{.Version}}
 
+  # Headless service: pure Go, no CGo, no Fyne.
+  - id: ymmd
+    dir: desktop
+    main: ./cmd/ymmd
+    binary: ymmd
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, windows, darwin]
+    goarch: [amd64, arm64, arm]
+    goarm: ["7"]
+    ignore:
+      - goos: windows
+        goarch: arm
+      - goos: darwin
+        goarch: arm
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+
 archives:
   - id: ymm-linux
     ids: [ymm-linux]
@@ -49,6 +68,16 @@ archives:
       - goos: windows
         formats: [zip]
     files: []
+
+  - id: ymmd
+    ids: [ymmd]
+    name_template: "ymmd_{{.Version}}_{{.Os}}_{{.Arch}}{{ with .Arm }}v{{ . }}{{ end }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - src: desktop/deploy/*
+        strip_parent: true
 
 nfpms:
   - id: ymm-linux-packages
