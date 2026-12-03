@@ -28,7 +28,7 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      # Fails below the thresholds in vitest.config.ts (90% lines).
+      # Fails below the thresholds in vitest.config.ts (95%).
       - name: Tests with coverage
         run: npm run coverage
 

@@ -8,7 +8,7 @@ export default defineConfig({
       include: ["src/**"],
       exclude: ["src/windows_zones.ts"],
       reporter: ["text", "json-summary"],
-      thresholds: { lines: 90, statements: 90, functions: 90, branches: 85 },
+      thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
     },
   },
 });
