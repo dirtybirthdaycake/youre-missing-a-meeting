@@ -1,0 +1,40 @@
+name: Release pipeline CI
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/workflows/ci-release.yml"
+      - ".github/scripts/**"
+      - ".goreleaser.yml"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/workflows/ci-release.yml"
+      - ".github/scripts/**"
+      - ".goreleaser.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check release pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test release-version.sh
+        run: .github/scripts/release-version_test.sh
+
+      - name: Lint release workflow
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color .github/workflows/release.yml .github/workflows/ci-release.yml
+
+      - name: Check GoReleaser config
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: check

@@ -12,11 +12,45 @@ permissions:
   contents: write  # create release, upload assets
 
 jobs:
+  # Works out the version, numeric macOS bundle version, whether the tag is a
+  # pre-release (v1.0.0-rc.1) and the container tags. Fails on a tag that is
+  # not vMAJOR.MINOR.PATCH[-pre], so nothing is published for it.
+  # See docs/releasing.md for how release candidates are cut.
+  version:
+    name: Release version
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      bundle_version: ${{ steps.meta.outputs.bundle_version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      container_tags: ${{ steps.meta.outputs.container_tags }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Derive release metadata
+        id: meta
+        run: |
+          .github/scripts/release-version.sh "$GITHUB_REF_NAME" \
+            "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ymmd" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Release ${GITHUB_REF_NAME}"
+            echo "- Pre-release: ${{ steps.meta.outputs.prerelease }}"
+            echo "- macOS bundle version: ${{ steps.meta.outputs.bundle_version }}"
+            echo "- Container tags: ${{ steps.meta.outputs.container_tags }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Linux + Windows: GoReleaser on ubuntu creates the GitHub release object
   # and uploads Linux (native CGo) and Windows (CGO_ENABLED=0) archives.
+  # `prerelease: auto` in .goreleaser.yml marks a -rc tag as a pre-release,
+  # so GitHub's "latest release" (and the in-app updater) keep pointing at
+  # the last stable version.
   release-linux-windows:
     name: Release Linux + Windows
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -47,7 +81,7 @@ jobs:
   # (macos-13 is retired and never picks up a job.)
   release-macos-amd64:
     name: Release macOS amd64
-    needs: release-linux-windows
+    needs: [version, release-linux-windows]
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
@@ -80,8 +114,8 @@ jobs:
             <key>CFBundleExecutable</key><string>ymm</string>
             <key>CFBundleIdentifier</key><string>com.github.dirtybirthdaycake.ymm</string>
             <key>CFBundleName</key><string>You're Missing a Meeting</string>
-            <key>CFBundleVersion</key><string>${{ github.ref_name }}</string>
-            <key>CFBundleShortVersionString</key><string>${{ github.ref_name }}</string>
+            <key>CFBundleVersion</key><string>${{ needs.version.outputs.bundle_version }}</string>
+            <key>CFBundleShortVersionString</key><string>${{ needs.version.outputs.bundle_version }}</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>LSUIElement</key><true/>
             <key>NSHighResolutionCapable</key><true/>
@@ -105,7 +139,7 @@ jobs:
   # macOS arm64: native build on Apple Silicon runner (macos-latest); packaged as .app bundle.
   release-macos-arm64:
     name: Release macOS arm64
-    needs: release-linux-windows
+    needs: [version, release-linux-windows]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -138,8 +172,8 @@ jobs:
             <key>CFBundleExecutable</key><string>ymm</string>
             <key>CFBundleIdentifier</key><string>com.github.dirtybirthdaycake.ymm</string>
             <key>CFBundleName</key><string>You're Missing a Meeting</string>
-            <key>CFBundleVersion</key><string>${{ github.ref_name }}</string>
-            <key>CFBundleShortVersionString</key><string>${{ github.ref_name }}</string>
+            <key>CFBundleVersion</key><string>${{ needs.version.outputs.bundle_version }}</string>
+            <key>CFBundleShortVersionString</key><string>${{ needs.version.outputs.bundle_version }}</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>LSUIElement</key><true/>
             <key>NSHighResolutionCapable</key><true/>
@@ -161,9 +195,12 @@ jobs:
             --repo ${{ github.repository }}
 
   # Headless container image for linux amd64/arm64/armv7, pushed to GHCR.
+  # A stable release is tagged :<version> and :latest; a release candidate is
+  # tagged :<version> and :rc, never :latest, so `ymmd:latest` users stay on
+  # stable.
   release-container:
     name: Release ymmd container
-    needs: release-linux-windows
+    needs: [version, release-linux-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -181,22 +218,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image tags
-        id: tags
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ymmd"
-          version="${GITHUB_REF_NAME#v}"
-          echo "tags=${image}:${version},${image}:latest" >> "$GITHUB_OUTPUT"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-
       - uses: docker/build-push-action@v6
         with:
           context: desktop
           file: desktop/deploy/Dockerfile
           platforms: linux/amd64,linux/arm64,linux/arm/v7
           push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          build-args: VERSION=${{ steps.tags.outputs.version }}
+          tags: ${{ needs.version.outputs.container_tags }}
+          build-args: VERSION=${{ needs.version.outputs.version }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
   # Windows installer: extract ymm.exe from GoReleaser-uploaded zip and wrap

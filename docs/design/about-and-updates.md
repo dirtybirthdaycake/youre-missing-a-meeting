@@ -50,6 +50,8 @@ The version row and "Check for updates" link move out of the General pane.
   start and then once a day.
 - Only strictly newer semantic versions count; pre-releases are never offered,
   and `dev` builds are never offered an update.
+  A release candidate is offered its final release, but not the next RC
+  (see [releasing](../releasing.md#how-testers-get-release-candidates)).
 
 ### R3. Download
 

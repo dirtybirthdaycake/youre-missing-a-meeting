@@ -317,6 +317,8 @@ Additional calendar feeds use a numbered suffix: `OUTLOOK_ALERTS_CALENDAR_2_URL`
 docker run -d --env-file .env -v ymmd-state:/state -p 127.0.0.1:8080:8080 ghcr.io/dirtybirthdaycake/ymmd:latest
 ```
 
+`:latest` is always the newest stable release; release candidates are published as `:rc` and `:<version>` only (see [docs/releasing.md](docs/releasing.md)).
+
 Release archives named `ymmd_*` hold static binaries for Linux (amd64, arm64, armv7), macOS and Windows. `desktop/deploy/` has a `docker-compose.yml` and a systemd unit.
 
 ### Hosted mode (Cloudflare Worker)
