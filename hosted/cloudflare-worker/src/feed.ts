@@ -8,6 +8,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** reexpand_after: re-expand recurrences this often even if the feed is unchanged. */
 export const reexpand_after = 6 * HOUR;
+/** max_feed_bytes: larger feeds are refused, as the desktop app does. */
+export const max_feed_bytes = 10 * 1024 * 1024;
 
 /** FeedCache is what KV keeps per feed: the expanded schedule and validators. */
 export interface FeedCache {
@@ -28,6 +30,46 @@ export async function hash(s: string): Promise<string> {
 /** horizon_ms is how far ahead the schedule is expanded. */
 export function horizon_ms(s: Settings): number {
   return Math.max(2 * DAY, s.change_window_hours * HOUR + DAY);
+}
+
+/** FeedTooLarge marks a body over max_feed_bytes. */
+export class FeedTooLarge extends Error {
+  constructor() {
+    super(`feed is larger than ${max_feed_bytes / (1024 * 1024)} MB`);
+  }
+}
+
+/**
+ * read_capped reads a response body as text, refusing it once it passes
+ * max_bytes, by Content-Length up front or while streaming, so an endless
+ * feed cannot exhaust the Worker's memory.
+ */
+export async function read_capped(resp: Response, max_bytes: number = max_feed_bytes): Promise<string> {
+  const length = Number(resp.headers.get("Content-Length") ?? "");
+  if (Number.isFinite(length) && length > max_bytes) {
+    await resp.body?.cancel();
+    throw new FeedTooLarge();
+  }
+  if (resp.body === null) {
+    return "";
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > max_bytes) {
+      await reader.cancel();
+      throw new FeedTooLarge();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 export type FetchDecision = "skip" | "conditional" | "full";
@@ -107,10 +149,16 @@ export async function load_feed(
   if (!resp.ok) {
     return { meetings: cached, cache: null, fetched: false, error: `feed answered ${resp.status}` };
   }
+  let body: string;
+  try {
+    body = await read_capped(resp);
+  } catch (e) {
+    const msg = e instanceof FeedTooLarge ? e.message : `read: ${String(e)}`;
+    return { meetings: cached, cache: null, fetched: false, error: msg };
+  }
   let meetings: Meeting[];
   let body_hash: string;
   try {
-    const body = await resp.text();
     body_hash = await hash(body);
     // Same bytes and a fresh expansion: nothing to parse or write. KV's free
     // tier allows only 1,000 writes a day.

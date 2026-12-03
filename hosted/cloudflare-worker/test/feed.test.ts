@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FeedCache, decide, hash, horizon_ms, load_feed, reexpand_after } from "../src/feed";
+import { type FeedCache, decide, hash, horizon_ms, load_feed, max_feed_bytes, read_capped, reexpand_after } from "../src/feed";
 import { DAY, HOUR, MINUTE, fixture, meeting, settings } from "./helpers";
 
 const s = settings();
@@ -111,5 +111,65 @@ describe("load_feed", () => {
     const got = await load_feed(fetcher, url, "", 2, null, Date.UTC(2026, 11, 8, 9), s, Infinity);
     expect(got.meetings).toHaveLength(3);
     expect(got.meetings[0]?.summary).toBe("Busy block on Calendar 3");
+  });
+
+  it("refuses a feed over 10 MB by Content-Length and keeps the cache", async () => {
+    const c = await cache({ etag: "", last_modified: "" });
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        ctl.enqueue(new TextEncoder().encode("BEGIN:VCALENDAR\r\n"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fetcher = async () => new Response(body, { headers: { "Content-Length": String(max_feed_bytes + 1) } });
+    const got = await load_feed(fetcher, url, "", 0, c, now + 4 * MINUTE, s, Infinity);
+    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: false, error: "feed is larger than 10 MB" });
+    expect(cancelled).toBe(true);
+  });
+
+  it("refuses an endless feed while streaming and keeps the cache", async () => {
+    const c = await cache({ etag: "", last_modified: "" });
+    const chunk = new Uint8Array(1024 * 1024).fill(65);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        sent += chunk.byteLength;
+        ctl.enqueue(chunk);
+      },
+    });
+    const got = await load_feed(async () => new Response(body), url, "", 0, c, now + 4 * MINUTE, s, Infinity);
+    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: false, error: "feed is larger than 10 MB" });
+    expect(sent).toBeLessThanOrEqual(max_feed_bytes + 2 * chunk.byteLength);
+  });
+
+  it("reports a body that fails mid-read", async () => {
+    const c = await cache({ etag: "", last_modified: "" });
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        ctl.error(new Error("reset"));
+      },
+    });
+    const got = await load_feed(async () => new Response(body), url, "", 0, c, now + 4 * MINUTE, s, Infinity);
+    expect(got.error).toMatch(/^read: .*reset/);
+    expect(got.meetings).toEqual(c.meetings);
+  });
+});
+
+describe("read_capped", () => {
+  it("reads bodies up to the limit, including multi-byte text split across chunks", async () => {
+    const bytes = new TextEncoder().encode("caf\u00e9");
+    const body = new ReadableStream<Uint8Array>({
+      start(ctl) {
+        ctl.enqueue(bytes.slice(0, 4));
+        ctl.enqueue(bytes.slice(4));
+        ctl.close();
+      },
+    });
+    expect(await read_capped(new Response(body), bytes.byteLength)).toBe("caf\u00e9");
+    expect(await read_capped(new Response(null))).toBe("");
+    await expect(read_capped(new Response("12345"), 4)).rejects.toThrow(/larger than/);
   });
 });
