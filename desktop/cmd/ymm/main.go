@@ -161,6 +161,11 @@ func main() {
 			return cfg.AutoDownloadUpdates
 		},
 	})
+	// A download left from an earlier run has been installed (this is the
+	// new version) or abandoned; nothing reuses it, so free the space.
+	if err := update_svc.RemoveLeftovers(); err != nil {
+		log.Printf("updater: remove old download: %v", err)
+	}
 	update_ctx, stop_updates := context.WithCancel(context.Background())
 	defer stop_updates()
 	// pending_relaunch starts the new version after the app has quit.

@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"errors"
+	"os"
 	"runtime"
 	"sync"
 	"time"
@@ -299,6 +300,25 @@ func (s *Service) Install() (RelaunchFunc, error) {
 		return nil, err
 	}
 	return relaunch, nil
+}
+
+// RemoveLeftovers deletes the downloads directory when no update is
+// downloading or waiting to be installed. A Service starts with nothing
+// downloaded, so on start-up whatever Dir holds is an update that was
+// already installed (or abandoned) and only takes up disk space. It does
+// nothing, and returns nil, while an update is in progress.
+func (s *Service) RemoveLeftovers() error {
+	if s.opts.Dir == "" || !s.begin() {
+		return nil
+	}
+	defer s.end()
+	s.mu.Lock()
+	keep := s.file != "" || s.snap.State == StateDownloading || s.snap.State == StateReady
+	s.mu.Unlock()
+	if keep {
+		return nil
+	}
+	return os.RemoveAll(s.opts.Dir)
 }
 
 // Run checks after initial_delay and then whenever the last check is

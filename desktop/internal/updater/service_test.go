@@ -3,6 +3,8 @@ package updater
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -258,5 +260,86 @@ func TestNewService_Defaults(t *testing.T) {
 	}
 	if s.Snapshot().Current != "dev" {
 		t.Error("current version not reported")
+	}
+}
+
+func write_leftover(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ymm_1.0.0_linux_amd64.tar.gz"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestService_RemoveLeftovers(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "updates")
+	write_leftover(t, dir)
+	s := NewService(Options{Current: "1.0.0", Dir: dir})
+	if err := s.RemoveLeftovers(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("updates dir still there: %v", err)
+	}
+	// Nothing to remove is fine too.
+	if err := s.RemoveLeftovers(); err != nil {
+		t.Errorf("second call: %v", err)
+	}
+}
+
+func TestService_RemoveLeftovers_KeepsReadyDownload(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "updates")
+	b := &fake_backend{rel: newer_release()}
+	s := new_test_service(b, true)
+	s.opts.Dir = dir
+	s.Check(context.Background())
+	if got := s.Snapshot().State; got != StateReady {
+		t.Fatalf("state = %v", got)
+	}
+	write_leftover(t, dir)
+	if err := s.RemoveLeftovers(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("ready download was removed: %v", err)
+	}
+}
+
+func TestService_RemoveLeftovers_KeepsDownloadInProgress(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "updates")
+	entered := make(chan struct{})
+	gate := make(chan struct{})
+	s := NewService(Options{
+		Current:      "1.0.0",
+		Dir:          dir,
+		AutoDownload: func() bool { return true },
+		GOOS:         "linux",
+		GOARCH:       "amd64",
+		Fetch:        func(context.Context) (Release, error) { return newer_release(), nil },
+		Download: func(_ context.Context, _ Release, a Asset, d string, _ ProgressFunc) (string, error) {
+			write_leftover(t, d)
+			close(entered)
+			<-gate
+			return filepath.Join(d, a.Name), nil
+		},
+	})
+	done := make(chan struct{})
+	go func() { s.Check(context.Background()); close(done) }()
+	<-entered
+	if err := s.RemoveLeftovers(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("download in progress was removed: %v", err)
+	}
+	close(gate)
+	<-done
+}
+
+func TestService_RemoveLeftovers_NoDir(t *testing.T) {
+	if err := NewService(Options{Current: "1.0.0"}).RemoveLeftovers(); err != nil {
+		t.Error(err)
 	}
 }
