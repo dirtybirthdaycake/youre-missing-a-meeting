@@ -51,6 +51,9 @@ issuer are constants in `signature.go`; change them if the repository or
 workflow moves. Keep sigstore-go current through Dependabot, since it carries
 the embedded TUF root.
 
+v0.2.0 was tagged before keyless signing existed, so it was never built or
+published. The first signed release is v0.2.1.
+
 The unsigned `ymm_<version>_checksums.txt` and `<asset>.sha256` files are
 still published for people checking downloads by hand; the app ignores them.
 
