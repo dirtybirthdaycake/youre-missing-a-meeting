@@ -8,7 +8,7 @@ require (
 	github.com/arran4/golang-ical v0.3.8
 	github.com/sigstore/sigstore-go v1.4.1
 	github.com/teambition/rrule-go v1.8.2
-	github.com/theupdateframework/go-tuf/v2 v2.4.2
+	github.com/theupdateframework/go-tuf/v2 v2.6.0
 	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.50.0
 )
