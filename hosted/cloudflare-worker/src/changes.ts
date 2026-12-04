@@ -1,4 +1,4 @@
-import { type Meeting, match_id, meeting_key } from "./settings";
+import { type Meeting, Response, match_id, meeting_key } from "./settings";
 import { clock, clock_range, day_word, same_day } from "./time";
 
 const min_entries_for_vanish_check = 4;
@@ -14,6 +14,11 @@ export interface SnapshotEntry {
   start: number;
   end: number;
   free_busy: boolean;
+  /**
+   * declined: the owner declined the meeting. Such meetings stay in the
+   * snapshot (so declining is not read as a cancellation) but never alert.
+   */
+  declined?: boolean;
   /** missing: consecutive fetches the meeting was absent from. */
   missing: number;
 }
@@ -59,6 +64,7 @@ function live_entries(meetings: Meeting[], now: number): SnapshotEntry[] {
       start: m.start,
       end: m.end,
       free_busy: m.free_busy,
+      declined: m.response === Response.Declined,
       missing: 0,
     });
   }
@@ -103,7 +109,8 @@ function summarize(changes: Change[]): Change[] {
  * snapshot and the changes worth an alert. prev === null is the first run
  * (no alerts); an empty fetch or one where most meetings vanished at once
  * is a feed problem (old snapshot kept, no alerts); a meeting must be missing
- * twice in a row to count as cancelled.
+ * twice in a row to count as cancelled. Declined meetings are tracked but
+ * never alerted on, as in changes.go.
  */
 export function compare_snapshot(
   prev: SnapshotEntry[] | null,
@@ -130,7 +137,7 @@ export function compare_snapshot(
   const changes: Change[] = [];
   const next = [...current];
   for (const cur of current) {
-    if (!old_ids.has(cur.id) && in_window(cur.start, cur.end)) {
+    if (!old_ids.has(cur.id) && cur.declined !== true && in_window(cur.start, cur.end)) {
       changes.push(change_from("added", cur));
     }
   }
@@ -142,12 +149,12 @@ export function compare_snapshot(
         next.push({ ...was, missing });
         continue;
       }
-      if (in_window(was.start, was.end)) {
+      if (was.declined !== true && in_window(was.start, was.end)) {
         changes.push(change_from("cancelled", was));
       }
       continue;
     }
-    if (!in_window(cur.start, cur.end) && !in_window(was.start, was.end)) {
+    if (cur.declined === true || (!in_window(cur.start, cur.end) && !in_window(was.start, was.end))) {
       continue;
     }
     if (cur.start !== was.start || cur.end !== was.end) {

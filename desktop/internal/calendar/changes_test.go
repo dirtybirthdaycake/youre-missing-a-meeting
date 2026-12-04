@@ -324,3 +324,70 @@ func TestChangeText_InNowZone(t *testing.T) {
 		t.Error("In changed a zero time")
 	}
 }
+
+func declined(m Meeting) Meeting {
+	m.Response = ResponseDeclined
+	return m
+}
+
+func TestCompare_DeclinedMeetingsNeverAlert(t *testing.T) {
+	// Appearing already declined: no "added".
+	_, changes := CompareSnapshot(baseline(t), []Meeting{declined(mtg("a", "Standup", time.Hour, 30*time.Minute))}, opts())
+	if len(changes) != 0 {
+		t.Errorf("new declined meeting reported %+v", changes)
+	}
+
+	// A declined meeting that moves, is renamed or changes location: silent.
+	d := declined(mtg("a", "Standup", time.Hour, 30*time.Minute))
+	base := baseline(t, d)
+	moved := declined(mtg("a", "Standup 2", 2*time.Hour, 30*time.Minute))
+	moved.Location = "Room 1"
+	o := opts()
+	o.Details = true
+	if _, changes = CompareSnapshot(base, []Meeting{moved}, o); len(changes) != 0 {
+		t.Errorf("declined meeting change reported %+v", changes)
+	}
+
+	// A declined meeting that goes away: no "cancelled".
+	other := mtg("b", "Other", 3*time.Hour, 30*time.Minute)
+	base = baseline(t, d, other)
+	next, changes := CompareSnapshot(base, []Meeting{other}, opts())
+	if _, changes = CompareSnapshot(&next, []Meeting{other}, opts()); len(changes) != 0 {
+		t.Errorf("declined meeting removal reported %+v", changes)
+	}
+}
+
+func TestCompare_DecliningIsNotACancellation(t *testing.T) {
+	a := mtg("a", "Standup", time.Hour, 30*time.Minute)
+	b := mtg("b", "Other", 3*time.Hour, 30*time.Minute)
+	base := baseline(t, a, b)
+	// The owner declines a: it stays in the feed, flagged, and stays quiet,
+	// however many fetches pass.
+	snap := base
+	for i := 0; i < 3; i++ {
+		next, changes := CompareSnapshot(snap, []Meeting{declined(a), b}, opts())
+		if len(changes) != 0 {
+			t.Fatalf("fetch %d: declining reported %+v", i, changes)
+		}
+		snap = &next
+	}
+	if !snap.Entries[0].Declined {
+		t.Errorf("declined entry not flagged: %+v", snap.Entries)
+	}
+}
+
+func TestCompare_DeclinedUsesMyEmail(t *testing.T) {
+	m := mtg("a", "Standup", time.Hour, 30*time.Minute)
+	m.attendance = map[string]Response{"me@example.com": ResponseDeclined}
+	o := opts()
+	o.MyEmail = "me@example.com"
+	snap, _ := CompareSnapshot(nil, []Meeting{m}, o)
+	if !snap.Entries[0].Declined {
+		t.Errorf("MyEmail's decline not recorded")
+	}
+	o.MyEmail = "other@example.com"
+	snap, _ = CompareSnapshot(nil, []Meeting{m}, o)
+	if snap.Entries[0].Declined {
+		t.Errorf("another address's decline recorded")
+	}
+}

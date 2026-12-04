@@ -55,6 +55,7 @@ func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings [
 		Window:      e.change_window(),
 		Details:     e.settings.ChangeAlertDetails,
 		CalendarIdx: idx,
+		MyEmail:     cal.MyEmail,
 	})
 	e.snapshots[fp] = next
 	if !cal.NoChangeAlerts {
