@@ -76,6 +76,9 @@ type Engine struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	wake   chan struct{} // nudges the loop to re-evaluate its sleep
+	// webhooks sends webhook bodies in the background while the engine runs;
+	// nil otherwise. See webhook_sender.
+	webhooks atomic.Pointer[webhook_sender]
 
 	mute_mu sync.Mutex
 	muted   []bool // per calendar; see SetCalendarMuted
@@ -136,6 +139,7 @@ func (e *Engine) Start() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
+	e.webhooks.Store(new_webhook_sender(ctx, &e.wg))
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -160,6 +164,7 @@ func (e *Engine) Stop() {
 	}
 	e.cancel()
 	e.wg.Wait()
+	e.webhooks.Store(nil)
 	e.cancel = nil
 }
 
@@ -573,9 +578,7 @@ func (e *Engine) deliver(ctx context.Context, a calendar.Alert) {
 				log.Printf("format webhook: %v", err)
 				continue
 			}
-			if err = webhook.Send(ctx, wh, body); err != nil {
-				log.Printf("send webhook: %v", err)
-			}
+			e.send_webhook(ctx, wh, body)
 		}
 	}
 }

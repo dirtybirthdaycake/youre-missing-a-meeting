@@ -98,9 +98,7 @@ func (e *Engine) dispatch_change(ctx context.Context, c calendar.Change, now tim
 			log.Printf("format webhook: %v", err)
 			continue
 		}
-		if err = webhook.Send(ctx, wh, payload); err != nil {
-			log.Printf("send webhook: %v", err)
-		}
+		e.send_webhook(ctx, wh, payload)
 	}
 }
 
