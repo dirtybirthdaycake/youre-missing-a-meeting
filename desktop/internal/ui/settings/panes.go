@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -171,7 +173,7 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 			s.changed()
 		})), 84))
 
-	file := w.NewListRow("Settings file", "Move your setup between machines",
+	file := w.NewListRow("Settings file", "Move your setup between machines. Exports include passwords and tokens",
 		w.NewButton("Import", w.ButtonSecondary, s.import_settings),
 		w.NewButton("Export", w.ButtonSecondary, s.export_settings))
 
@@ -206,6 +208,10 @@ func (s *state) export_settings() {
 			return
 		}
 		defer wc.Close()
+		if err := restrict_to_owner(wc.URI()); err != nil {
+			dialog.ShowError(err, s.win)
+			return
+		}
 		if err := s.export_to(wc); err != nil {
 			dialog.ShowError(err, s.win)
 		}
@@ -246,6 +252,22 @@ func (s *state) import_from(r io.Reader) error {
 	})
 	s.changed()
 	s.rebuild_pane()
+	return nil
+}
+
+// restrict_to_owner makes a local exported file readable and writable only
+// by its owner (0600), like the app's own settings file, because an export
+// holds feed tokens, passwords and webhook URLs. It runs before anything is
+// written so the credentials never sit in a world-readable file. Non-file
+// URIs are left alone, and so is Windows, where the permission bits do not
+// control who can read a file (its ACLs do).
+func restrict_to_owner(u fyne.URI) error {
+	if u == nil || u.Scheme() != "file" || runtime.GOOS == "windows" {
+		return nil
+	}
+	if err := os.Chmod(u.Path(), 0o600); err != nil {
+		return fmt.Errorf("couldn't make the exported file private, so nothing was written: %v", err)
+	}
 	return nil
 }
 
