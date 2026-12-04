@@ -228,3 +228,100 @@ describe("helpers", () => {
     expect(extract_conference_url("nothing here")).toBe("");
   });
 });
+
+describe("feed VTIMEZONE definitions", () => {
+  const opts = { timezone: "Asia/Tokyo", from: Date.UTC(2024, 0, 1), until: Date.UTC(2024, 11, 31) };
+  const starts = (ics: string) => parse_feed(ics, opts).map((m) => new Date(m.start).toISOString());
+
+  it("reads a custom TZID from the feed, as the desktop app does", () => {
+    expect(starts(fixture("custom_tz.ics"))).toEqual(["2024-01-15T09:00:00.000Z", "2024-07-15T08:00:00.000Z"]);
+  });
+
+  const feed = (zone: string, body = "DTSTART;TZID=Custom:20240715T100000") =>
+    `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${zone}BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:x\r\n${body}\r\nDURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  const block = (std: string, dst: string, tzid = "Custom") =>
+    `BEGIN:VTIMEZONE\r\nTZID:${tzid}\r\n${std}${dst}END:VTIMEZONE\r\n`;
+  const std = (off: string, rule = "", start = "16010101T030000") =>
+    `BEGIN:STANDARD\r\nDTSTART:${start}\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:${off}\r\n${rule}END:STANDARD\r\n`;
+  const dst = (off: string, rule = "", start = "16010101T020000") =>
+    `BEGIN:DAYLIGHT\r\nDTSTART:${start}\r\nTZOFFSETFROM:+0000\r\nTZOFFSETTO:${off}\r\n${rule}END:DAYLIGHT\r\n`;
+
+  it("falls back to the user's zone when the feed defines nothing usable", () => {
+    expect(starts(feed(""))).toEqual(["2024-07-15T01:00:00.000Z"]); // Tokyo
+    expect(starts(feed(block("BEGIN:STANDARD\r\nEND:STANDARD\r\n", "")))).toEqual(["2024-07-15T01:00:00.000Z"]);
+  });
+
+  it("uses a fixed offset, or one DAYLIGHT block alone", () => {
+    expect(starts(feed(block(std("-0500"), "")))).toEqual(["2024-07-15T15:00:00.000Z"]);
+    expect(starts(feed(block("", dst("+053000"))))).toEqual(["2024-07-15T04:30:00.000Z"]);
+    expect(starts(feed(block(std("+0100"), dst("+0100", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\n"))))).toEqual([
+      "2024-07-15T09:00:00.000Z",
+    ]);
+  });
+
+  it("follows a northern yearly rule in every year, with BYMONTHDAY weeks", () => {
+    const z = block(
+      std("-0500", "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\n", "20071104T020000"),
+      dst("-0400", "RRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=8,9,10,11,12,13,14;BYDAY=SU\r\n", "20070311T020000"),
+    );
+    const at = (d: string) => starts(feed(z, `DTSTART;TZID=Custom:${d}T120000`))[0];
+    expect(at("20240309")).toBe("2024-03-09T17:00:00.000Z"); // before the 2nd Sunday
+    expect(at("20240316")).toBe("2024-03-16T16:00:00.000Z");
+    expect(at("20241102")).toBe("2024-11-02T16:00:00.000Z");
+    expect(at("20241104")).toBe("2024-11-04T17:00:00.000Z");
+  });
+
+  it("follows a southern rule that wraps the new year", () => {
+    const z = block(
+      std("+1000", "RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU\r\n", "20080406T030000"),
+      dst("+1100", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=1SU\r\n", "20081005T020000"),
+    );
+    const at = (d: string) => starts(feed(z, `DTSTART;TZID=Custom:${d}T120000`))[0];
+    expect(at("20240115")).toBe("2024-01-15T01:00:00.000Z");
+    expect(at("20240715")).toBe("2024-07-15T02:00:00.000Z");
+    expect(at("20241215")).toBe("2024-12-15T01:00:00.000Z");
+  });
+
+  it("refuses rules it cannot express and keeps the standard offset", () => {
+    for (const rule of [
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=SU\r\n", // no week
+      "RRULE:FREQ=YEARLY;INTERVAL=2;BYMONTH=3;BYDAY=1SU\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=1SU;UNTIL=20300101T000000Z\r\n",
+      "RRULE:FREQ=MONTHLY;BYMONTH=3;BYDAY=1SU\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=13;BYDAY=1SU\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=1XX\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=9SU\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=\r\n",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYMONTHDAY=2,3,4,5,6,7,8\r\n",
+      "",
+    ]) {
+      const z = block(std("+0100", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\n"), dst("+0200", rule));
+      expect(starts(feed(z))).toEqual(["2024-07-15T09:00:00.000Z"]);
+    }
+  });
+
+  it("uses the latest observance and skips unreadable ones", () => {
+    const z = block(
+      std("+0900", "", "19700101T000000") + std("+0100", "", "20000101T000000") + std("bogus", "", "20200101T000000"),
+      "",
+    );
+    expect(starts(feed(z))).toEqual(["2024-07-15T09:00:00.000Z"]);
+  });
+
+  it("keeps IANA and Windows names ahead of a same-named VTIMEZONE", () => {
+    const z = block(std("+0100"), "", "Eastern Standard Time");
+    expect(starts(feed(z, "DTSTART;TZID=Eastern Standard Time:20240715T100000"))).toEqual(["2024-07-15T14:00:00.000Z"]);
+  });
+
+  it("reads EXDATE and quoted TZIDs in a custom zone, and a zone after the events", () => {
+    const ics =
+      "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:x\r\nDTSTART;TZID=\"Custom\":20240715T100000\r\n" +
+      "RRULE:FREQ=DAILY;COUNT=3\r\nEXDATE;TZID=Custom:20240716T100000\r\nDURATION:PT1H\r\nEND:VEVENT\r\n" +
+      "BEGIN:VTIMEZONE\r\nTZID:\"Custom\"\r\n" + std("+0100") + "END:VTIMEZONE\r\nEND:VCALENDAR\r\n";
+    // The zone comes after the event in this feed, so it still applies.
+    expect(parse_feed(ics, opts).map((m) => new Date(m.start).toISOString())).toEqual([
+      "2024-07-15T09:00:00.000Z",
+      "2024-07-17T09:00:00.000Z",
+    ]);
+  });
+});

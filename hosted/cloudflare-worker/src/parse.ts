@@ -1,6 +1,7 @@
 import ICAL from "ical.js";
 import { type Meeting, Response, ShowAs } from "./settings";
 import { type WallClock, is_valid_zone, to_instant } from "./time";
+import { type Observance, parse_utc_offset, vtimezone_zone } from "./vtimezone";
 import { windows_zones } from "./windows_zones";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -103,6 +104,52 @@ function parse_line(line: string): { name: string; prop: Prop } | null {
 interface Document {
   events: VEvent[];
   owner: string;
+  /** zones maps each VTIMEZONE's TZID to a zone string (see vtimezone.ts). */
+  zones: Map<string, string>;
+}
+
+/** Feed zones maps a TZID defined by the feed to a zone string. */
+type FeedZones = Map<string, string>;
+
+/** ZoneBuilder collects one VTIMEZONE while its lines go by. */
+class ZoneBuilder {
+  tzid = "";
+  standard: Observance[] = [];
+  daylight: Observance[] = [];
+  private kind: "standard" | "daylight" | null = null;
+  private dtstart = "";
+  private offset: number | null = null;
+  private rrule = "";
+
+  begin(kind: "standard" | "daylight"): void {
+    this.kind = kind;
+    this.dtstart = "";
+    this.offset = null;
+    this.rrule = "";
+  }
+
+  end(): void {
+    if (this.kind !== null && this.offset !== null && /^\d{8}T\d{6}$/.test(this.dtstart)) {
+      this[this.kind].push({ dtstart: this.dtstart, offset: this.offset, rrule: this.rrule });
+    }
+    this.kind = null;
+  }
+
+  line(name: string, value: string): void {
+    if (this.kind === null) {
+      if (name === "TZID") {
+        this.tzid = value.trim().replace(/^["']|["']$/g, "");
+      }
+      return;
+    }
+    if (name === "DTSTART") {
+      this.dtstart = value.trim();
+    } else if (name === "TZOFFSETTO") {
+      this.offset = parse_utc_offset(value);
+    } else if (name === "RRULE") {
+      this.rrule = value.trim();
+    }
+  }
 }
 
 /**
@@ -119,6 +166,8 @@ function read_vevents(ics: string): Document {
   let owner = "";
   let current: VEvent | null = null;
   let depth = 0;
+  const zones: FeedZones = new Map();
+  let zone: ZoneBuilder | null = null;
   // outer counts the components open outside a VEVENT: 1 is VCALENDAR itself.
   let outer = 0;
   for (const line of lines) {
@@ -129,6 +178,27 @@ function read_vevents(ics: string): Document {
       continue;
     }
     if (current === null) {
+      if (upper === "BEGIN:VTIMEZONE") {
+        zone = new ZoneBuilder();
+      } else if (zone !== null && upper === "END:VTIMEZONE") {
+        const key = vtimezone_zone(zone.standard, zone.daylight);
+        if (zone.tzid !== "" && key !== null) {
+          zones.set(zone.tzid, key);
+        }
+        zone = null;
+      } else if (zone !== null) {
+        if (upper === "BEGIN:STANDARD" || upper === "BEGIN:DAYLIGHT") {
+          zone.begin(upper === "BEGIN:STANDARD" ? "standard" : "daylight");
+        } else if (upper === "END:STANDARD" || upper === "END:DAYLIGHT") {
+          zone.end();
+        } else {
+          const parsed = parse_line(line);
+          if (parsed !== null) {
+            zone.line(parsed.name, parsed.prop.value);
+          }
+          continue;
+        }
+      }
       if (upper.startsWith("BEGIN:")) {
         outer++;
       } else if (upper.startsWith("END:")) {
@@ -163,7 +233,7 @@ function read_vevents(ics: string): Document {
     list.push(parsed.prop);
     current.set(parsed.name, list);
   }
-  return { events: out, owner };
+  return { events: out, owner, zones };
 }
 
 /** mail_address strips "mailto:" from an ORGANIZER or ATTENDEE value. */
@@ -238,8 +308,11 @@ export interface ParseOptions {
   until: number;
 }
 
-/** resolve_zone maps a TZID to an IANA zone: IANA names, Windows names, or "". */
-export function resolve_zone(tzid: string, fallback: string): string {
+/**
+ * resolve_zone maps a TZID to a zone: Windows names, IANA names, then a
+ * VTIMEZONE the feed defines itself (zones), else the fallback.
+ */
+export function resolve_zone(tzid: string, fallback: string, zones?: FeedZones): string {
   const name = tzid.replace(/^["']|["']$/g, "").trim();
   if (name === "") {
     return fallback;
@@ -251,10 +324,10 @@ export function resolve_zone(tzid: string, fallback: string): string {
   if (is_valid_zone(name)) {
     return name;
   }
-  return fallback;
+  return zones?.get(name) ?? fallback;
 }
 
-function read_date(prop: Prop | undefined, tz: string, raw_value?: string): DateValue | null {
+function read_date(prop: Prop | undefined, tz: string, zones: FeedZones, raw_value?: string): DateValue | null {
   if (prop === undefined) {
     return null;
   }
@@ -281,7 +354,7 @@ function read_date(prop: Prop | undefined, tz: string, raw_value?: string): Date
   let zone = tz;
   const tzid = prop.params.TZID;
   if (tzid !== undefined) {
-    zone = resolve_zone(tzid, tz);
+    zone = resolve_zone(tzid, tz, zones);
   }
   return { wall, zone, all_day: false };
 }
@@ -380,15 +453,15 @@ function outside(start: number, end: number, opts: ParseOptions): boolean {
   return end < opts.from - DAY || start > opts.until + DAY;
 }
 
-function read_event(c: VEvent, opts: ParseOptions, owner: string): RawEvent | null {
+function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZones): RawEvent | null {
   const tz = opts.timezone;
-  const start = read_date(first(c, "DTSTART"), tz);
+  const start = read_date(first(c, "DTSTART"), tz, zones);
   if (start === null) {
     return null;
   }
   const start_ms = instant(start);
   let duration_ms = 0;
-  const end = read_date(first(c, "DTEND"), tz);
+  const end = read_date(first(c, "DTEND"), tz, zones);
   const dur = first(c, "DURATION");
   if (end !== null) {
     duration_ms = instant(end) - start_ms;
@@ -396,7 +469,7 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string): RawEvent | nu
     duration_ms = ICAL.Duration.fromString(dur.value.trim()).toSeconds() * 1000;
   }
   // Most of a large feed is history: skip it before the costly parts.
-  const recurrence_id = read_date(first(c, "RECURRENCE-ID"), tz);
+  const recurrence_id = read_date(first(c, "RECURRENCE-ID"), tz, zones);
   if (!c.has("RRULE") && outside(start_ms, start_ms + duration_ms, opts)) {
     if (recurrence_id === null) {
       return null;
@@ -423,7 +496,7 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string): RawEvent | nu
   const exdates: DateValue[] = [];
   for (const p of c.get("EXDATE") ?? []) {
     for (const v of p.value.split(",")) {
-      const d = read_date(p, tz, v);
+      const d = read_date(p, tz, zones, v);
       if (d !== null) {
         exdates.push(d);
       }
@@ -591,7 +664,7 @@ export function parse_feed(ics: string, opts: ParseOptions): Meeting[] {
   const singles: RawEvent[] = [];
   const doc = read_vevents(ics);
   for (const c of doc.events) {
-    const e = read_event(c, opts, doc.owner);
+    const e = read_event(c, opts, doc.owner, doc.zones);
     if (e === null) {
       continue;
     }
