@@ -152,6 +152,14 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\uninstall.exe"
+  ; A .env here is either one migrate_legacy_install copied from a portable
+  ; install or one the user put next to ymm.exe. It may hold feed and webhook
+  ; credentials, so do not leave it behind. Once the app has run, it has
+  ; copied it to the per-user settings folder (writableEnvFile in
+  ; internal/config/find.go), and that copy is kept. Only these named files
+  ; are deleted and RMDir is not recursive, so the folder stays if anything
+  ; else is in it.
+  Delete "$INSTDIR\.env"
   RMDir "$INSTDIR"
 
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
