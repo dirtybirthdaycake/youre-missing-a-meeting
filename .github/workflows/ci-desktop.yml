@@ -29,7 +29,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps
@@ -76,7 +76,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps + Xvfb and D-Bus
@@ -103,7 +103,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps
@@ -117,7 +117,10 @@ jobs:
         with:
           working-directory: desktop
           # Pinned so lint results do not change underneath us; settings live in desktop/.golangci.yml.
-          version: v2.6.2
+          version: v2.15.0
+          # Built with the job's Go: no released binary is built with Go 1.27 yet,
+          # and golangci-lint refuses a module newer than the Go that built it.
+          install-mode: goinstall
 
   snapshot:
     name: Snapshot build (Linux + Windows)
@@ -129,7 +132,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps + mingw for Windows cross-build
@@ -155,7 +158,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Build ymmd with CGO_ENABLED=0 (amd64, arm64, armv7)

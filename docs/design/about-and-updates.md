@@ -65,10 +65,10 @@ The version row and "Check for updates" link move out of the General pane.
 
 - Every download is checked against its SHA-256 in the release's signed
   manifest, `ymm_<tag>_SHA256SUMS`, before it can be installed. The manifest's
-  Ed25519 signature (`ymm_<tag>_SHA256SUMS.sig`) must verify against a public
-  key built into the app. A release that is unsigned, badly signed or has no
-  checksum for the asset is refused (see
-  [releasing](../releasing.md#release-signing-key)).
+  Sigstore bundle (`ymm_<tag>_SHA256SUMS.sigstore.json`) must show that this
+  repository's release workflow signed it and logged it in Rekor. A release
+  that is unsigned, badly signed or has no checksum for the asset is refused
+  (see [releasing](../releasing.md#release-signing)).
 - Downloads go to `<state dir>/updates`, replacing any earlier download.
 - When there is no asset for the platform, the row offers the releases page
   instead.
@@ -105,7 +105,7 @@ The version row and "Check for updates" link move out of the General pane.
 ### R7. Release pipeline
 
 The release workflow's `sign-release` job publishes `ymm_<tag>_SHA256SUMS`,
-covering every file in the release, and its signature. It also publishes
+covering every file in the release, and its Sigstore bundle. It also publishes
 unsigned `<asset>.sha256` files next to the macOS archives and the Windows
 installer for people checking by hand; the app does not use them.
 

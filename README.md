@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"><img src="https://img.shields.io/github/v/release/dirtybirthdaycake/youre-missing-a-meeting?label=download&sort=semver" alt="Latest release"></a>
   <a href="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/actions/workflows/ci-desktop.yml"><img src="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/actions/workflows/ci-desktop.yml/badge.svg" alt="Desktop CI"></a>
-  <a href="https://golang.org/dl/"><img src="https://img.shields.io/badge/go-1.24-blue.svg" alt="Go 1.24"></a>
+  <a href="https://golang.org/dl/"><img src="https://img.shields.io/badge/go-1.27-blue.svg" alt="Go 1.27"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows, macOS, Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>
 </p>
@@ -79,14 +79,16 @@ All builds are published on the **[latest release page](https://github.com/dirty
 | **Docker** | `ghcr.io/dirtybirthdaycake/ymmd:latest` | Headless image. See [Headless mode](#headless-mode-server-nas-raspberry-pi-docker). |
 
 Checksums for every file are in `ymm_vX.Y.Z_SHA256SUMS` on the same page, signed
-with the project's release key (`ymm_vX.Y.Z_SHA256SUMS.sig`; the public key is
-[`release_signing_key.pem`](desktop/internal/updater/release_signing_key.pem)).
-The in-app updater checks both before installing an update. To check by hand:
+keylessly with [Sigstore](https://www.sigstore.dev/) by this repository's release
+workflow (`ymm_vX.Y.Z_SHA256SUMS.sigstore.json`). The in-app updater checks the
+signature before installing an update. To check by hand with
+[cosign](https://github.com/sigstore/cosign):
 
 ```bash
-openssl base64 -d -A -in ymm_vX.Y.Z_SHA256SUMS.sig -out sig.bin
-openssl pkeyutl -verify -pubin -inkey release_signing_key.pem -rawin \
-  -in ymm_vX.Y.Z_SHA256SUMS -sigfile sig.bin
+cosign verify-blob ymm_vX.Y.Z_SHA256SUMS \
+  --bundle ymm_vX.Y.Z_SHA256SUMS.sigstore.json \
+  --certificate-identity https://github.com/dirtybirthdaycake/youre-missing-a-meeting/.github/workflows/release.yml@refs/tags/vX.Y.Z \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum --check --ignore-missing ymm_vX.Y.Z_SHA256SUMS
 ```
 

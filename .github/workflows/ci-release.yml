@@ -28,9 +28,6 @@ jobs:
       - name: Test release-version.sh
         run: .github/scripts/release-version_test.sh
 
-      - name: Test release-signing.sh
-        run: .github/scripts/release-signing_test.sh
-
       - name: Lint release workflow
         run: |
           # Script and release pinned to actionlint v1.7.12.

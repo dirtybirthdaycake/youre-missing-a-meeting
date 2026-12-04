@@ -1,67 +1,57 @@
 package updater
 
 import (
+	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/x509"
-	_ "embed"
-	"encoding/base64"
-	"encoding/pem"
 	"errors"
-	"strings"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/sigstore/sigstore-go/pkg/bundle"
+	"github.com/sigstore/sigstore-go/pkg/root"
+	"github.com/sigstore/sigstore-go/pkg/tuf"
+	"github.com/sigstore/sigstore-go/pkg/verify"
+	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
 )
 
 // The release workflow publishes, with every release, a manifest of the
 // SHA-256 of each of its files ("ymm_<tag>_SHA256SUMS", sha256sum's format)
-// and an Ed25519 signature of that manifest ("ymm_<tag>_SHA256SUMS.sig",
-// base64). The updater only trusts a checksum from a manifest whose
-// signature verifies against a public key built into the app, so someone who
-// can upload release assets but does not hold the signing key cannot make
-// the app install a file of their choosing. See docs/releasing.md.
+// and a Sigstore bundle for it ("ymm_<tag>_SHA256SUMS.sigstore.json"), made
+// keyless by cosign from the workflow's GitHub OIDC identity. The updater
+// only trusts a checksum from a manifest whose bundle proves that this
+// repository's release workflow, running on a tag, signed it and that the
+// signature was recorded in the Rekor transparency log. There is no key to
+// keep or rotate. See docs/releasing.md.
+
+// These identify the only signer the updater accepts. Change them if the
+// repository or the release workflow moves.
+const (
+	release_repository   = "dirtybirthdaycake/youre-missing-a-meeting"
+	release_workflow     = ".github/workflows/release.yml"
+	release_oidc_issuer  = "https://token.actions.githubusercontent.com"
+	bundle_suffix        = ".sigstore.json"
+	tuf_cache_dir_name   = "ymm"
+	tuf_cache_sub_folder = "sigstore-tuf"
+)
 
 // ErrNoSignature means the release has no signed checksum manifest. Releases
 // published before signing was added have none; they are refused, not
 // installed unverified.
 var ErrNoSignature = errors.New("this release is not signed")
 
-// ErrBadSignature means the manifest's signature does not verify against the
-// release key built into the app.
+// ErrBadSignature means the manifest's Sigstore bundle does not verify: the
+// signature, the signer's identity or the transparency log entry is wrong.
 var ErrBadSignature = errors.New("the release's signature is not valid")
 
-// ErrNoReleaseKey means this build has no release key to verify against.
-var ErrNoReleaseKey = errors.New("this build has no key to verify updates with")
+// ErrNoTrustRoot means the Sigstore trust root could not be loaded, so
+// nothing can be verified.
+var ErrNoTrustRoot = errors.New("could not load the Sigstore trust root")
 
-// release_signing_key.pem holds the PEM "PUBLIC KEY" blocks (Ed25519) whose
-// signatures the updater accepts. More than one block lets a new key be
-// shipped before the release workflow switches to it.
-//
-//go:embed release_signing_key.pem
-var embedded_release_keys []byte
-
-// release_keys are the keys a manifest may be signed with. Tests replace it.
-var release_keys = parse_release_keys(embedded_release_keys)
-
-// parse_release_keys returns the Ed25519 public keys in data's PEM blocks,
-// skipping anything else.
-func parse_release_keys(data []byte) []ed25519.PublicKey {
-	var keys []ed25519.PublicKey
-	for {
-		var block *pem.Block
-		block, data = pem.Decode(data)
-		if block == nil {
-			return keys
-		}
-		if block.Type != "PUBLIC KEY" {
-			continue
-		}
-		pub, err := x509.ParsePKIXPublicKey(block.Bytes)
-		if err != nil {
-			continue
-		}
-		if key, ok := pub.(ed25519.PublicKey); ok {
-			keys = append(keys, key)
-		}
-	}
+// release_identity returns the certificate SAN the release tagged tag must
+// have been signed under.
+func release_identity(tag string) string {
+	return "https://github.com/" + release_repository + "/" + release_workflow + "@refs/tags/" + tag
 }
 
 // manifest_name is the signed checksum manifest of the release tagged tag.
@@ -69,38 +59,94 @@ func manifest_name(tag string) string {
 	return "ymm_" + tag + "_SHA256SUMS"
 }
 
-// verify_manifest reports whether sig (base64) is a signature of manifest by
-// one of keys.
-func verify_manifest(manifest, sig []byte, keys []ed25519.PublicKey) error {
-	if len(keys) == 0 {
-		return ErrNoReleaseKey
+// tuf_fetcher fetches the TUF metadata; nil means sigstore-go's default
+// (HTTPS to the public-good repository). Tests replace it.
+var tuf_fetcher fetcher.Fetcher
+
+// load_trust_root returns the Sigstore public-good trust root: TUF metadata
+// fetched with the root embedded in sigstore-go as the trust anchor, cached
+// on disk. The returned func stops its background refresh.
+func default_load_trust_root(ctx context.Context) (root.TrustedMaterial, func(), error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, nil, err
 	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
-	if err != nil || len(raw) != ed25519.SignatureSize {
-		return ErrBadSignature
+	ctx, cancel := context.WithCancel(ctx)
+	opts := tuf.DefaultOptions().
+		WithContext(ctx).
+		WithCachePath(filepath.Join(cache, tuf_cache_dir_name, tuf_cache_sub_folder))
+	if tuf_fetcher != nil {
+		opts = opts.WithFetcher(tuf_fetcher)
 	}
-	for _, key := range keys {
-		if ed25519.Verify(key, manifest, raw) {
-			return nil
-		}
+	live, err := root.NewLiveTrustedRoot(opts)
+	if err != nil {
+		cancel()
+		return nil, nil, err
 	}
-	return ErrBadSignature
+	return live, cancel, nil
+}
+
+// load_trust_root is default_load_trust_root; tests replace it.
+var load_trust_root = default_load_trust_root
+
+// verify_manifest reports whether bundle_json is a valid Sigstore bundle of
+// manifest, signed by the release workflow of the release tagged tag and
+// logged in the transparency log.
+func verify_manifest(manifest, bundle_json []byte, tag string, trust root.TrustedMaterial) error {
+	entity, err := parse_bundle(bundle_json)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+	}
+	return verify_entity(entity, manifest, tag, trust)
+}
+
+// parse_bundle is parse_bundle_json; tests replace it.
+var parse_bundle = parse_bundle_json
+
+func parse_bundle_json(data []byte) (verify.SignedEntity, error) {
+	var b bundle.Bundle
+	if err := b.UnmarshalJSON(data); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// verify_entity checks entity (a parsed bundle) against the policy: a valid
+// signature over manifest, the release workflow's identity and issuer, and
+// a transparency log entry with a timestamp inside the certificate's
+// validity.
+func verify_entity(entity verify.SignedEntity, manifest []byte, tag string, trust root.TrustedMaterial) error {
+	verifier, err := verify.NewVerifier(trust,
+		verify.WithTransparencyLog(1),
+		verify.WithObserverTimestamps(1))
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrNoTrustRoot, err)
+	}
+	identity, err := verify.NewShortCertificateIdentity(release_oidc_issuer, "", release_identity(tag), "")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+	}
+	policy := verify.NewPolicy(verify.WithArtifact(bytes.NewReader(manifest)),
+		verify.WithCertificateIdentity(identity))
+	if _, err = verifier.Verify(entity, policy); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+	}
+	return nil
 }
 
 // expected_checksum returns the SHA-256 of asset from the release's signed
-// manifest, after checking the manifest's signature. Unsigned checksum files
-// in the release (GoReleaser's "*_checksums.txt", "<asset>.sha256") are not
-// used: anyone who can upload assets could replace them.
+// manifest, after verifying the manifest's Sigstore bundle. Unsigned
+// checksum files in the release (GoReleaser's "*_checksums.txt",
+// "<asset>.sha256") are not used: anyone who can upload assets could replace
+// them. If the trust root cannot be loaded or the bundle does not verify,
+// the update is refused.
 func expected_checksum(ctx context.Context, rel Release, asset Asset) (string, error) {
-	if len(release_keys) == 0 {
-		return "", ErrNoReleaseKey
-	}
 	name := manifest_name(rel.Tag)
 	manifest_asset, ok := rel.asset_named(name)
 	if !ok {
 		return "", ErrNoSignature
 	}
-	sig_asset, ok := rel.asset_named(name + ".sig")
+	bundle_asset, ok := rel.asset_named(name + bundle_suffix)
 	if !ok {
 		return "", ErrNoSignature
 	}
@@ -108,11 +154,16 @@ func expected_checksum(ctx context.Context, rel Release, asset Asset) (string, e
 	if err != nil {
 		return "", err
 	}
-	sig, err := fetch_small(ctx, sig_asset.URL)
+	bundle_json, err := fetch_small(ctx, bundle_asset.URL)
 	if err != nil {
 		return "", err
 	}
-	if err = verify_manifest(manifest, sig, release_keys); err != nil {
+	trust, stop, err := load_trust_root(ctx)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrNoTrustRoot, err)
+	}
+	defer stop()
+	if err = verify_manifest(manifest, bundle_json, rel.Tag, trust); err != nil {
 		return "", err
 	}
 	if sum, found := find_checksum(manifest, asset.Name); found {

@@ -28,14 +28,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Nothing is published without a signing key the app trusts: the
-      # in-app updater refuses a release whose checksum manifest is not
-      # signed with a key in release_signing_key.pem (see sign-release).
-      - name: Check release signing key
-        env:
-          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-        run: .github/scripts/release-signing.sh check
-
       - name: Derive release metadata
         id: meta
         run: |
@@ -67,7 +59,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps + mingw for Windows cross-build
@@ -96,7 +88,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Build
@@ -154,7 +146,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache-dependency-path: desktop/go.sum
 
       - name: Build
@@ -279,18 +271,26 @@ jobs:
 
 
   # Signs the release for the in-app updater: a SHA-256 manifest of every
-  # file in the release, ymm_<tag>_SHA256SUMS, and its Ed25519 signature,
-  # ymm_<tag>_SHA256SUMS.sig, made with the RELEASE_SIGNING_KEY secret. The
-  # app only installs a download whose checksum is in a manifest signed by a
-  # key built into it (desktop/internal/updater/release_signing_key.pem), so
-  # a release asset swapped by someone without the key is refused. Runs after
-  # every job that uploads files; re-running it re-signs what is there.
+  # file in the release, ymm_<tag>_SHA256SUMS, and its Sigstore bundle,
+  # ymm_<tag>_SHA256SUMS.sigstore.json, made keyless by cosign with this
+  # job's GitHub OIDC identity (no secret or key to manage). The app only
+  # installs a download whose checksum is in a manifest whose bundle proves
+  # that this workflow signed it on a tag and that it is in the Rekor
+  # transparency log (desktop/internal/updater/signature.go). If signing
+  # fails the job fails and the release has no bundle, which the app refuses.
+  # Runs after every job that uploads files; re-running it re-signs what is
+  # there.
   sign-release:
     name: Sign release
     needs: [release-linux-windows, release-macos-amd64, release-macos-arm64, release-windows-installer]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # upload the manifest and bundle
+      id-token: write  # keyless signing with the workflow's OIDC identity
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Download release files
         env:
@@ -300,19 +300,31 @@ jobs:
             --dir "$RUNNER_TEMP/assets" \
             --repo "$GITHUB_REPOSITORY"
 
-      - name: Write and sign the checksum manifest
-        env:
-          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+      - name: Write the checksum manifest
         run: |
-          .github/scripts/release-signing.sh sign "$GITHUB_REF_NAME" \
-            "$RUNNER_TEMP/assets" "$RUNNER_TEMP/signed"
+          manifest="$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS"
+          mkdir -p "$RUNNER_TEMP/signed"
+          # Every file in the release, except earlier manifests and bundles.
+          (
+            cd "$RUNNER_TEMP/assets"
+            find . -maxdepth 1 -type f ! -name '*_SHA256SUMS' ! -name '*_SHA256SUMS.sigstore.json' -printf '%f\n' |
+              LC_ALL=C sort | xargs -d '\n' sha256sum --
+          ) > "$manifest"
+          test -s "$manifest"
 
-      - name: Upload manifest and signature
+      - name: Sign the checksum manifest
+        run: |
+          manifest="$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS"
+          cosign sign-blob --yes \
+            --bundle "${manifest}.sigstore.json" \
+            "$manifest"
+
+      - name: Upload manifest and bundle
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "$GITHUB_REF_NAME" \
             "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS" \
-            "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS.sig" \
+            "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS.sigstore.json" \
             --clobber \
             --repo "$GITHUB_REPOSITORY"

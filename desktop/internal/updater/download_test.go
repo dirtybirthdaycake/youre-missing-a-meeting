@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,6 +15,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/sigstore/sigstore-go/pkg/root"
 )
 
 func sha(b []byte) string {
@@ -65,15 +66,20 @@ func TestPickAsset(t *testing.T) {
 	}
 }
 
+const (
+	test_manifest_name = "ymm_v1.2.3_SHA256SUMS"
+	test_bundle_name   = "ymm_v1.2.3_SHA256SUMS.sigstore.json"
+)
+
 func TestDownload_VerifiesAgainstSignedManifest(t *testing.T) {
-	key := test_release_key(t)
+	vs := test_sigstore(t)
 	payload := []byte("new ymm")
 	manifest := []byte(sha([]byte("other")) + "  ymm_1.2.3_windows_amd64.zip\n" +
 		"junk line\n" + sha(payload) + "  ymm_1.2.3_linux_amd64.tar.gz\n")
 	rel := release_server(t, "v1.2.3", map[string][]byte{
 		"ymm_1.2.3_linux_amd64.tar.gz": payload,
-		"ymm_v1.2.3_SHA256SUMS":        manifest,
-		"ymm_v1.2.3_SHA256SUMS.sig":    sign(key, manifest),
+		test_manifest_name:             manifest,
+		test_bundle_name:               sign_manifest(t, vs, release_identity("v1.2.3"), release_oidc_issuer, manifest),
 	})
 	asset, _ := PickAsset(rel, "linux", "amd64")
 	dir := filepath.Join(t.TempDir(), "updates")
@@ -91,59 +97,40 @@ func TestDownload_VerifiesAgainstSignedManifest(t *testing.T) {
 	}
 }
 
-func TestDownload_AcceptsAnyBuiltInKey(t *testing.T) {
-	_, old_priv, _ := ed25519.GenerateKey(nil)
-	new_pub, new_priv, _ := ed25519.GenerateKey(nil)
-	release_keys = []ed25519.PublicKey{old_priv.Public().(ed25519.PublicKey), new_pub}
-	t.Cleanup(func() { release_keys = parse_release_keys(embedded_release_keys) })
-
-	payload := []byte("installer")
-	name := "ymm_v1.2.3_windows_amd64_installer.exe"
-	manifest := []byte(strings.ToUpper(sha(payload)) + " *" + name + "\n")
-	rel := release_server(t, "v1.2.3", map[string][]byte{
-		name:                        payload,
-		"ymm_v1.2.3_SHA256SUMS":     manifest,
-		"ymm_v1.2.3_SHA256SUMS.sig": sign(new_priv, manifest),
-	})
-	asset, _ := PickAsset(rel, "windows", "amd64")
-	if _, err := Download(context.Background(), rel, asset, t.TempDir(), nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestDownload_Rejects(t *testing.T) {
-	key := test_release_key(t)
-	_, other, _ := ed25519.GenerateKey(nil)
+	vs := test_sigstore(t)
 	payload := []byte("tampered")
 	name := "ymm_1.2.3_linux_amd64.tar.gz"
 	good := []byte(sha([]byte("original")) + "  " + name + "\n")
 	lists := []byte(sha(payload) + "  " + name + "\n")
+	sign := func(manifest []byte) []byte {
+		return sign_manifest(t, vs, release_identity("v1.2.3"), release_oidc_issuer, manifest)
+	}
 	cases := map[string]struct {
 		files map[string][]byte
 		want  error
 	}{
 		"mismatch": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": good, "ymm_v1.2.3_SHA256SUMS.sig": sign(key, good)}, ErrChecksumMismatch},
+			test_manifest_name: good, test_bundle_name: sign(good)}, ErrChecksumMismatch},
 		// A release from before signing: only unsigned checksums, all of
 		// which match. It is refused, not installed unverified.
 		"unsigned release": {map[string][]byte{name: payload,
 			name + ".sha256":          []byte(sha(payload)),
 			"ymm_1.2.3_checksums.txt": lists}, ErrNoSignature},
-		"manifest without signature": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": lists}, ErrNoSignature},
-		"signature without manifest": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS.sig": sign(key, lists)}, ErrNoSignature},
-		"signed by another key": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": lists, "ymm_v1.2.3_SHA256SUMS.sig": sign(other, lists)}, ErrBadSignature},
+		"manifest without bundle": {map[string][]byte{name: payload,
+			test_manifest_name: lists}, ErrNoSignature},
+		"bundle without manifest": {map[string][]byte{name: payload,
+			test_bundle_name: sign(lists)}, ErrNoSignature},
+		"signed by another identity": {map[string][]byte{name: payload,
+			test_manifest_name: lists,
+			test_bundle_name:   sign_manifest(t, vs, release_identity("v9.9.9"), release_oidc_issuer, lists)}, ErrBadSignature},
 		"manifest changed after signing": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": lists, "ymm_v1.2.3_SHA256SUMS.sig": sign(key, good)}, ErrBadSignature},
-		"signature not base64": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": lists, "ymm_v1.2.3_SHA256SUMS.sig": []byte("not base64!")}, ErrBadSignature},
-		"signature wrong length": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS": lists, "ymm_v1.2.3_SHA256SUMS.sig": []byte("c2hvcnQ=")}, ErrBadSignature},
+			test_manifest_name: lists, test_bundle_name: sign(good)}, ErrBadSignature},
+		"bundle not json": {map[string][]byte{name: payload,
+			test_manifest_name: lists, test_bundle_name: []byte("not json")}, ErrBadSignature},
 		"not in manifest": {map[string][]byte{name: payload,
-			"ymm_v1.2.3_SHA256SUMS":     []byte(sha(payload) + "  something_else\n"),
-			"ymm_v1.2.3_SHA256SUMS.sig": sign(key, []byte(sha(payload)+"  something_else\n"))}, ErrNoChecksum},
+			test_manifest_name: []byte(sha(payload) + "  something_else\n"),
+			test_bundle_name:   sign([]byte(sha(payload) + "  something_else\n"))}, ErrNoChecksum},
 	}
 	for label, c := range cases {
 		rel := release_server(t, "v1.2.3", c.files)
@@ -159,15 +146,14 @@ func TestDownload_Rejects(t *testing.T) {
 		}
 	}
 
-	signed := map[string][]byte{name: payload,
-		"ymm_v1.2.3_SHA256SUMS": lists, "ymm_v1.2.3_SHA256SUMS.sig": sign(key, lists)}
+	signed := map[string][]byte{name: payload, test_manifest_name: lists, test_bundle_name: sign(lists)}
 
-	// A missing asset, an unreachable manifest or signature all fail.
+	// A missing asset, an unreachable manifest or bundle all fail.
 	rel := release_server(t, "v1.2.3", signed)
 	if _, err := Download(context.Background(), rel, Asset{Name: name, URL: rel.URL + "/missing"}, t.TempDir(), nil); err == nil {
 		t.Error("missing download should fail")
 	}
-	for _, gone := range []string{"ymm_v1.2.3_SHA256SUMS", "ymm_v1.2.3_SHA256SUMS.sig"} {
+	for _, gone := range []string{test_manifest_name, test_bundle_name} {
 		rel = release_server(t, "v1.2.3", signed)
 		for i := range rel.Assets {
 			if rel.Assets[i].Name == gone {
@@ -181,17 +167,19 @@ func TestDownload_Rejects(t *testing.T) {
 	}
 	dots := []byte(sha(payload) + "  ..\n")
 	rel = release_server(t, "v1.2.3", map[string][]byte{"..": payload,
-		"ymm_v1.2.3_SHA256SUMS": dots, "ymm_v1.2.3_SHA256SUMS.sig": sign(key, dots)})
+		test_manifest_name: dots, test_bundle_name: sign(dots)})
 	if _, err := Download(context.Background(), rel, Asset{Name: "..", URL: rel.URL + "/.."}, t.TempDir(), nil); err == nil {
 		t.Error("asset name .. must be refused")
 	}
 
-	// A build without a release key refuses every release.
-	release_keys = nil
+	// If the trust root cannot be loaded, every release is refused.
+	load_trust_root = func(context.Context) (root.TrustedMaterial, func(), error) {
+		return nil, nil, errors.New("offline")
+	}
 	rel = release_server(t, "v1.2.3", signed)
 	asset, _ := PickAsset(rel, "linux", "amd64")
-	if _, err := Download(context.Background(), rel, asset, t.TempDir(), nil); !errors.Is(err, ErrNoReleaseKey) {
-		t.Errorf("no release key: err = %v", err)
+	if _, err := Download(context.Background(), rel, asset, t.TempDir(), nil); !errors.Is(err, ErrNoTrustRoot) {
+		t.Errorf("no trust root: err = %v", err)
 	}
 }
 

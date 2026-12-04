@@ -23,59 +23,36 @@ what kind of release it is:
 A tag that is not `vMAJOR.MINOR.PATCH[-pre]` fails the first job and publishes
 nothing.
 
-## Release signing key
+## Release signing
 
-Every release carries `ymm_<tag>_SHA256SUMS`, the SHA-256 of each of its
-files, and `ymm_<tag>_SHA256SUMS.sig`, an Ed25519 signature of it (base64).
-The `sign-release` job in `release.yml` makes both once every file is
-uploaded, with the private key in the `RELEASE_SIGNING_KEY` repository secret.
+Releases are signed with Sigstore keyless signing, so there is no key or secret
+to create, store or rotate. The `sign-release` job in `release.yml` writes
+`ymm_<tag>_SHA256SUMS` (the SHA-256 of every release file) and signs it with
+cosign using the job's GitHub OIDC identity (`id-token: write`), uploading the
+Sigstore bundle `ymm_<tag>_SHA256SUMS.sigstore.json` next to it. If signing
+fails, the job fails and the release has no bundle. Re-run the job to sign
+again.
 
-The in-app updater installs a download only when its checksum is listed in a
-manifest whose signature verifies against a public key built into the app,
-`desktop/internal/updater/release_signing_key.pem`. Someone who can upload
-release assets but does not hold the key cannot make the app install their
-file. The updater refuses, with a message pointing to the releases page:
+The in-app updater (`desktop/internal/updater/signature.go`, using
+sigstore-go) installs a download only when its checksum is in a manifest whose
+bundle has:
 
-- a release with no manifest or no signature (this includes every release
-  published before signing existed; an app only ever installs releases newer
-  than itself, so in practice this means a signature was stripped or the
-  signing job has not finished yet),
-- a signature that does not verify against any built-in key,
-- a download whose checksum is missing from, or does not match, the manifest,
-- any release at all, if the build has no key in `release_signing_key.pem`.
+- a valid signature over the downloaded manifest,
+- a certificate for exactly this repository's `release.yml` at the release's
+  tag (`.../.github/workflows/release.yml@refs/tags/<tag>`), issued to
+  `https://token.actions.githubusercontent.com`,
+- a Rekor transparency log entry.
+
+The trust root comes from Sigstore's TUF repository, starting from the root
+embedded in sigstore-go and cached under the user cache directory. If it cannot
+be loaded (for example offline) or anything above fails, the update is refused
+and the user is pointed to the releases page. The repository, workflow and
+issuer are constants in `signature.go`; change them if the repository or
+workflow moves. Keep sigstore-go current through Dependabot, since it carries
+the embedded TUF root.
 
 The unsigned `ymm_<version>_checksums.txt` and `<asset>.sha256` files are
 still published for people checking downloads by hand; the app ignores them.
-
-`release.yml` checks the secret in its first job, before anything is
-published: the run fails if `RELEASE_SIGNING_KEY` is missing, is not an
-Ed25519 key, or its public half is not in `release_signing_key.pem`.
-
-### Setting up the key (once)
-
-```bash
-openssl genpkey -algorithm ed25519 -out ymm-release-key.pem
-openssl pkey -in ymm-release-key.pem -pubout >> desktop/internal/updater/release_signing_key.pem
-gh secret set RELEASE_SIGNING_KEY < ymm-release-key.pem
-```
-
-Commit the public key (a normal PR), keep `ymm-release-key.pem` somewhere
-safe offline (a password manager), and delete the local copy. The first
-release built with the public key in place is the first that enforces
-signatures, so the key has to be there before that release is cut.
-
-### Rotating the key
-
-The running app verifies the *next* release with the keys it was built with,
-so a new key is introduced one release ahead:
-
-1. Append the new public key to `release_signing_key.pem` (keep the old one)
-   and ship a release signed with the old key.
-2. Once users have that release, switch `RELEASE_SIGNING_KEY` to the new key.
-3. Remove the old public key in a later release.
-
-If the private key leaks, remove its public key from the file and rotate as
-above; apps that still trust the leaked key are exposed until they update.
 
 ## Cutting a release candidate
 
