@@ -351,7 +351,7 @@ func TestCompare_DeclinedMeetingsNeverAlert(t *testing.T) {
 	// A declined meeting that goes away: no "cancelled".
 	other := mtg("b", "Other", 3*time.Hour, 30*time.Minute)
 	base = baseline(t, d, other)
-	next, changes := CompareSnapshot(base, []Meeting{other}, opts())
+	next, _ := CompareSnapshot(base, []Meeting{other}, opts())
 	if _, changes = CompareSnapshot(&next, []Meeting{other}, opts()); len(changes) != 0 {
 		t.Errorf("declined meeting removal reported %+v", changes)
 	}
