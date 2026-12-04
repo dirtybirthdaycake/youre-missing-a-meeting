@@ -514,15 +514,37 @@ func current_theme() fyne.Theme {
 	return theme.New()
 }
 
-// NewChipEntry returns a small "+ min" pill input. Pressing Enter with a
-// non-negative whole number calls added with it and clears the field;
-// anything else is ignored.
+// ChipEntryHint is the message a chip entry shows under itself when the
+// typed value is not a whole number of minutes it can use.
+const ChipEntryHint = "Enter minutes from 0 to 1440"
+
+// NewChipEntry returns a small "+ min" pill input. Pressing Enter with a whole
+// number of minutes from 0 to 1440 (a trailing "m" is allowed) calls added
+// with it and clears the field. Anything else keeps the text for correction
+// and shows ChipEntryHint under the pill until the text changes.
 func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder(placeholder)
+	hint := NewCaption(theme.ColorAlert)
+	frame := &framed{content: container.NewThemeOverride(entry, bare_entry_theme{Theme: current_theme(), text_size: theme.TextSmall, padding: 4}),
+		radius: theme.HeightChip / 2, width: 64, height: theme.HeightChip, token: theme.ColorFg3}
+	frame.ExtendBaseWidget(frame)
+	set_invalid := func(invalid bool) {
+		token, msg := fyne.ThemeColorName(theme.ColorFg3), ""
+		if invalid {
+			token, msg = theme.ColorAlert, ChipEntryHint
+		}
+		hint.SetText(msg)
+		if frame.token != token {
+			frame.token = token
+			frame.Refresh()
+		}
+	}
+	entry.OnChanged = func(string) { set_invalid(false) }
 	entry.OnSubmitted = func(s string) {
 		n, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "m")))
 		if err != nil || n < 0 || n > 24*60 {
+			set_invalid(true)
 			return
 		}
 		entry.SetText("")
@@ -530,10 +552,7 @@ func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
 			added(n)
 		}
 	}
-	frame := &framed{content: container.NewThemeOverride(entry, bare_entry_theme{Theme: current_theme(), text_size: theme.TextSmall, padding: 4}),
-		radius: theme.HeightChip / 2, width: 64, height: theme.HeightChip, token: theme.ColorFg3}
-	frame.ExtendBaseWidget(frame)
-	return frame
+	return container.NewVBox(frame, hint)
 }
 
 // framed draws a rounded border around fixed-size content.

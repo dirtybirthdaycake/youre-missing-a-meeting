@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -296,7 +297,7 @@ func settingsFromEnv(ef *EnvFile) Settings {
 			NoChangeAlerts: ef.get(k.change_alerts) != "" && !parseBool(ef.get(k.change_alerts)),
 		}
 		if rem := ef.get(k.reminder); rem != "" {
-			c.ReminderMinutes = parseIntList(rem)
+			c.ReminderMinutes = parseIntList(k.reminder, rem)
 		} else {
 			c.ReminderMinutes = []int{5}
 		}
@@ -312,7 +313,7 @@ func settingsFromEnv(ef *EnvFile) Settings {
 			URL:       url,
 			Format:    parseFormat(ef.get(fmtKey)),
 			Headers:   parseHeaders(ef.get(headersKey)),
-			Calendars: parseIntList(ef.get(calsKey)),
+			Calendars: parseIntList(calsKey, ef.get(calsKey)),
 		}
 		s.Webhooks = append(s.Webhooks, w)
 	}
@@ -483,13 +484,22 @@ func format_optional_bool(b bool) string {
 	return ""
 }
 
-func parseIntList(v string) []int {
+// parseIntList reads a comma-separated list of whole numbers. Entries that
+// are not numbers (a typo in a hand-edited file, such as "5,1o") are dropped
+// and logged with the key they came from; empty entries are skipped quietly.
+func parseIntList(key, v string) []int {
 	var out []int
 	for _, part := range strings.Split(v, ",") {
 		part = strings.TrimSpace(part)
-		if n, err := strconv.Atoi(part); err == nil {
-			out = append(out, n)
+		if part == "" {
+			continue
 		}
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			log.Printf("config: %s: ignoring %q, not a whole number", key, part)
+			continue
+		}
+		out = append(out, n)
 	}
 	return out
 }

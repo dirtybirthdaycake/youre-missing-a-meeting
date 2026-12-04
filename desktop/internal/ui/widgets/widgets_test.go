@@ -219,19 +219,41 @@ func TestCalendarPill(t *testing.T) {
 func TestChipEntry_AcceptsOnlyMinutes(t *testing.T) {
 	new_test_app(t)
 	var added []int
-	frame := NewChipEntry("+ min", func(n int) { added = append(added, n) })
-	show(t, frame, 100, 40)
-	entry := find_entry(t, frame)
+	obj := NewChipEntry("+ min", func(n int) { added = append(added, n) })
+	show(t, obj, 200, 80)
+	entry := find_entry(t, obj)
+	hint := find_text(t, obj)
+	frame := find_framed(t, obj)
 
-	for _, in := range []string{"abc", "-5", "99999", " 20m ", "7"} {
+	for _, in := range []string{"abc", "-5", "99999", "1441"} {
+		entry.SetText(in)
+		entry.OnSubmitted(entry.Text)
+		if entry.Text != in {
+			t.Errorf("rejected %q: text = %q, want it kept for correction", in, entry.Text)
+		}
+		if !hint.Visible() || hint.Text != ChipEntryHint {
+			t.Errorf("rejected %q: hint = %q (visible %v)", in, hint.Text, hint.Visible())
+		}
+		if frame.token != theme.ColorAlert {
+			t.Errorf("rejected %q: frame not marked invalid", in)
+		}
+	}
+	entry.SetText("2") // typing clears the message
+	if hint.Visible() || frame.token != theme.ColorFg3 {
+		t.Error("editing the text should clear the error")
+	}
+	for _, in := range []string{" 20m ", "7", "0", "1440"} {
 		entry.SetText(in)
 		entry.OnSubmitted(entry.Text)
 	}
-	if len(added) != 2 || added[0] != 20 || added[1] != 7 {
-		t.Errorf("added = %v, want [20 7]", added)
+	if len(added) != 4 || added[0] != 20 || added[1] != 7 || added[2] != 0 || added[3] != 1440 {
+		t.Errorf("added = %v, want [20 7 0 1440]", added)
 	}
 	if entry.Text != "" {
 		t.Error("an accepted value clears the field")
+	}
+	if hint.Visible() {
+		t.Error("no message after an accepted value")
 	}
 	if frame.MinSize().Width != 64 {
 		t.Errorf("chip entry width = %v", frame.MinSize().Width)
@@ -241,6 +263,32 @@ func TestChipEntry_AcceptsOnlyMinutes(t *testing.T) {
 	e2 := find_entry(t, silent)
 	e2.SetText("3")
 	e2.OnSubmitted("3") // nil callback must not panic
+}
+
+func find_text(t *testing.T, root fyne.CanvasObject) *Text {
+	t.Helper()
+	if c, ok := root.(*fyne.Container); ok {
+		for _, o := range c.Objects {
+			if txt, ok := o.(*Text); ok {
+				return txt
+			}
+		}
+	}
+	t.Fatal("no text found")
+	return nil
+}
+
+func find_framed(t *testing.T, root fyne.CanvasObject) *framed {
+	t.Helper()
+	if c, ok := root.(*fyne.Container); ok {
+		for _, o := range c.Objects {
+			if f, ok := o.(*framed); ok {
+				return f
+			}
+		}
+	}
+	t.Fatal("no frame found")
+	return nil
 }
 
 func TestChipEntry_ThemeOverride(t *testing.T) {

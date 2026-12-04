@@ -37,7 +37,7 @@ func TestMaskURL_LongNoHost(t *testing.T) {
 	}
 }
 
-// ---- int_slice_to_str / str_to_int_slice ----
+// ---- int_slice_to_str ----
 
 func TestIntSliceToStr(t *testing.T) {
 	cases := []struct {
@@ -53,31 +53,6 @@ func TestIntSliceToStr(t *testing.T) {
 		got := int_slice_to_str(c.in)
 		if got != c.want {
 			t.Errorf("int_slice_to_str(%v) = %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestStrToIntSlice(t *testing.T) {
-	cases := []struct {
-		in   string
-		want []int
-	}{
-		{"5, 10, 15", []int{5, 10, 15}},
-		{"1", []int{1}},
-		{"", nil},
-		{"  ", nil},
-		{"5,bad,10", []int{5, 10}},
-	}
-	for _, c := range cases {
-		got := str_to_int_slice(c.in)
-		if len(got) != len(c.want) {
-			t.Errorf("str_to_int_slice(%q) = %v, want %v", c.in, got, c.want)
-			continue
-		}
-		for i := range got {
-			if got[i] != c.want[i] {
-				t.Errorf("str_to_int_slice(%q)[%d] = %d, want %d", c.in, i, got[i], c.want[i])
-			}
 		}
 	}
 }

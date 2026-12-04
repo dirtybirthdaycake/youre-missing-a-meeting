@@ -128,17 +128,6 @@ func int_slice_to_str(nums []int) string {
 	return strings.Join(parts, ", ")
 }
 
-func str_to_int_slice(s string) []int {
-	var out []int
-	for _, part := range strings.Split(s, ",") {
-		part = strings.TrimSpace(part)
-		if n, err := strconv.Atoi(part); err == nil {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
 // format_headers_text serialises a headers map as newline-separated "Key: Value" lines
 // for the Headers field. Values may contain commas: the settings file escapes them
 // when it stores the headers on one line (see formatHeaders in internal/config).
