@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Third-party actions are pinned to full commit SHAs (with the version in a
+  # comment); Dependabot proposes new SHAs and updates the comment.
+  # It does not see tool versions passed as inputs (GoReleaser in
+  # release.yml, ci-desktop.yml and ci-release.yml; golangci-lint and
+  # actionlint in ci-desktop.yml and ci-release.yml): bump those by hand when
+  # their action is bumped.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /desktop
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /hosted/cloudflare-worker
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /desktop/deploy
+    schedule:
+      interval: weekly
