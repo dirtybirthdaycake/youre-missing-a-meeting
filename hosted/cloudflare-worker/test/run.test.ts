@@ -64,7 +64,7 @@ describe("run_once", () => {
     const h = harness(feed_with([standup]));
     expect((await run_once(env, start - 10 * MINUTE, h.fetcher)).reminders).toBe(0);
     const r = await run_once(env, start - 5 * MINUTE, h.fetcher);
-    expect(r).toEqual({ reminders: 1, changes: 0, errors: [] });
+    expect(r).toEqual({ reminders: 1, changes: 0, errors: [], warnings: [] });
     expect(JSON.parse(h.posts[0]?.body ?? "")).toMatchObject({ kind: "reminder", summary: "Standup", minutes_before: 5 });
     // A retry or overlapping run in the same minute sends nothing.
     expect((await run_once(env, start - 5 * MINUTE, h.fetcher)).reminders).toBe(0);
@@ -78,7 +78,7 @@ describe("run_once", () => {
       const env = make_env({ ...vars, CALENDAR_URL: `${scheme}://cal.example/feed.ics` });
       const h = harness(feed_with([standup]));
       const r = await run_once(env, start - 5 * MINUTE, h.fetcher);
-      expect(r).toEqual({ reminders: 1, changes: 0, errors: [] });
+      expect(r).toEqual({ reminders: 1, changes: 0, errors: [], warnings: [] });
     }
   });
 

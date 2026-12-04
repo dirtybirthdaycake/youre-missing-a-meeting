@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
@@ -113,7 +114,12 @@ func mask_url(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		if len(raw) > 40 {
-			return raw[:38] + "…"
+			// Cut on a rune boundary so a multi-byte character is not split.
+			cut := 38
+			for cut > 0 && !utf8.RuneStart(raw[cut]) {
+				cut--
+			}
+			return raw[:cut] + "…"
 		}
 		return raw
 	}

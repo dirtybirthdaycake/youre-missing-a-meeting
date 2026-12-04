@@ -1,5 +1,7 @@
 // Time zone arithmetic with Intl only (Workers have no tz database files).
 
+import { is_vtz_zone, vtz_offset } from "./vtimezone";
+
 const MINUTE = 60_000;
 
 export interface WallClock {
@@ -87,6 +89,9 @@ const offsets = new Map<string, number>();
 function offset_at(t: number, tz: string): number {
   if (tz === "UTC") {
     return 0;
+  }
+  if (is_vtz_zone(tz)) {
+    return vtz_offset(t, tz);
   }
   const bucket = Math.floor(t / QUARTER_HOUR) * QUARTER_HOUR;
   const key = `${tz}|${bucket}`;

@@ -130,8 +130,9 @@ func TestDurationToGo(t *testing.T) {
 		{"PT90S", 90 * time.Second},
 		{"P1W", 7 * 24 * time.Hour},
 		{"", 0},
-		{"P5", 0}, // trailing number with no unit → ignored
-		{"PT", 0}, // T with no following number → ignored
+		{"P5", 0},     // trailing number with no unit → ignored
+		{"PT", 0},     // T with no following number → ignored
+		{"-PT15M", 0}, // negative durations are unsupported and read as zero
 	}
 	for _, c := range cases {
 		got_str := durationToGo(c.ical)

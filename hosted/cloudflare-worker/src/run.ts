@@ -18,6 +18,8 @@ export interface RunResult {
   reminders: number;
   changes: number;
   errors: string[];
+  /** warnings: settings that fell back to a default. */
+  warnings: string[];
 }
 
 function sent_key(key: string, minutes: number): string {
@@ -128,7 +130,7 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
 /** run_once is one cron tick: every feed, every due reminder, every change. */
 export async function run_once(env: Env, now: number, fetcher: Fetcher): Promise<RunResult> {
   const s = load_settings(env);
-  const result: RunResult = { reminders: 0, changes: 0, errors: [] };
+  const result: RunResult = { reminders: 0, changes: 0, errors: [], warnings: s.warnings };
   if (s.feeds.length === 0 || s.webhooks.length === 0) {
     result.errors.push("set the CALENDAR_URL and WEBHOOK_URL secrets");
     return result;

@@ -55,6 +55,7 @@ func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings [
 		Window:      e.change_window(),
 		Details:     e.settings.ChangeAlertDetails,
 		CalendarIdx: idx,
+		MyEmail:     cal.MyEmail,
 	})
 	e.snapshots[fp] = next
 	if !cal.NoChangeAlerts {
@@ -97,9 +98,7 @@ func (e *Engine) dispatch_change(ctx context.Context, c calendar.Change, now tim
 			log.Printf("format webhook: %v", err)
 			continue
 		}
-		if err = webhook.Send(ctx, wh, payload); err != nil {
-			log.Printf("send webhook: %v", err)
-		}
+		e.send_webhook(ctx, wh, payload)
 	}
 }
 

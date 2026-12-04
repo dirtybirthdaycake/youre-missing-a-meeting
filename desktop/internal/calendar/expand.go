@@ -142,7 +142,8 @@ func applyOverride(occ rawEvent, overrides []rawEvent) rawEvent {
 	return occ
 }
 
-// dedup removes exact UID+Start duplicates, keeping the highest Sequence.
+// dedup removes exact UID+Start duplicates, keeping the highest Sequence. The
+// result is ordered by start, then UID, so equal starts are stable across parses.
 func dedup(events *[]rawEvent) {
 	type key struct {
 		uid   string
@@ -160,7 +161,10 @@ func dedup(events *[]rawEvent) {
 		out = append(out, ev)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return out[i].start.Before(out[j].start)
+		if !out[i].start.Equal(out[j].start) {
+			return out[i].start.Before(out[j].start)
+		}
+		return out[i].uid < out[j].uid
 	})
 	*events = out
 }

@@ -31,6 +31,10 @@ type SnapshotEntry struct {
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end"`
 	IsFreeBusy bool      `json:"free_busy,omitempty"`
+	// Declined is set when the owner declined the meeting. Declined meetings
+	// stay in the snapshot, so declining one is not mistaken for a
+	// cancellation, but they never produce a change alert.
+	Declined bool `json:"declined,omitempty"`
 	// Missing counts consecutive successful fetches the meeting was absent
 	// from. A disappearance is reported only once it reaches 2.
 	Missing int `json:"missing,omitempty"`
@@ -66,10 +70,15 @@ type CompareOptions struct {
 	Window      time.Duration // only meetings starting within this are reported
 	Details     bool          // also report renames and location changes
 	CalendarIdx int
+	// MyEmail is the address whose answer decides whether a meeting is
+	// declined, as in ResponseFor; "" uses the feed owner's answer.
+	MyEmail string
 }
 
 // CompareSnapshot compares a calendar's fresh meetings with its previous
 // snapshot and returns the next snapshot plus the changes worth an alert.
+// Meetings the owner declined are tracked but never alerted on, whether they
+// appear, move, change or go away.
 //
 // prev == nil means there is no usable baseline (first fetch, or the
 // calendar's settings changed): the fresh list becomes the snapshot and
@@ -79,7 +88,7 @@ type CompareOptions struct {
 // two successful fetches in a row before it is reported as cancelled.
 func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (Snapshot, []Change) {
 	now := opts.Now
-	current := live_entries(meetings, now)
+	current := live_entries(meetings, now, opts.MyEmail)
 	if prev == nil {
 		return Snapshot{Entries: current}, nil
 	}
@@ -119,7 +128,7 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 	next := Snapshot{Entries: current}
 
 	for _, cur := range current {
-		if !old_ids[cur.MatchID] {
+		if !old_ids[cur.MatchID] && !cur.Declined {
 			if in_window(cur.Start, cur.End) {
 				changes = append(changes, change_from(ChangeAdded, cur, opts.CalendarIdx))
 			}
@@ -133,13 +142,13 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 				next.Entries = append(next.Entries, was)
 				continue
 			}
-			if in_window(was.Start, was.End) {
+			if in_window(was.Start, was.End) && !was.Declined {
 				changes = append(changes, change_from(ChangeCancelled, was, opts.CalendarIdx))
 			}
 			continue
 		}
 		relevant := in_window(cur.Start, cur.End) || in_window(was.Start, was.End)
-		if !relevant {
+		if !relevant || cur.Declined {
 			continue
 		}
 		if !cur.Start.Equal(was.Start) || !cur.End.Equal(was.End) {
@@ -165,7 +174,7 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 }
 
 // live_entries turns meetings that have not yet ended into snapshot entries.
-func live_entries(meetings []Meeting, now time.Time) []SnapshotEntry {
+func live_entries(meetings []Meeting, now time.Time, my_email string) []SnapshotEntry {
 	out := make([]SnapshotEntry, 0, len(meetings))
 	seen := make(map[string]bool, len(meetings))
 	for _, m := range meetings {
@@ -188,6 +197,7 @@ func live_entries(meetings []Meeting, now time.Time) []SnapshotEntry {
 			Start:      m.Start,
 			End:        m.End,
 			IsFreeBusy: m.IsFreeBusy,
+			Declined:   m.Declined(my_email),
 		})
 	}
 	return out

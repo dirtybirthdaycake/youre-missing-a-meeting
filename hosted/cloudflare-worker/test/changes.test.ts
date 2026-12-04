@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Change, change_text, compare_snapshot } from "../src/changes";
+import { Response } from "../src/settings";
 import { HOUR, MINUTE, meeting } from "./helpers";
 
 const now = Date.UTC(2026, 2, 2, 8);
@@ -26,6 +27,30 @@ describe("compare_snapshot", () => {
     const { next: base } = compare_snapshot(null, [a], opts);
     const { changes } = compare_snapshot(base, [{ ...a, summary: "X" }], { ...opts, details: false });
     expect(changes).toEqual([]);
+  });
+
+  it("never alerts for declined meetings", () => {
+    const declined = (m: typeof a) => ({ ...m, response: Response.Declined });
+    // New, already declined.
+    expect(compare_snapshot(compare_snapshot(null, [], opts).next, [declined(a)], opts).changes).toEqual([]);
+    // Moved, renamed or relocated while declined.
+    const { next: base } = compare_snapshot(null, [declined(a), b], opts);
+    const moved = { ...declined(a), start: a.start + HOUR, end: a.end + HOUR, summary: "A2", location: "Room 1" };
+    expect(compare_snapshot(base, [moved, b], opts).changes).toEqual([]);
+    // Gone while declined, for as many fetches as it takes.
+    const first = compare_snapshot(base, [b], opts);
+    expect(compare_snapshot(first.next, [b], opts).changes).toEqual([]);
+  });
+
+  it("does not read declining a meeting as a cancellation", () => {
+    const { next: base } = compare_snapshot(null, [a, b], opts);
+    let snap = base;
+    for (let i = 0; i < 3; i++) {
+      const r = compare_snapshot(snap, [{ ...a, response: Response.Declined }, b], opts);
+      expect(r.changes).toEqual([]);
+      snap = r.next;
+    }
+    expect(snap.find((e) => e.id === "a")?.declined).toBe(true);
   });
 
   it("needs two misses before a cancellation", () => {

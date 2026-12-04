@@ -411,3 +411,14 @@ func BenchmarkParseDailySeries(b *testing.B) {
 		b.ReportMetric(float64(n), "occurrences")
 	})
 }
+
+func TestDedupOrdersEqualStartsByUID(t *testing.T) {
+	start := time.Date(2030, 1, 1, 9, 0, 0, 0, time.UTC)
+	for i := 0; i < 20; i++ {
+		events := []rawEvent{{uid: "c", start: start}, {uid: "a", start: start}, {uid: "b", start: start}}
+		dedup(&events)
+		if events[0].uid != "a" || events[1].uid != "b" || events[2].uid != "c" {
+			t.Fatalf("order = %s %s %s, want a b c", events[0].uid, events[1].uid, events[2].uid)
+		}
+	}
+}

@@ -84,6 +84,8 @@ export interface Settings {
   change_alerts: boolean;
   change_window_hours: number;
   change_alert_details: boolean;
+  /** warnings: one line per setting that fell back to a default (never a URL or secret). */
+  warnings: string[];
 }
 
 /** Env is the Worker's bindings: secrets, plain variables and KV. */
@@ -165,26 +167,53 @@ export function authorization_header(v: string | undefined): string {
   return `Bearer ${s}`;
 }
 
-/** load_settings reads the bindings. Bad values fall back to defaults. */
+/** shown quotes a bad value for a warning, shortened and on one line. */
+function shown(v: string): string {
+  const t = v.replace(/\s+/g, " ").trim();
+  return JSON.stringify(t.length > 40 ? `${t.slice(0, 40)}...` : t);
+}
+
+/**
+ * load_settings reads the bindings. Bad values fall back to defaults, and each
+ * fallback adds a line to warnings naming the variable and the bad value. Only
+ * variables that never hold a URL or secret are reported.
+ */
 export function load_settings(env: Env): Settings {
+  const warnings: string[] = [];
   const auth = authorization_header(env.CALENDAR_AUTH);
   let format = (env.WEBHOOK_FORMAT ?? "ntfy").trim().toLowerCase() as WebhookFormat;
   if (!["ntfy", "slack", "discord", "json"].includes(format)) {
+    warnings.push(`WEBHOOK_FORMAT ${shown(env.WEBHOOK_FORMAT ?? "")} is not ntfy, slack, discord or json; using ntfy`);
     format = "ntfy";
   }
-  let minutes = (env.REMINDER_MINUTES ?? "5")
-    .split(",")
-    .map((s) => Number.parseInt(s.trim(), 10))
-    .filter((n) => Number.isInteger(n) && n >= 0);
+  const entries = (env.REMINDER_MINUTES ?? "5").split(",").map((s) => s.trim());
+  let minutes: number[] = [];
+  const dropped: string[] = [];
+  for (const e of entries) {
+    const n = Number.parseInt(e, 10);
+    if (Number.isInteger(n) && n >= 0) {
+      minutes.push(n);
+    } else {
+      dropped.push(e);
+    }
+  }
+  if (dropped.length > 0) {
+    warnings.push(`REMINDER_MINUTES entries ignored: ${dropped.map(shown).join(", ")}`);
+  }
   if (minutes.length === 0) {
+    warnings.push("REMINDER_MINUTES has no usable entry; using 5");
     minutes = [5];
   }
   let tz = (env.TIMEZONE ?? "UTC").trim();
   if (tz === "" || !is_valid_zone(tz)) {
+    if (env.TIMEZONE !== undefined && tz !== "") {
+      warnings.push(`TIMEZONE ${shown(tz)} is not a known time zone; using UTC`);
+    }
     tz = "UTC";
   }
   let fb = (env.FREEBUSY ?? "auto").trim().toLowerCase() as FreeBusyMode;
   if (!["auto", "on", "off"].includes(fb)) {
+    warnings.push(`FREEBUSY ${shown(env.FREEBUSY ?? "")} is not auto, on or off; using auto`);
     fb = "auto";
   }
   return {
@@ -203,5 +232,6 @@ export function load_settings(env: Env): Settings {
     change_alerts: flag(env.CHANGE_ALERTS, false),
     change_window_hours: Math.max(1, int(env.CHANGE_WINDOW_HOURS, 24)),
     change_alert_details: flag(env.CHANGE_ALERT_DETAILS, false),
+    warnings,
   };
 }

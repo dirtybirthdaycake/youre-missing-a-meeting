@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"net/url"
 	"sync"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/assets"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/openurl"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/placement"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/popover"
 )
@@ -402,12 +402,10 @@ func (m *Manager) set_icon(state icon_state) {
 }
 
 func open_url(a fyne.App, raw string) {
-	u, err := url.Parse(raw)
-	if err != nil {
+	// Never hand an arbitrary scheme from a calendar feed to the OS.
+	u, ok := openurl.Parse(raw)
+	if !ok {
 		return
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return // never hand an arbitrary scheme from a calendar feed to the OS
 	}
 	go func() { _ = a.OpenURL(u) }()
 }

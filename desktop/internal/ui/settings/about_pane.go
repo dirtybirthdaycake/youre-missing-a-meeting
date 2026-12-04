@@ -2,7 +2,6 @@ package settings
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/about"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/assets"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/openurl"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/updater"
@@ -63,7 +63,7 @@ func plain_version(tag string) string {
 }
 
 func (s *state) open_link(raw string) {
-	if u, err := url.Parse(raw); err == nil {
+	if u, ok := openurl.Parse(raw); ok {
 		_ = s.app.OpenURL(u)
 	}
 }
