@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.2.0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.11...v0.2.0) (2026-12-04)
+
+
+### Features
+
+* **desktop:** warn when feed credentials would be sent over plain http ([#90](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/90)) ([#153](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/153)) ([70766fb](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/70766fbdf59e6eef216561e1ebfc4bfa724708af))
+
+
+### Bug Fixes
+
+* **calendar:** emit overrides moved into the expansion window ([#98](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/98)) ([#137](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/137)) ([9b4b419](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/9b4b4191a9ddceb438f717db599d738bcf346714))
+* **config:** copy a .env in a read-only folder to the settings dir ([#112](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/112)) ([#142](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/142)) ([3538f6c](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3538f6c15496002e64cf6217f8b46681c47c7fc0))
+* **desktop:** allow commas in webhook header values ([#92](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/92)) ([#134](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/134)) ([ae7255f](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ae7255f5879df2a8c3518b9e8ed46ff82ac6fdb3))
+* **desktop:** ask before closing Settings with unsaved invalid edits ([#115](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/115)) ([#146](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/146)) ([ba06b7a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ba06b7ac012bfe5bb88eb1eff4af0b2f40580a40))
+* **desktop:** carry the Timezone setting explicitly instead of reassigning time.Local ([#84](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/84)) ([#127](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/127)) ([fb8e355](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/fb8e35541561f1f49c9d0d2220c35ae3c302d987))
+* **desktop:** drop autosaves older than the one already written ([#114](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/114)) ([#145](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/145)) ([a398a43](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/a398a4304ae6ea8dc2c906d2ddf43117a7a9da6f))
+* **desktop:** escape LaunchAgent plist and check close errors ([#96](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/96)) ([#135](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/135)) ([3effa75](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3effa750830ee90dfa631d1a0c7f6ce1f7ac6465))
+* **desktop:** migrate legacy .env via the app, not the installer's %APPDATA% ([#143](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/143)) ([#149](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/149)) ([d1086e0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d1086e0212491a6217db517b76f215afa3ec19a4))
+* **desktop:** refuse non-settings imports and make import undoable ([#94](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/94)) ([#125](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/125)) ([1197054](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/1197054f5a27b75bff4d308c466bf36812c5f1e3))
+* **desktop:** remove install-folder .env on Windows uninstall ([#150](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/150)) ([#152](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/152)) ([dbda9cd](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/dbda9cda733faf8e818466ec267edd5199111cab))
+* **desktop:** repoint the start-at-login entry when the app moves ([#97](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/97)) ([#136](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/136)) ([299cb47](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/299cb4798f58c551a35116444b11b568d5832d03))
+* **desktop:** require a host in webhook URLs ([#107](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/107)) ([#140](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/140)) ([cfbbc41](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/cfbbc41e3e96d34afd29d7c6fef7d198b269e261))
+* **desktop:** retry webhook sends on network errors ([#85](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/85)) ([#128](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/128)) ([c8c9d94](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/c8c9d94d390eeca7161978adcb639965ad1d0f29))
+* **desktop:** rotate ymm.log while the app is running ([#87](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/87)) ([#133](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/133)) ([21608a5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/21608a5d2736b0eb6de2a145dd727251d45bf56e))
+* **desktop:** show start-up failures in a window instead of exiting silently ([#116](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/116)) ([#147](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/147)) ([59903e6](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/59903e6e101db0b171d2317f6403ab60e2e7417a))
+* **headless:** load ymmd settings via systemd EnvironmentFile ([#95](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/95)) ([#126](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/126)) ([40f7b70](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/40f7b702e0f37c50176d2caf59e2e1f8df2097c3))
+* **installer:** ask to quit a running ymm before replacing it ([#113](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/113)) ([#144](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/144)) ([64fad32](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/64fad32e0e02faaa783ce5db567abc42b1a40e06))
+* **settings:** explain rejected custom reminder minutes ([#86](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/86)) ([#151](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/151)) ([aa4b0fe](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/aa4b0fe84413d7aec92eba55108347efabf219d0))
+* **settings:** make exported settings files owner-only ([#100](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/100)) ([#155](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/155)) ([ffe5e6e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ffe5e6e7dbe902123968296075d6dd219e9be668))
+* **updater:** remove the downloaded update after it is installed ([#101](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/101)) ([#139](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/139)) ([3005f31](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3005f310b801b91d80cb112255ef6ae049b09288))
+* **worker:** cap calendar feeds at 10 MB ([#99](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/99)) ([#138](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/138)) ([ac5e0a7](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ac5e0a7c335e09ab6f94bae4c2a6986c8dfebb28))
+* **worker:** fetch webcal:// and webcals:// feeds over https ([#106](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/106)) ([#123](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/123)) ([762393e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/762393e0a175e2803a0fb9a781452f773621864c))
+
+
+### Performance Improvements
+
+* **desktop:** expand recurrences only within the engine's window ([#91](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/91)) ([#154](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/154)) ([7837a8b](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7837a8bf984741e0e7e3da3d96208a1108c75f34))
+
 ## [0.1.11](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.10...v0.1.11) (2026-12-03)
 
 
