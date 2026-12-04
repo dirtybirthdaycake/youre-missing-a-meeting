@@ -7,19 +7,31 @@ import (
 	"github.com/teambition/rrule-go"
 )
 
-// expandRecurrences takes the raw parsed events (which may include recurring
-// master events and per-occurrence overrides) and returns a flat list of
-// individual occurrences, deduplicated by UID+start-time.
-func expandRecurrences(events []rawEvent) []rawEvent {
-	// Use a wide window so that test data with fixed past dates is included.
-	now := time.Now()
-	lookback := now.Add(-365 * 24 * time.Hour) // 1 year back
-	horizon := now.Add(90 * 24 * time.Hour)    // 90 days ahead
-	return expandRecurrencesIn(events, lookback, horizon)
+// Default expansion window for Parse and ParseIn, whose callers name no
+// window: wide enough for a settings preview or a test with fixed dates.
+// The engine passes its own, much narrower, window to ParseWindow.
+const (
+	default_lookback = 365 * 24 * time.Hour // 1 year back
+	default_horizon  = 90 * 24 * time.Hour  // 90 days ahead
+)
+
+// default_window is the expansion window Parse and ParseIn use at now.
+func default_window(now time.Time) (from, until time.Time) {
+	return now.Add(-default_lookback), now.Add(default_horizon)
 }
 
-// expandRecurrencesIn is expandRecurrences with an explicit expansion window
-// [from, until] (both inclusive).
+// expandRecurrences takes the raw parsed events (which may include recurring
+// master events and per-occurrence overrides) and returns a flat list of
+// individual occurrences, deduplicated by UID+start-time. It expands within
+// the default window around the current time.
+func expandRecurrences(events []rawEvent) []rawEvent {
+	from, until := default_window(time.Now())
+	return expandRecurrencesIn(events, from, until)
+}
+
+// expandRecurrencesIn is expandRecurrences with an explicit window: it emits
+// the occurrences that overlap [from, until], i.e. that end after from and
+// start no later than until. Single events are passed through untouched.
 func expandRecurrencesIn(events []rawEvent, from, until time.Time) []rawEvent {
 	// Separate masters (have RRULE) from overrides (have RECURRENCE-ID).
 	type masterKey struct{ uid string }
@@ -43,13 +55,18 @@ func expandRecurrencesIn(events []rawEvent, from, until time.Time) []rawEvent {
 	var out []rawEvent
 	out = append(out, singles...)
 
-	inWindow := func(t time.Time) bool {
-		return !t.Before(from) && !t.After(until)
-	}
-
 	// Expand each master.
 	for _, master := range masters {
-		occurrences := expandMaster(master, from, until)
+		// An occurrence that starts before from can still be running at
+		// from, so the rule is expanded from one event length earlier.
+		lo := from
+		if d := master.end.Sub(master.start); d > 0 {
+			lo = from.Add(-d)
+		}
+		inWindow := func(t time.Time) bool {
+			return !t.Before(lo) && !t.After(until)
+		}
+		occurrences := expandMaster(master, lo, until)
 		for _, occ := range occurrences {
 			// Apply override if one exists for this start time.
 			occ = applyOverride(occ, overrides[master.uid])
@@ -57,12 +74,13 @@ func expandRecurrencesIn(events []rawEvent, from, until time.Time) []rawEvent {
 		}
 
 		// An occurrence originally scheduled outside the window but moved
-		// into it has no generated occurrence to replace, so emit it as is.
+		// into it (so that it overlaps the window) has no generated
+		// occurrence to replace, so emit it as is (#98).
 		// Overrides whose RECURRENCE-ID lies inside the window were either
 		// swapped in above or point at an occurrence the rule does not
 		// produce (e.g. one removed by EXDATE), so they are left alone.
 		for _, ov := range overrides[master.uid] {
-			if !inWindow(ov.recurrenceID) && inWindow(ov.start) {
+			if !inWindow(ov.recurrenceID) && !ov.start.After(until) && !ov.end.Before(from) {
 				out = append(out, ov)
 			}
 		}

@@ -454,7 +454,9 @@ func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth 
 	if prev, ok := e.parsed[idx]; ok && prev.key == key && now.Sub(prev.parsed_at) < reparse_after {
 		return prev.meetings, nil
 	}
-	meetings, err := calendar.ParseIn(data, idx, e.Location())
+	// Recurrences are expanded only over the window the engine keeps (#91);
+	// trim_window still drops single events outside it.
+	meetings, err := calendar.ParseWindow(data, idx, e.Location(), now.Add(-keep_past), now.Add(keep_ahead))
 	if err != nil {
 		return nil, fmt.Errorf("parse failed: %w", err)
 	}
@@ -466,10 +468,12 @@ func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth 
 	return meetings, nil
 }
 
-// keep_past and keep_ahead bound the meetings the engine holds. Parse
-// expands recurrences a year back, which for a long-running daily series is
-// thousands of finished occurrences that nothing uses but every reader of
-// UpcomingMeetings (the popover, once a second) would copy.
+// keep_past and keep_ahead bound the meetings the engine holds. Recurrences
+// are expanded only over this window, so a long-running daily series costs
+// about 46 occurrences per parse rather than the ~455 ParseIn's default
+// window would produce, and single events outside it are dropped too, as
+// nothing uses them but every reader of UpcomingMeetings (the popover, once
+// a second) would copy them.
 const (
 	keep_past  = 24 * time.Hour
 	keep_ahead = 45 * 24 * time.Hour

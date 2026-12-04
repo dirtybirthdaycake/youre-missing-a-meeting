@@ -98,3 +98,25 @@ func TestUpdateSettings_KeepsMeetingsWhenFeedsAreUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// fetch_one expands a long-running series only over the window it keeps (#91).
+func TestFetchOne_ExpandsOnlyKeptWindow(t *testing.T) {
+	first := time.Now().UTC().AddDate(-3, 0, 0).Truncate(24 * time.Hour).Add(9 * time.Hour)
+	f := func(t time.Time) string { return t.Format("20060102T150405Z") }
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:daily@test\r\nSUMMARY:Standup\r\n" +
+		"DTSTART:" + f(first) + "\r\nDTEND:" + f(first.Add(30*time.Minute)) + "\r\n" +
+		"RRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(feed))
+	}))
+	defer srv.Close()
+
+	e := &Engine{}
+	got, err := e.fetch_one(context.Background(), config.CalendarConfig{URL: srv.URL}, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(got); n < 45 || n > 47 {
+		t.Errorf("kept %d occurrences, want about 46", n)
+	}
+}

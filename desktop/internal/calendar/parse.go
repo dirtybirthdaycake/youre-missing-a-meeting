@@ -45,8 +45,20 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 
 // ParseIn is Parse with an explicit display zone: meeting times come back in
 // loc, and floating and all-day events are read as wall-clock time there.
-// A nil loc means the system zone.
+// A nil loc means the system zone. Recurring events are expanded from a year
+// back to 90 days ahead; callers that only need a narrower range should use
+// ParseWindow, which is much cheaper for long-running series.
 func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error) {
+	from, until := default_window(time.Now())
+	return ParseWindow(data, calendarIdx, loc, from, until)
+}
+
+// ParseWindow is ParseIn with an explicit expansion window: recurring events
+// yield only the occurrences that overlap [from, until] (ending after from
+// and starting no later than until). Single, non-recurring events are
+// returned whatever their dates; callers that want only the window still
+// filter those themselves.
+func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until time.Time) ([]Meeting, error) {
 	if loc == nil {
 		loc = time.Local
 	}
@@ -75,7 +87,7 @@ func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error
 		events = append(events, re)
 	}
 
-	expanded := expandRecurrences(events)
+	expanded := expandRecurrencesIn(events, from, until)
 
 	meetings := make([]Meeting, 0, len(expanded))
 	for _, re := range expanded {

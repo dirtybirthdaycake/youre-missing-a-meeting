@@ -279,3 +279,135 @@ func TestExpandRecurrencesIn_OverrideWindowEdges(t *testing.T) {
 		}
 	}
 }
+
+// daily_series_ics is a daily 30-minute series that began years before now
+// and never ends, plus optional extra VEVENT blocks.
+func daily_series_ics(now time.Time, extra string) []byte {
+	first := now.AddDate(-3, 0, 0).Truncate(24 * time.Hour).Add(9 * time.Hour)
+	f := func(t time.Time) string { return t.UTC().Format("20060102T150405Z") }
+	return []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:daily@test\r\nSUMMARY:Standup\r\n" +
+		"DTSTART:" + f(first) + "\r\nDTEND:" + f(first.Add(30*time.Minute)) + "\r\n" +
+		"RRULE:FREQ=DAILY\r\nEND:VEVENT\r\n" + extra + "END:VCALENDAR\r\n")
+}
+
+// ParseWindow expands a recurring series only over the window it is given,
+// and ParseIn's default window is still a year back to 90 days ahead (#91).
+func TestParseWindow_BoundsExpansion(t *testing.T) {
+	now := time.Now().UTC()
+	data := daily_series_ics(now, "")
+
+	from, until := now.Add(-24*time.Hour), now.Add(45*24*time.Hour)
+	bounded, err := ParseWindow(data, 0, time.UTC, from, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(bounded); n < 45 || n > 47 {
+		t.Errorf("bounded parse gave %d occurrences, want about 46", n)
+	}
+	for _, m := range bounded {
+		if m.End.Before(from) || m.Start.After(until) {
+			t.Errorf("occurrence %v outside [%v, %v]", m.Start, from, until)
+		}
+	}
+
+	wide, err := ParseIn(data, 0, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(wide); n < 450 || n > 460 {
+		t.Errorf("default parse gave %d occurrences, want about 455", n)
+	}
+}
+
+// An occurrence that started before the window but is still running at its
+// start is kept; one that ended before it is not.
+func TestExpandRecurrencesIn_KeepsOccurrenceRunningAtFrom(t *testing.T) {
+	base := time.Date(2026, 1, 5, 22, 0, 0, 0, time.UTC)
+	master := rawEvent{
+		uid: "night@test", summary: "Night shift",
+		start: base, end: base.Add(10 * time.Hour), // 22:00-08:00
+		rrule: "FREQ=DAILY;COUNT=10",
+	}
+	from := base.Add(3*24*time.Hour + 5*time.Hour) // 03:00 during the 4th shift
+	until := from.Add(24 * time.Hour)
+	got := expandRecurrencesIn([]rawEvent{master}, from, until)
+	var starts []time.Time
+	for _, ev := range got {
+		starts = append(starts, ev.start)
+	}
+	want := []time.Time{base.Add(3 * 24 * time.Hour), base.Add(4 * 24 * time.Hour)}
+	if len(starts) != len(want) || !starts[0].Equal(want[0]) || !starts[1].Equal(want[1]) {
+		t.Fatalf("got %v, want %v", starts, want)
+	}
+}
+
+// With the engine's narrow window, an occurrence moved from beyond the
+// horizon (or from before the window) into it is still emitted once, and its
+// original slot is not (#98 with #91's window).
+func TestParseWindow_OverrideMovedIntoNarrowWindow(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Hour)
+	from, until := now.Add(-24*time.Hour), now.Add(45*24*time.Hour)
+	f := func(t time.Time) string { return t.Format("20060102T150405Z") }
+	override := func(original, moved time.Time, summary string) string {
+		return "BEGIN:VEVENT\r\nUID:daily@test\r\nSUMMARY:" + summary + "\r\n" +
+			"RECURRENCE-ID:" + f(original) + "\r\nSEQUENCE:1\r\n" +
+			"DTSTART:" + f(moved) + "\r\nDTEND:" + f(moved.Add(30*time.Minute)) + "\r\n" +
+			"END:VEVENT\r\n"
+	}
+	// Occurrences of the daily series are at 09:00 UTC.
+	slot := func(days int) time.Time {
+		return now.AddDate(0, 0, days).Truncate(24 * time.Hour).Add(9 * time.Hour)
+	}
+	fromAhead, toAhead := slot(60), now.Add(2*24*time.Hour+30*time.Minute)
+	fromPast, toPast := slot(-10), now.Add(3*24*time.Hour+15*time.Minute)
+	data := daily_series_ics(now, override(fromAhead, toAhead, "moved-from-ahead")+
+		override(fromPast, toPast, "moved-from-past"))
+
+	meetings, err := ParseWindow(data, 0, time.UTC, from, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, m := range meetings {
+		counts[m.Summary]++
+		if m.Start.Equal(fromAhead) || m.Start.Equal(fromPast) {
+			t.Errorf("occurrence still at its original time %v", m.Start)
+		}
+	}
+	if counts["moved-from-ahead"] != 1 || counts["moved-from-past"] != 1 {
+		t.Fatalf("moved occurrences emitted %v, want each once", counts)
+	}
+}
+
+// BenchmarkParseDailySeries compares the default (year-back) expansion with
+// the engine's 24h-back / 45d-ahead window for a long-running daily series.
+func BenchmarkParseDailySeries(b *testing.B) {
+	now := time.Now().UTC()
+	data := daily_series_ics(now, "")
+	b.Run("default_window", func(b *testing.B) {
+		b.ReportAllocs()
+		var n int
+		for i := 0; i < b.N; i++ {
+			ms, err := ParseIn(data, 0, time.UTC)
+			if err != nil {
+				b.Fatal(err)
+			}
+			n = len(ms)
+		}
+		b.ReportMetric(float64(n), "occurrences")
+	})
+	b.Run("engine_window", func(b *testing.B) {
+		b.ReportAllocs()
+		from, until := now.Add(-24*time.Hour), now.Add(45*24*time.Hour)
+		var n int
+		for i := 0; i < b.N; i++ {
+			ms, err := ParseWindow(data, 0, time.UTC, from, until)
+			if err != nil {
+				b.Fatal(err)
+			}
+			n = len(ms)
+		}
+		b.ReportMetric(float64(n), "occurrences")
+	})
+}
