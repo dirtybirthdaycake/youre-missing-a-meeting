@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -397,3 +398,52 @@ func TestRunTimezone(t *testing.T) {
 		t.Error("Run changed time.Local")
 	}
 }
+
+// TestRunWarnsCredentialsOverHTTP checks that start-up logs one warning for
+// each calendar and webhook that would send credentials over plain http,
+// and none for those on https.
+func TestRunWarnsCredentialsOverHTTP(t *testing.T) {
+	var buf strings.Builder
+	var mu sync.Mutex
+	log.SetOutput(writer_func(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return buf.Write(p)
+	}))
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	environ := append(valid_environ("http://cal.example.com/c.ics", "http://hook.example.com/h"),
+		"OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN=secret",
+		"OUTLOOK_ALERTS_WEBHOOK_HEADERS=Authorization: Bearer x",
+		"OUTLOOK_ALERTS_CALENDAR_2_URL=https://safe.example.com/c.ics",
+		"OUTLOOK_ALERTS_CALENDAR_2_BEARER_TOKEN=secret",
+		"OUTLOOK_ALERTS_CALENDAR_2_REMINDER_MINUTES=5",
+	)
+	// A state dir under a file makes Run stop right after the checks.
+	if err := Run(context.Background(), Options{Environ: environ, StateDir: filepath.Join(file, "sub")}); err == nil {
+		t.Fatal("want state dir error")
+	}
+
+	mu.Lock()
+	out := buf.String()
+	mu.Unlock()
+	if n := strings.Count(out, "warning:"); n != 2 {
+		t.Fatalf("got %d warnings, want 2:\n%s", n, out)
+	}
+	for _, want := range []string{"calendar 1:", "webhook 1:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "calendar 2:") {
+		t.Errorf("https calendar warned:\n%s", out)
+	}
+}
+
+type writer_func func([]byte) (int, error)
+
+func (f writer_func) Write(p []byte) (int, error) { return f(p) }

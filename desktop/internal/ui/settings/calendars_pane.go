@@ -112,13 +112,14 @@ func (s *state) calendar_editor(i int) fyne.CanvasObject {
 
 	url_entry := new_entry(cal.URL, "https://… or webcal://…", true, nil)
 	url_field := new_field("Feed URL", mono(url_entry))
+	check_url := func() { url_field.set_error(calendar_url_message(*cal)) }
 	url_entry.OnChanged = func(v string) {
 		cal.URL = strings.TrimSpace(v)
-		url_field.set_error(calendar_url_problem(cal.URL))
+		check_url()
 		s.cal_changed(i)
 	}
 	if cal.URL != "" {
-		url_field.set_error(calendar_url_problem(cal.URL))
+		check_url()
 	}
 
 	name_entry := new_entry(cal.Name, "Work", false, func(v string) {
@@ -150,14 +151,17 @@ func (s *state) calendar_editor(i int) fyne.CanvasObject {
 
 	bearer := new_password(cal.BearerToken, "Bearer token", func(v string) {
 		cal.BearerToken = strings.TrimSpace(v)
+		check_url()
 		s.changed()
 	})
 	user := new_entry(cal.Username, "Username", false, func(v string) {
 		cal.Username = strings.TrimSpace(v)
+		check_url()
 		s.changed()
 	})
 	pass := new_password(cal.Password, "Password", func(v string) {
 		cal.Password = v
+		check_url()
 		s.changed()
 	})
 	signin := new_field("Sign-in (optional)", w.NewVStack(8, bearer, w.NewHStack(10, w.Grow(user), w.Grow(pass))))
@@ -339,6 +343,24 @@ func calendar_url_problem(raw string) string {
 		return ""
 	}
 	return "Use an https:// or webcal:// link."
+}
+
+// insecure_calendar_warning is shown under the feed URL when sign-in
+// details would go over plain http. It does not stop the settings saving:
+// local test servers often have no TLS.
+const insecure_calendar_warning = "Sign-in is sent unencrypted over http://. Prefer https://."
+
+// calendar_url_message is the caption under a calendar's feed URL: a
+// problem that stops the feed working, else a warning when its sign-in
+// would be sent in clear, else "".
+func calendar_url_message(cal config.CalendarConfig) string {
+	if msg := calendar_url_problem(cal.URL); msg != "" {
+		return msg
+	}
+	if config.CalendarSendsCredentialsInClear(cal) {
+		return insecure_calendar_warning
+	}
+	return ""
 }
 
 // short_url shows a feed URL as host/…/last-part, hiding the middle where

@@ -69,6 +69,15 @@ func Validate(s config.Settings) error {
 	return errors.Join(errs...)
 }
 
+// log_insecure_credentials warns once for each calendar or webhook that
+// would send credentials over plain http. It is not an error: local test
+// servers often have no TLS.
+func log_insecure_credentials(s config.Settings) {
+	for _, msg := range config.InsecureCredentialWarnings(s) {
+		log.Printf("ymmd: warning: %s", msg)
+	}
+}
+
 // StateDir picks the state directory: flag, then YMM_STATE_DIR, then the
 // per-user settings directory.
 func StateDir(flag_value string, environ []string) (string, error) {
@@ -93,6 +102,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err = Validate(cfg); err != nil {
 		return fmt.Errorf("invalid settings: %w", err)
 	}
+	log_insecure_credentials(cfg)
 	// Webhooks are the only way out; the desktop channel has nobody to show.
 	cfg.DesktopNotifications = false
 	// The engine applies the zone itself; this only refuses a bad name.

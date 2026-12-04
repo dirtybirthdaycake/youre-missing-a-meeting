@@ -74,10 +74,14 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 
 	url_entry := new_entry(wh.URL, "https://hooks.slack.com/…", true, nil)
 	url_field := new_field("URL", mono(url_entry))
+	check_url := func() { url_field.set_error(webhook_url_message(*wh)) }
 	url_entry.OnChanged = func(v string) {
 		wh.URL = strings.TrimSpace(v)
-		url_field.set_error(webhook_url_problem(wh.URL))
+		check_url()
 		s.hook_changed(i)
+	}
+	if wh.URL != "" {
+		check_url()
 	}
 
 	// Format is a single choice from four, so chips beat a dropdown: one
@@ -125,6 +129,7 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 	headers.SetMinRowsVisible(3)
 	headers.OnChanged = func(v string) {
 		wh.Headers = parse_headers_text(v)
+		check_url()
 		s.changed()
 	}
 	headers_box := w.Inset(mono(headers), 4, 0, 0, 0)
@@ -171,6 +176,24 @@ func webhook_url_problem(raw string) string {
 	}
 	if u, err := url.Parse(raw); err != nil || u.Host == "" {
 		return "This URL has no host. Paste the full link the service gave you."
+	}
+	return ""
+}
+
+// insecure_webhook_warning is shown under the webhook URL when auth headers
+// would go over plain http. It does not stop the settings saving: local
+// test servers often have no TLS.
+const insecure_webhook_warning = "Auth headers are sent unencrypted over http://. Prefer https://."
+
+// webhook_url_message is the caption under a webhook's URL: a problem that
+// stops it working, else a warning when its auth headers would be sent in
+// clear, else "".
+func webhook_url_message(wh config.WebhookConfig) string {
+	if msg := webhook_url_problem(wh.URL); msg != "" {
+		return msg
+	}
+	if config.WebhookSendsCredentialsInClear(wh) {
+		return insecure_webhook_warning
 	}
 	return ""
 }
