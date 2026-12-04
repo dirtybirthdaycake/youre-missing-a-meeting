@@ -246,7 +246,7 @@ func TestService_Due(t *testing.T) {
 }
 
 func TestFriendly(t *testing.T) {
-	for _, err := range []error{ErrChecksumMismatch, ErrNoChecksum, ErrNotWritable, ErrUnsupported, errors.New("plain")} {
+	for _, err := range []error{ErrChecksumMismatch, ErrNoChecksum, ErrNoSignature, ErrBadSignature, ErrNoReleaseKey, ErrNotWritable, ErrUnsupported, errors.New("plain")} {
 		if friendly(err) == "" {
 			t.Errorf("friendly(%v) empty", err)
 		}

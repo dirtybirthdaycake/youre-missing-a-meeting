@@ -57,14 +57,18 @@ The version row and "Check for updates" link move out of the General pane.
 
 - **Download** fetches the release asset for the running platform:
 
-  | Platform | Asset | Verified against |
-  |---|---|---|
-  | Windows | `ymm_<tag>_windows_<arch>_installer.exe` | `<asset>.sha256` |
-  | macOS | `ymm_<tag>_darwin_<arch>.tar.gz` (.app bundle) | `<asset>.sha256` |
-  | Linux | `ymm_<version>_linux_<arch>.tar.gz` | `ymm_<version>_checksums.txt` |
+  | Platform | Asset |
+  |---|---|
+  | Windows | `ymm_<tag>_windows_<arch>_installer.exe` |
+  | macOS | `ymm_<tag>_darwin_<arch>.tar.gz` (.app bundle) |
+  | Linux | `ymm_<version>_linux_<arch>.tar.gz` |
 
-- Every download is checked against its published SHA-256 before it can be
-  installed. A release with no checksum for the asset is refused.
+- Every download is checked against its SHA-256 in the release's signed
+  manifest, `ymm_<tag>_SHA256SUMS`, before it can be installed. The manifest's
+  Ed25519 signature (`ymm_<tag>_SHA256SUMS.sig`) must verify against a public
+  key built into the app. A release that is unsigned, badly signed or has no
+  checksum for the asset is refused (see
+  [releasing](../releasing.md#release-signing-key)).
 - Downloads go to `<state dir>/updates`, replacing any earlier download.
 - When there is no asset for the platform, the row offers the releases page
   instead.
@@ -100,8 +104,10 @@ The version row and "Check for updates" link move out of the General pane.
 
 ### R7. Release pipeline
 
-The release workflow publishes `<asset>.sha256` next to the macOS archives and
-the Windows installer, which GoReleaser's checksums file does not cover.
+The release workflow's `sign-release` job publishes `ymm_<tag>_SHA256SUMS`,
+covering every file in the release, and its signature. It also publishes
+unsigned `<asset>.sha256` files next to the macOS archives and the Windows
+installer for people checking by hand; the app does not use them.
 
 ## Acceptance criteria
 
@@ -112,6 +118,7 @@ the Windows installer, which GoReleaser's checksums file does not cover.
 - [ ] With auto-download on, an available update downloads, a notification
       appears, and nothing installs until the user clicks Restart and install.
 - [ ] A download whose checksum does not match is rejected and the reason shown.
+- [ ] A release that is unsigned or badly signed is refused and the reason shown.
 - [ ] Restart and install relaunches into the new version on Linux and macOS
       and runs the installer on Windows.
 - [ ] Both switches persist in `.env` and survive a restart.

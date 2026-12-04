@@ -18,8 +18,8 @@ import (
 // ErrNoAsset means the release has no download for this platform.
 var ErrNoAsset = errors.New("this release has no download for your system")
 
-// ErrNoChecksum means the release publishes no checksum for the asset, so
-// it cannot be verified and is not installed.
+// ErrNoChecksum means the release's signed manifest lists no checksum for
+// the asset, so it cannot be verified and is not installed.
 var ErrNoChecksum = errors.New("this release has no checksum for its download")
 
 // ErrChecksumMismatch means the downloaded file is not the one published.
@@ -63,35 +63,6 @@ func PickAsset(rel Release, goos, goarch string) (Asset, bool) {
 	return Asset{}, false
 }
 
-// expected_checksum finds the published SHA-256 of asset: a "<name>.sha256"
-// file next to it first, then the release's "*_checksums.txt".
-func expected_checksum(ctx context.Context, rel Release, asset Asset) (string, error) {
-	if side, ok := rel.asset_named(asset.Name + ".sha256"); ok {
-		body, err := fetch_small(ctx, side.URL)
-		if err != nil {
-			return "", err
-		}
-		fields := strings.Fields(string(body))
-		if len(fields) == 0 || !is_sha256(fields[0]) {
-			return "", fmt.Errorf("%s is not a SHA-256 checksum", side.Name)
-		}
-		return strings.ToLower(fields[0]), nil
-	}
-	for _, a := range rel.Assets {
-		if !strings.HasSuffix(a.Name, "_checksums.txt") {
-			continue
-		}
-		body, err := fetch_small(ctx, a.URL)
-		if err != nil {
-			return "", err
-		}
-		if sum, ok := find_checksum(body, asset.Name); ok {
-			return sum, nil
-		}
-	}
-	return "", ErrNoChecksum
-}
-
 // find_checksum reads "<sha256>  <name>" lines (sha256sum's format).
 func find_checksum(body []byte, name string) (string, bool) {
 	scanner := bufio.NewScanner(bytes.NewReader(body))
@@ -115,7 +86,7 @@ func is_sha256(s string) bool {
 	return err == nil
 }
 
-// fetch_small GETs a checksum file (at most 1 MB).
+// fetch_small GETs a checksum manifest or signature (at most 1 MB).
 func fetch_small(ctx context.Context, url string) ([]byte, error) {
 	resp, err := get(ctx, url)
 	if err != nil {
@@ -146,8 +117,8 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 // unknown).
 type ProgressFunc func(done, total int64)
 
-// Download fetches asset into dir, verifies it against the release's
-// published SHA-256 and returns the file's path. dir is emptied first, so
+// Download fetches asset into dir, verifies it against the SHA-256 in the
+// release's signed manifest (see signature.go) and returns the file's path. dir is emptied first, so
 // it only ever holds one download.
 func Download(ctx context.Context, rel Release, asset Asset, dir string, progress ProgressFunc) (string, error) {
 	want, err := expected_checksum(ctx, rel, asset)

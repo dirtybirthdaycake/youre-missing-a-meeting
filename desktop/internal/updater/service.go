@@ -364,6 +364,12 @@ func friendly(err error) string {
 		return "the file didn't match its published checksum, so it was discarded."
 	case errors.Is(err, ErrNoChecksum):
 		return "the release has no checksum to verify it against."
+	case errors.Is(err, ErrNoSignature):
+		return "the release isn't signed, so it can't be verified. Get the update from the releases page."
+	case errors.Is(err, ErrBadSignature):
+		return "the release's signature isn't valid, so it was not installed. Get the update from the releases page."
+	case errors.Is(err, ErrNoReleaseKey):
+		return "this build can't verify updates. Get the update from the releases page."
 	case errors.Is(err, ErrNotWritable):
 		return "the app is installed where it can't update itself. Get the update from the releases page."
 	case errors.Is(err, ErrUnsupported):

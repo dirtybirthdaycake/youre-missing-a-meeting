@@ -78,7 +78,17 @@ All builds are published on the **[latest release page](https://github.com/dirty
 | **Headless** server / NAS / Raspberry Pi | `ymmd_X.Y.Z_<os>_<arch>.tar.gz` | No GUI, webhooks only. Linux amd64/arm64/armv7, macOS, Windows. |
 | **Docker** | `ghcr.io/dirtybirthdaycake/ymmd:latest` | Headless image. See [Headless mode](#headless-mode-server-nas-raspberry-pi-docker). |
 
-Checksums for every file are in `ymm_X.Y.Z_checksums.txt` on the same page.
+Checksums for every file are in `ymm_vX.Y.Z_SHA256SUMS` on the same page, signed
+with the project's release key (`ymm_vX.Y.Z_SHA256SUMS.sig`; the public key is
+[`release_signing_key.pem`](desktop/internal/updater/release_signing_key.pem)).
+The in-app updater checks both before installing an update. To check by hand:
+
+```bash
+openssl base64 -d -A -in ymm_vX.Y.Z_SHA256SUMS.sig -out sig.bin
+openssl pkeyutl -verify -pubin -inkey release_signing_key.pem -rawin \
+  -in ymm_vX.Y.Z_SHA256SUMS -sigfile sig.bin
+sha256sum --check --ignore-missing ymm_vX.Y.Z_SHA256SUMS
+```
 
 > **macOS note:** the app is not yet code-signed. The first time, right-click the app and choose **Open**, then confirm.
 

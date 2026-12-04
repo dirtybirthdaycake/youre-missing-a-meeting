@@ -28,6 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Nothing is published without a signing key the app trusts: the
+      # in-app updater refuses a release whose checksum manifest is not
+      # signed with a key in release_signing_key.pem (see sign-release).
+      - name: Check release signing key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: .github/scripts/release-signing.sh check
+
       - name: Derive release metadata
         id: meta
         run: |
@@ -269,3 +277,42 @@ jobs:
             ymm_${{ github.ref_name }}_windows_amd64_installer.exe.sha256 \
             --repo ${{ github.repository }}
 
+
+  # Signs the release for the in-app updater: a SHA-256 manifest of every
+  # file in the release, ymm_<tag>_SHA256SUMS, and its Ed25519 signature,
+  # ymm_<tag>_SHA256SUMS.sig, made with the RELEASE_SIGNING_KEY secret. The
+  # app only installs a download whose checksum is in a manifest signed by a
+  # key built into it (desktop/internal/updater/release_signing_key.pem), so
+  # a release asset swapped by someone without the key is refused. Runs after
+  # every job that uploads files; re-running it re-signs what is there.
+  sign-release:
+    name: Sign release
+    needs: [release-linux-windows, release-macos-amd64, release-macos-arm64, release-windows-installer]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download release files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" \
+            --dir "$RUNNER_TEMP/assets" \
+            --repo "$GITHUB_REPOSITORY"
+
+      - name: Write and sign the checksum manifest
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          .github/scripts/release-signing.sh sign "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/assets" "$RUNNER_TEMP/signed"
+
+      - name: Upload manifest and signature
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS" \
+            "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS.sig" \
+            --clobber \
+            --repo "$GITHUB_REPOSITORY"

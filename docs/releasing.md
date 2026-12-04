@@ -23,6 +23,60 @@ what kind of release it is:
 A tag that is not `vMAJOR.MINOR.PATCH[-pre]` fails the first job and publishes
 nothing.
 
+## Release signing key
+
+Every release carries `ymm_<tag>_SHA256SUMS`, the SHA-256 of each of its
+files, and `ymm_<tag>_SHA256SUMS.sig`, an Ed25519 signature of it (base64).
+The `sign-release` job in `release.yml` makes both once every file is
+uploaded, with the private key in the `RELEASE_SIGNING_KEY` repository secret.
+
+The in-app updater installs a download only when its checksum is listed in a
+manifest whose signature verifies against a public key built into the app,
+`desktop/internal/updater/release_signing_key.pem`. Someone who can upload
+release assets but does not hold the key cannot make the app install their
+file. The updater refuses, with a message pointing to the releases page:
+
+- a release with no manifest or no signature (this includes every release
+  published before signing existed; an app only ever installs releases newer
+  than itself, so in practice this means a signature was stripped or the
+  signing job has not finished yet),
+- a signature that does not verify against any built-in key,
+- a download whose checksum is missing from, or does not match, the manifest,
+- any release at all, if the build has no key in `release_signing_key.pem`.
+
+The unsigned `ymm_<version>_checksums.txt` and `<asset>.sha256` files are
+still published for people checking downloads by hand; the app ignores them.
+
+`release.yml` checks the secret in its first job, before anything is
+published: the run fails if `RELEASE_SIGNING_KEY` is missing, is not an
+Ed25519 key, or its public half is not in `release_signing_key.pem`.
+
+### Setting up the key (once)
+
+```bash
+openssl genpkey -algorithm ed25519 -out ymm-release-key.pem
+openssl pkey -in ymm-release-key.pem -pubout >> desktop/internal/updater/release_signing_key.pem
+gh secret set RELEASE_SIGNING_KEY < ymm-release-key.pem
+```
+
+Commit the public key (a normal PR), keep `ymm-release-key.pem` somewhere
+safe offline (a password manager), and delete the local copy. The first
+release built with the public key in place is the first that enforces
+signatures, so the key has to be there before that release is cut.
+
+### Rotating the key
+
+The running app verifies the *next* release with the keys it was built with,
+so a new key is introduced one release ahead:
+
+1. Append the new public key to `release_signing_key.pem` (keep the old one)
+   and ship a release signed with the old key.
+2. Once users have that release, switch `RELEASE_SIGNING_KEY` to the new key.
+3. Remove the old public key in a later release.
+
+If the private key leaks, remove its public key from the file and rotate as
+above; apps that still trust the leaked key are exposed until they update.
+
 ## Cutting a release candidate
 
 1. Make sure `main` is green and holds what the RC should contain. Do **not**
@@ -42,8 +96,8 @@ nothing.
    `gh workflow run release.yml --ref v1.0.0-rc.1`.
 4. Check the run: the "Release version" summary should say
    `Pre-release: true`, the GitHub release should carry the *Pre-release*
-   badge, and GHCR should have `:1.0.0-rc.1` and `:rc` but an unchanged
-   `:latest`.
+   badge and the `ymm_v1.0.0-rc.1_SHA256SUMS` and `.sig` files, and GHCR
+   should have `:1.0.0-rc.1` and `:rc` but an unchanged `:latest`.
 5. Do not edit `CHANGELOG.md` or `.release-please-manifest.json` for an RC.
    release-please keeps tracking from the last stable release, so the final
    release's changelog covers everything since then. The RC's GitHub release

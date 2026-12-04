@@ -1,6 +1,6 @@
 // Package updater checks the GitHub releases API for newer versions of ymm,
 // downloads the release for the running platform, verifies it against the
-// published SHA-256 and installs it.
+// SHA-256 in its signed checksum manifest and installs it.
 package updater
 
 import (
