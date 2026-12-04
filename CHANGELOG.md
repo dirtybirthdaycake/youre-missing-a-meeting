@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Documentation
+
+* **release:** note that v0.2.0 was never published ([#176](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/176)) ([d035b04](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d035b0400dcbada2af69da1a10b9a8c3deb6fb93))
+
 ## [0.2.0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.1.11...v0.2.0) (2026-12-04)
 
 
