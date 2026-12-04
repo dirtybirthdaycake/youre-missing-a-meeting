@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -119,14 +120,15 @@ func TestVerifyManifest(t *testing.T) {
 
 func TestDefaultLoadTrustRoot_Fails(t *testing.T) {
 	// No cache directory.
-	t.Setenv("HOME", "")
-	t.Setenv("XDG_CACHE_HOME", "")
+	user_cache_dir = func() (string, error) { return "", errors.New("no cache dir") }
+	t.Cleanup(func() { user_cache_dir = os.UserCacheDir })
 	if _, _, err := default_load_trust_root(context.Background()); err == nil {
 		t.Error("expected an error without a cache dir")
 	}
 
 	// TUF repository unreachable.
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	user_cache_dir = func() (string, error) { return dir, nil }
 	tuf_fetcher = failing_fetcher{}
 	t.Cleanup(func() { tuf_fetcher = nil })
 	if _, _, err := default_load_trust_root(context.Background()); err == nil {

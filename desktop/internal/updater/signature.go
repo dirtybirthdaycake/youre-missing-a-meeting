@@ -59,6 +59,9 @@ func manifest_name(tag string) string {
 	return "ymm_" + tag + "_SHA256SUMS"
 }
 
+// user_cache_dir is where the TUF cache lives; tests replace it.
+var user_cache_dir = os.UserCacheDir
+
 // tuf_fetcher fetches the TUF metadata; nil means sigstore-go's default
 // (HTTPS to the public-good repository). Tests replace it.
 var tuf_fetcher fetcher.Fetcher
@@ -67,7 +70,7 @@ var tuf_fetcher fetcher.Fetcher
 // fetched with the root embedded in sigstore-go as the trust anchor, cached
 // on disk. The returned func stops its background refresh.
 func default_load_trust_root(ctx context.Context) (root.TrustedMaterial, func(), error) {
-	cache, err := os.UserCacheDir()
+	cache, err := user_cache_dir()
 	if err != nil {
 		return nil, nil, err
 	}
