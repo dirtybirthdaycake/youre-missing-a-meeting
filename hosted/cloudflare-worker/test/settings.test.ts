@@ -17,6 +17,38 @@ describe("settings", () => {
     expect(s.change_window_hours).toBe(24);
   });
 
+  it("has no warnings for valid or default settings", () => {
+    expect(settings().warnings).toEqual([]);
+    expect(settings({ TIMEZONE: "Europe/Berlin", WEBHOOK_FORMAT: "Slack", REMINDER_MINUTES: "10, 5", FREEBUSY: "on" }).warnings).toEqual([]);
+  });
+
+  it("warns about each fallback with the variable and bad value", () => {
+    const s = settings({
+      TIMEZONE: "Mars/Olympus",
+      WEBHOOK_FORMAT: "teams",
+      REMINDER_MINUTES: "15, abc, -3, 5",
+      FREEBUSY: "maybe",
+      WEBHOOK_URL: "https://secret.example/hook?token=s3cret",
+    });
+    expect(s.timezone).toBe("UTC");
+    expect(s.reminder_minutes).toEqual([15, 5]);
+    expect(s.warnings).toEqual([
+      'WEBHOOK_FORMAT "teams" is not ntfy, slack, discord or json; using ntfy',
+      'REMINDER_MINUTES entries ignored: "abc", "-3"',
+      'TIMEZONE "Mars/Olympus" is not a known time zone; using UTC',
+      'FREEBUSY "maybe" is not auto, on or off; using auto',
+    ]);
+    expect(s.warnings.join()).not.toContain("secret");
+  });
+
+  it("warns when no reminder minute is usable and shortens long values", () => {
+    const s = settings({ REMINDER_MINUTES: "x", TIMEZONE: "A".repeat(100) });
+    expect(s.reminder_minutes).toEqual([5]);
+    expect(s.warnings).toContain("REMINDER_MINUTES has no usable entry; using 5");
+    expect(s.warnings.find((w) => w.startsWith("TIMEZONE"))).toContain("...");
+    expect(settings({ TIMEZONE: "  " }).warnings).toEqual([]);
+  });
+
   it("fetches webcal:// and webcals:// links over https", () => {
     expect(feed_url("webcal://p01-caldav.icloud.com/published/2/abc")).toBe(
       "https://p01-caldav.icloud.com/published/2/abc",

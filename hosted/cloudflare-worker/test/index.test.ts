@@ -7,8 +7,40 @@ describe("worker entry", () => {
     const env = make_env({ CALENDAR_URL: "https://secret.example/feed.ics", WEBHOOK_URL: "https://ntfy.sh/t" });
     const resp = await worker.fetch(new Request("https://w.example/"), env);
     const text = await resp.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, calendars: 1, webhooks: 1, reminder_minutes: [5], timezone: "UTC" });
+    expect(JSON.parse(text)).toEqual({ ok: true, warnings: [], calendars: 1, webhooks: 1, reminder_minutes: [5], timezone: "UTC" });
     expect(text).not.toContain("secret");
+  });
+
+  it("reports settings fallbacks as warnings, never a URL", async () => {
+    const env = make_env({
+      CALENDAR_URL: "https://secret.example/feed.ics",
+      WEBHOOK_URL: "https://secret.example/hook",
+      TIMEZONE: "Mars/Olympus",
+      WEBHOOK_FORMAT: "teams",
+    });
+    const text = await (await worker.fetch(new Request("https://w.example/"), env)).text();
+    const body = JSON.parse(text);
+    expect(body.warnings).toHaveLength(2);
+    expect(body.warnings[0]).toContain("WEBHOOK_FORMAT");
+    expect(body.warnings[1]).toContain("Mars/Olympus");
+    expect(text).not.toContain("secret");
+  });
+
+  it("logs settings warnings on the cron", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let pending: Promise<unknown> = Promise.resolve();
+    const ctx = { waitUntil: (p: Promise<unknown>) => (pending = p) } as unknown as ExecutionContext;
+    await worker.scheduled(
+      { scheduledTime: Date.now(), cron: "* * * * *" } as ScheduledController,
+      make_env({ TIMEZONE: "Nowhere/Land" }),
+      ctx,
+    );
+    await pending;
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Nowhere/Land"));
+    warn.mockRestore();
+    errors.mockRestore();
   });
 
   it("counts webcal links without showing them", async () => {
