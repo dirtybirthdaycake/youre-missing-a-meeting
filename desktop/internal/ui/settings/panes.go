@@ -229,14 +229,14 @@ const max_import_size = 1 << 20
 func (s *state) import_from(r io.Reader) error {
 	data, err := io.ReadAll(io.LimitReader(r, max_import_size+1))
 	if err != nil {
-		return fmt.Errorf("couldn't read the file: %v", err)
+		return fmt.Errorf("couldn't read the file: %w", err)
 	}
 	if len(data) > max_import_size {
 		return errors.New("that file is too large to be a settings file (over 1 MB)")
 	}
 	ef, imported, err := config.LoadSettingsFromReader(bytes.NewReader(data))
 	if err != nil {
-		return fmt.Errorf("couldn't read the settings in that file: %v", err)
+		return fmt.Errorf("couldn't read the settings in that file: %w", err)
 	}
 	if !ef.HasSettings() {
 		return errors.New("that file has no settings for this app (no OUTLOOK_ALERTS_ lines); nothing was changed")
@@ -266,7 +266,7 @@ func restrict_to_owner(u fyne.URI) error {
 		return nil
 	}
 	if err := os.Chmod(u.Path(), 0o600); err != nil {
-		return fmt.Errorf("couldn't make the exported file private, so nothing was written: %v", err)
+		return fmt.Errorf("couldn't make the exported file private, so nothing was written: %w", err)
 	}
 	return nil
 }
@@ -274,7 +274,7 @@ func restrict_to_owner(u fyne.URI) error {
 // export_to writes the complete settings to w as a .env file.
 func (s *state) export_to(w io.Writer) error {
 	if err := config.SaveSettingsToWriter(config.NewEnvFile(), s.snapshot(), w); err != nil {
-		return fmt.Errorf("couldn't write the file: %v", err)
+		return fmt.Errorf("couldn't write the file: %w", err)
 	}
 	return nil
 }

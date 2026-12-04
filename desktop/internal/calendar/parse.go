@@ -476,7 +476,9 @@ func extractConferenceURL(text string) string {
 
 // durationToGo converts an iCal DURATION string like P1DT2H30M to a Go
 // duration string.  It is intentionally simple — it handles the common cases
-// Outlook produces.
+// Outlook produces. A negative DURATION ("-PT15M") is not supported and
+// yields "0s", so the event ends when it starts. RFC 5545 only allows a
+// negative duration in VALARM triggers, never on a VEVENT.
 func durationToGo(s string) string {
 	// iCal: P[n]DT[n]H[n]M[n]S → Go: [n*24]h[n]h[n]m[n]s
 	s = strings.TrimPrefix(s, "P")

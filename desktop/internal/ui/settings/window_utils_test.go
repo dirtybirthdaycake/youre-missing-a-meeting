@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // ---- mask_url ----
@@ -34,6 +36,15 @@ func TestMaskURL_LongNoHost(t *testing.T) {
 	got := mask_url(raw)
 	if len([]rune(got)) > 40 {
 		t.Errorf("long non-URL not truncated: %q", got)
+	}
+}
+
+func TestMaskURL_DoesNotSplitMultiByteRune(t *testing.T) {
+	// "é" is two bytes; byte 38 would fall inside one.
+	raw := strings.Repeat("a", 37) + "ééé tail beyond forty bytes"
+	got := mask_url(raw)
+	if !utf8.ValidString(got) {
+		t.Errorf("mask_url split a rune: %q", got)
 	}
 }
 
