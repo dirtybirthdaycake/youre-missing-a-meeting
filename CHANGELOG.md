@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.2.3...v0.2.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* **desktop:** .env parsing and save hardening ([#209](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/209)) ([4c03a78](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/4c03a7836ff8410b1a9be51f9582f14398666fa9))
+* **desktop:** agenda survives suspend, ymmd embeds the tz database ([#191](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/191), [#197](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/197)) ([052a818](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/052a818cc79e23a0c71f7839b377adcbb1588707))
+* **desktop:** daily agenda survives suspend and bound the check interval ([#191](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/191)) ([9928633](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/9928633fa939aedaf6981cc0999607e0d9376463))
+* **desktop:** embed the time zone database in ymmd ([#197](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/197)) ([ef166bc](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ef166bc9620ee10c5740cda81ba65a54afe99103))
+* **desktop:** mask apprise userinfo credentials in previews ([#192](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/192)) ([3edf225](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3edf2259a2c6bd4951f43e31b3d8fa53ebf2d512))
+* **desktop:** only a literal @ in the authority is a userinfo ([#192](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/192)) ([7ecdd6a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7ecdd6a9ecd60df84bf93b4d32d892882553d5e8))
+* **desktop:** project .env is not the settings file; .env hardening ([#190](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/190), [#209](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/209)) ([e3baaba](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e3baabafe036bf7756ae9767f8fc6e5270d14e2a))
+* **desktop:** redact webhook URLs from send errors ([#189](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/189)) ([01baaa4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/01baaa41e00ffda34d730d1b03c72ca015937393))
+* **desktop:** redact webhook URLs from send errors and mask apprise userinfo ([#189](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/189), [#192](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/192)) ([f26d8c0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/f26d8c0852cbc7c923c99f8d9f01664168e14fa3))
+* **desktop:** stop adopting a project .env as the settings file ([#190](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/190)) ([5c9e933](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5c9e9339c9913499e2a530fd1a4f1f0ab2d1353f))
+* **desktop:** the new version runs after a Windows in-app update ([#188](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/188)) ([5246123](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5246123f6265e2a355ac129b152187285026fdd0))
+* **desktop:** the new version runs after a Windows in-app update ([#188](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/188)) ([82a8545](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/82a854517cf64cb2b72414f990b8572969e67d7f))
+
 ## [0.2.3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.2.2...v0.2.3) (2026-12-05)
 
 
