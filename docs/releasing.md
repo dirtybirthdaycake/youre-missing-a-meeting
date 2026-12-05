@@ -23,6 +23,21 @@ what kind of release it is:
 A tag that is not `vMAJOR.MINOR.PATCH[-pre]` fails the first job and publishes
 nothing.
 
+## Release pipeline order
+
+A release is a **draft** until it is complete (#186): release-please and
+GoReleaser both create/update the release as a draft, the macOS, Windows
+installer, container and signing jobs upload their artifacts into the draft
+(re-uploads use `--clobber`, so re-running a failed job replaces what it made),
+and the final `publish-release` job runs `gh release edit --draft=false` — with
+`--latest` for a stable tag, and without it for a release candidate. While the
+release is a draft it is invisible to clients, so the in-app updater and the
+`releases/latest` link never see a release without its assets and signature
+bundle. `sign-release` runs whenever the Linux + Windows job succeeded, even
+when a macOS job failed, so the other platforms are still signed; and
+`publish-release` only runs after signing succeeded. A failed macOS job is
+re-run by hand afterwards and re-publishing is a no-op.
+
 ## Release signing
 
 Releases are signed with Sigstore keyless signing, so there is no key or secret

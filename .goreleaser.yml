@@ -107,10 +107,16 @@ nfpms:
         dependencies:
           - libgl1
           - libx11-6
+          - libwayland-client0
+          # Built on Ubuntu 22.04 (see release.yml), so the binary needs at
+          # least this glibc; the dependency makes apt resolve the right one.
+          - libc6 (>= 2.35)
       rpm:
         dependencies:
           - mesa-libGL
           - libX11
+          - wayland
+          - glibc >= 2.35
 
 checksum:
   name_template: "ymm_{{.Version}}_checksums.txt"
@@ -140,6 +146,9 @@ release:
   github:
     owner: dirtybirthdaycake
     name: youre-missing-a-meeting
-  draft: false
+  # release-please creates the release as a draft and publish-release in
+  # release.yml publishes it after every asset and the signature bundle are
+  # uploaded, so the release is never visible without what it needs (#186).
+  draft: true
   prerelease: auto
   name_template: "{{.ProjectName}} {{.Tag}}"

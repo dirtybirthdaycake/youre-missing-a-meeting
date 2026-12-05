@@ -43,8 +43,11 @@ jobs:
             echo "- Container tags: ${{ steps.meta.outputs.container_tags }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Linux + Windows: GoReleaser on ubuntu creates the GitHub release object
-  # and uploads Linux (native CGo) and Windows (CGO_ENABLED=0) archives.
+  # Linux + Windows: GoReleaser uploads Linux (native CGo) and Windows
+  # (CGO_ENABLED=0) archives into the draft release release-please created.
+  # The job runs in an ubuntu:22.04 container on purpose: the binary must not
+  # need a newer glibc than the oldest supported distribution (#187). See
+  # the glibc-floor job in ci-release.yml, which enforces that.
   # `prerelease: auto` in .goreleaser.yml marks a -rc tag as a pre-release,
   # so GitHub's "latest release" (and the in-app updater) keep pointing at
   # the last stable version.
@@ -52,7 +55,20 @@ jobs:
     name: Release Linux + Windows
     needs: version
     runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
+    timeout-minutes: 60
     steps:
+      - name: Install git, a native C compiler with pkg-config, the Linux GL/X11/tray deps and mingw for the Windows cross-build
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git \
+            gcc pkg-config libglib2.0-dev \
+            libgl1-mesa-dev xorg-dev \
+            libayatana-appindicator3-dev \
+            gcc-mingw-w64-x86-64
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -61,14 +77,6 @@ jobs:
         with:
           go-version: "1.27"
           cache-dependency-path: desktop/go.sum
-
-      - name: Install Linux GL/X11/tray deps + mingw for Windows cross-build
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libgl1-mesa-dev xorg-dev \
-            libayatana-appindicator3-dev \
-            gcc-mingw-w64-x86-64
 
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
@@ -83,6 +91,7 @@ jobs:
     name: Release macOS amd64
     needs: [version, release-linux-windows]
     runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -134,6 +143,7 @@ jobs:
           gh release upload ${{ github.ref_name }} \
             ymm_${{ github.ref_name }}_darwin_amd64.tar.gz \
             ymm_${{ github.ref_name }}_darwin_amd64.tar.gz.sha256 \
+            --clobber \
             --repo ${{ github.repository }}
 
   # macOS arm64: native build on Apple Silicon runner (macos-latest); packaged as .app bundle.
@@ -141,6 +151,7 @@ jobs:
     name: Release macOS arm64
     needs: [version, release-linux-windows]
     runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -192,6 +203,7 @@ jobs:
           gh release upload ${{ github.ref_name }} \
             ymm_${{ github.ref_name }}_darwin_arm64.tar.gz \
             ymm_${{ github.ref_name }}_darwin_arm64.tar.gz.sha256 \
+            --clobber \
             --repo ${{ github.repository }}
 
   # Headless container image for linux amd64/arm64/armv7, pushed to GHCR.
@@ -234,6 +246,7 @@ jobs:
     name: Release Windows installer
     needs: release-linux-windows
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -267,6 +280,7 @@ jobs:
           gh release upload ${{ github.ref_name }} \
             ymm_${{ github.ref_name }}_windows_amd64_installer.exe \
             ymm_${{ github.ref_name }}_windows_amd64_installer.exe.sha256 \
+            --clobber \
             --repo ${{ github.repository }}
 
 
@@ -279,11 +293,15 @@ jobs:
   # transparency log (desktop/internal/updater/signature.go). If signing
   # fails the job fails and the release has no bundle, which the app refuses.
   # Runs after every job that uploads files; re-running it re-signs what is
-  # there.
+  # there. A macOS failure must not leave the Linux and Windows platforms
+  # unsigned (#186): the job runs as long as the Linux + Windows job
+  # succeeded, and signs whatever assets are on the release.
   sign-release:
     name: Sign release
     needs: [release-linux-windows, release-macos-amd64, release-macos-arm64, release-windows-installer]
+    if: ${{ !cancelled() && needs.release-linux-windows.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write  # upload the manifest and bundle
       id-token: write  # keyless signing with the workflow's OIDC identity
@@ -328,3 +346,25 @@ jobs:
             "$RUNNER_TEMP/signed/ymm_${GITHUB_REF_NAME}_SHA256SUMS.sigstore.json" \
             --clobber \
             --repo "$GITHUB_REPOSITORY"
+
+  # The last step of a release: the draft becomes visible with its assets and
+  # signature bundle present. Before this runs, the release is a draft that
+  # only maintainers can see, so a client is never told about an update it
+  # cannot install or verify (#186). Only a stable tag becomes "latest"; an
+  # RC is un-drafted without moving "latest".
+  publish-release:
+    name: Publish release
+    needs: [version, release-linux-windows, sign-release]
+    if: ${{ !cancelled() && needs.release-linux-windows.result == 'success' && needs.sign-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ needs.version.outputs.prerelease }}" = "true" ]; then
+            gh release edit "${{ github.ref_name }}" --draft=false --repo "$GITHUB_REPOSITORY"
+          else
+            gh release edit "${{ github.ref_name }}" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          fi

@@ -39,3 +39,48 @@ jobs:
         with:
           version: v2.20.3
           args: check
+
+  # The Linux desktop binary must run on the oldest supported distribution,
+  # Ubuntu 22.04 (glibc 2.35): build it in that exact container and fail when
+  # the highest glibc symbol version the binary imports is newer (#187).
+  glibc-floor:
+    name: Linux binary holds the glibc floor
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
+    timeout-minutes: 30
+    steps:
+      - name: Install git, a native C compiler with pkg-config, the Linux build dependencies and binutils
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git \
+            gcc pkg-config libglib2.0-dev \
+            libgl1-mesa-dev xorg-dev libayatana-appindicator3-dev \
+            binutils
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache-dependency-path: desktop/go.sum
+
+      - name: Build the Linux desktop binary
+        working-directory: desktop
+        # buildvcs=false: the container's git ownership makes VCS stamping
+        # fail, and this check only cares about the imported symbols.
+        run: go build -buildvcs=false -o "$RUNNER_TEMP/ymm" ./cmd/ymm
+
+      - name: Check the highest imported glibc symbol version
+        shell: bash
+        run: |
+          set -euo pipefail
+          highest=$(objdump -T "$RUNNER_TEMP/ymm" \
+            | grep -o 'GLIBC_[0-9.][0-9.]*' | sort -uV | tail -n1 | cut -d_ -f2)
+          floor=2.35
+          echo "highest imported glibc symbol version: ${highest:-none} (floor $floor)"
+          if [ -n "$highest" ] && [ "${highest}" != "$(printf '%s\n%s\n' "$highest" "$floor" | sort -V | head -n1)" ]; then
+            echo "the binary imports a glibc $highest symbol, newer than the $floor floor"
+            exit 1
+          fi

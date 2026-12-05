@@ -72,8 +72,8 @@ All builds are published on the **[latest release page](https://github.com/dirty
 | **Windows** (portable) | `ymm_X.Y.Z_windows_amd64.zip` | Unzip and run `ymm.exe`. No install needed. |
 | **macOS** Apple Silicon (M1 and later) | `ymm_vX.Y.Z_darwin_arm64.tar.gz` | Contains the `.app` bundle. |
 | **macOS** Intel | `ymm_vX.Y.Z_darwin_amd64.tar.gz` | Contains the `.app` bundle. |
-| **Linux** Debian / Ubuntu | `ymm_X.Y.Z_linux_amd64.deb` | `sudo apt install ./ymm_*.deb` |
-| **Linux** Fedora / RHEL / openSUSE | `ymm_X.Y.Z_linux_amd64.rpm` | `sudo dnf install ./ymm_*.rpm` |
+| **Linux** Debian 12 / Ubuntu 22.04+ (x86-64, glibc ≥ 2.35) | `ymm_X.Y.Z_linux_amd64.deb` | `sudo apt install ./ymm_*.deb` |
+| **Linux** Fedora / openSUSE (x86-64, glibc ≥ 2.35) | `ymm_X.Y.Z_linux_amd64.rpm` | `sudo dnf install ./ymm_*.rpm` |
 | **Linux** any distro | `ymm_X.Y.Z_linux_amd64.tar.gz` | Extract and run `./ymm`. |
 | **Headless** server / NAS / Raspberry Pi | `ymmd_X.Y.Z_<os>_<arch>.tar.gz` | No GUI, webhooks only. Linux amd64/arm64/armv7, macOS, Windows. |
 | **Docker** | `ghcr.io/dirtybirthdaycake/ymmd:latest` | Headless image. See [Headless mode](#headless-mode-server-nas-raspberry-pi-docker). |
