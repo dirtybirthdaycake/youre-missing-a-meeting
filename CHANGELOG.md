@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.0...v0.3.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **release:** trust the workspace for git in the Linux release container ([43dddb9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/43dddb98b80291ad9b5750bb9d7b08ef65fef855))
+* **release:** trust the workspace for git in the release container ([7cd83a4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7cd83a416ed96918acbcab31309c4a83683726f1))
+
 ## [0.3.0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.2.3...v0.3.0) (2026-12-08)
 
 
