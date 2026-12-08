@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
@@ -72,10 +73,13 @@ type Engine struct {
 	// has not changed is not parsed again every minute. Loop goroutine only.
 	parsed map[int]parsed_feed
 
-	runMu  sync.Mutex // guards cancel and the Start/Stop lifecycle
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	wake   chan struct{} // nudges the loop to re-evaluate its sleep
+	// refresh_open is true while the loop runs and can answer a Refresh.
+	// Guarded by refresh_mu.
+	refresh_open bool
+	runMu        sync.Mutex // guards cancel and the Start/Stop lifecycle
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	wake         chan struct{} // nudges the loop to re-evaluate its sleep
 	// webhooks sends webhook bodies in the background while the engine runs;
 	// nil otherwise. See webhook_sender.
 	webhooks atomic.Pointer[webhook_sender]
@@ -86,13 +90,14 @@ type Engine struct {
 	refresh_mu      sync.Mutex
 	refresh_waiters []chan struct{} // closed when the next fetch finishes; see Refresh
 
-	pause_mu      sync.Mutex
-	pause_until   time.Time // zero = not paused; PausedIndefinitely = until resumed
-	pause_file    string    // path for persistent pause state; "" = no persistence
-	snoozeMu      sync.Mutex
-	snoozed       map[string]time.Time // Meeting.Key() → remind again at
-	snooze_file   string               // path for persistent snooze state; "" = no persistence
-	agendaSentDay int                  // day-of-year when daily agenda was last sent
+	pause_mu       sync.Mutex
+	pause_until    time.Time  // zero = not paused; PausedIndefinitely = until resumed
+	pause_file     string     // path for persistent pause state; "" = no persistence
+	snooze_save_mu sync.Mutex // orders snooze file writes
+	snoozeMu       sync.Mutex
+	snoozed        map[string]time.Time // Meeting.Key() → remind again at
+	snooze_file    string               // path for persistent snooze state; "" = no persistence
+	agendaSentDay  int                  // day-of-year when daily agenda was last sent
 	// now_fn is the wall clock the engine reasons with; tests replace it to
 	// make the clock jump the way a machine waking from sleep does.
 	now_fn func() time.Time
@@ -148,6 +153,9 @@ func (e *Engine) Start() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
+	e.refresh_mu.Lock()
+	e.refresh_open = true
+	e.refresh_mu.Unlock()
 	// The sender does not use ctx: its sends must outlive the run, which
 	// Stop ends before it gives the queues their grace (#193).
 	e.webhooks.Store(new_webhook_sender(context.Background()))
@@ -174,6 +182,11 @@ func (e *Engine) Stop() {
 	if e.cancel == nil {
 		return
 	}
+	// From here a Refresh has nothing to wait for. A waiter added before
+	// this is closed by the run loop as it exits.
+	e.refresh_mu.Lock()
+	e.refresh_open = false
+	e.refresh_mu.Unlock()
 	// End the run first: no more alerts are dispatched, so the queues can
 	// only shrink from here.
 	e.cancel()
@@ -325,6 +338,11 @@ func (e *Engine) save_snooze() {
 	if e.snooze_file == "" {
 		return
 	}
+	// Marshal and write under one lock, so two saves cannot land in the
+	// wrong order and leave the older map on disk (#207). snoozeMu is not
+	// held across the write: dispatch reads the map.
+	e.snooze_save_mu.Lock()
+	defer e.snooze_save_mu.Unlock()
 	e.snoozeMu.Lock()
 	data, err := json.Marshal(e.snoozed)
 	e.snoozeMu.Unlock()
@@ -332,7 +350,7 @@ func (e *Engine) save_snooze() {
 		log.Printf("snooze marshal: %v", err)
 		return
 	}
-	if err = os.WriteFile(e.snooze_file, data, 0o600); err != nil {
+	if err = atomicfile.WriteFile(e.snooze_file, data, 0o600); err != nil {
 		log.Printf("snooze save: %v", err)
 	}
 }
@@ -381,6 +399,16 @@ func (e *Engine) run(ctx context.Context) {
 func (e *Engine) tick(ctx context.Context) {
 	waiters := e.take_refresh_waiters()
 	defer close_all(waiters)
+
+	// Reminders that are already due go out from the last good copy before
+	// any network call, so a feed server that never answers cannot make
+	// them late (#194).
+	if before := e.UpcomingMeetings(); len(before) > 0 {
+		now := e.Now()
+		e.clear_expired_pause(now)
+		e.fire_due(ctx, before, now)
+	}
+
 	e.setStatus(StatusFetching, nil)
 
 	meetings, err := e.fetchAll(ctx)
@@ -410,13 +438,18 @@ func (e *Engine) tick(ctx context.Context) {
 	for _, c := range changes {
 		e.dispatch_change(ctx, c, now)
 	}
-	reminders := calendar.PendingReminders(meetings, now, e.settings, e.state.HasSent)
-	e.dispatch_all(ctx, reminders)
-	e.fire_expired_snoozes(ctx, meetings, now)
+	e.fire_due(ctx, meetings, now)
 
 	if err = e.state.Prune(now); err != nil {
 		log.Printf("state prune: %v", err)
 	}
+}
+
+// fire_due sends the reminders and expired snoozes due at now.
+func (e *Engine) fire_due(ctx context.Context, meetings []calendar.Meeting, now time.Time) {
+	reminders := calendar.PendingReminders(meetings, now, e.settings, e.state.HasSent)
+	e.dispatch_all(ctx, reminders)
+	e.fire_expired_snoozes(ctx, meetings, now)
 }
 
 // fetchAll refreshes every calendar. A calendar that fails keeps its
@@ -426,8 +459,18 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 	if len(e.by_calendar) != len(e.settings.Calendars) {
 		e.by_calendar = make([][]calendar.Meeting, len(e.settings.Calendars))
 	}
-	var first_err error
-	for i, cal := range e.settings.Calendars {
+	// Feeds are fetched side by side, so one slow server does not hold up
+	// the others (#194). Each goroutine only reads e.parsed; the results are
+	// stored afterwards on this goroutine.
+	type fetched struct {
+		meetings []calendar.Meeting
+		entry    parsed_feed
+		err      error
+	}
+	cals := e.settings.Calendars
+	results := make([]fetched, len(cals))
+	var wg sync.WaitGroup
+	for i, cal := range cals {
 		var auth *calendar.FetchAuth
 		if cal.BearerToken != "" || cal.Username != "" {
 			auth = &calendar.FetchAuth{
@@ -436,15 +479,31 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 				Password:    cal.Password,
 			}
 		}
-		meetings, err := e.fetch_one(ctx, cal, auth, i)
-		if err != nil {
+		prev, had := e.parsed[i]
+		wg.Add(1)
+		go func(i int, cal config.CalendarConfig, auth *calendar.FetchAuth, prev parsed_feed, had bool) {
+			defer wg.Done()
+			m, entry, err := e.fetch_feed(ctx, cal, auth, i, prev, had)
+			results[i] = fetched{meetings: m, entry: entry, err: err}
+		}(i, cal, auth, prev, had)
+	}
+	wg.Wait()
+
+	var first_err error
+	for i, cal := range cals {
+		r := results[i]
+		if r.err != nil {
 			if first_err == nil {
-				first_err = fmt.Errorf("%s: %w", calendar_label(cal, i), err)
+				first_err = fmt.Errorf("%s: %w", calendar_label(cal, i), r.err)
 			}
 			continue
 		}
-		e.by_calendar[i] = meetings
-		e.compare_calendar(i, cal, meetings, e.Now())
+		if e.parsed == nil {
+			e.parsed = map[int]parsed_feed{}
+		}
+		e.parsed[i] = r.entry
+		e.by_calendar[i] = r.meetings
+		e.compare_calendar(i, cal, r.meetings, e.Now())
 	}
 	e.forget_removed_calendars()
 	e.save_snapshots()
@@ -459,39 +518,65 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 
 // parsed_feed is one calendar's parse, valid for the same body and settings.
 type parsed_feed struct {
-	key       string // calendar_fingerprint + body hash
-	parsed_at time.Time
-	meetings  []calendar.Meeting
+	key         string // calendar_fingerprint + body hash
+	fingerprint string // calendar_fingerprint alone: validators belong to it
+	validators  calendar.Validators
+	parsed_at   time.Time
+	meetings    []calendar.Meeting
 }
 
 // reparse_after bounds how long a parse is reused: recurrences are expanded
 // relative to now, so even an unchanged feed is expanded again now and then.
 const reparse_after = time.Hour
 
+// fetch_one is fetch_feed for one calendar, keeping its parse in e.parsed.
+// Loop goroutine only.
 func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int) ([]calendar.Meeting, error) {
-	// calendar.Fetch already strips the URL from its errors.
-	data, err := calendar.Fetch(ctx, cal.URL, auth)
+	prev, had := e.parsed[idx]
+	meetings, entry, err := e.fetch_feed(ctx, cal, auth, idx, prev, had)
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(data)
-	key := calendar_fingerprint(cal) + hex.EncodeToString(sum[:])
+	if e.parsed == nil {
+		e.parsed = map[int]parsed_feed{}
+	}
+	e.parsed[idx] = entry
+	return meetings, nil
+}
+
+// fetch_feed downloads and parses one calendar. It must not touch engine
+// state that other goroutines write: prev is this calendar's cached parse.
+// The feed is requested conditionally while the cached parse is still fresh;
+// a 304 answer reuses it without a download.
+func (e *Engine) fetch_feed(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int, prev parsed_feed, had bool) ([]calendar.Meeting, parsed_feed, error) {
+	fp := calendar_fingerprint(cal)
 	now := e.Now()
-	if prev, ok := e.parsed[idx]; ok && prev.key == key && now.Sub(prev.parsed_at) < reparse_after {
-		return prev.meetings, nil
+	var send calendar.Validators
+	if had && prev.fingerprint == fp && now.Sub(prev.parsed_at) < reparse_after {
+		send = prev.validators
+	}
+	// calendar.Fetch already strips the URL from its errors.
+	data, validators, not_modified, err := calendar.FetchConditional(ctx, cal.URL, auth, send)
+	if err != nil {
+		return nil, parsed_feed{}, err
+	}
+	if not_modified {
+		return prev.meetings, prev, nil
+	}
+	sum := sha256.Sum256(data)
+	key := fp + hex.EncodeToString(sum[:])
+	if had && prev.key == key && now.Sub(prev.parsed_at) < reparse_after {
+		prev.validators = validators
+		return prev.meetings, prev, nil
 	}
 	// Recurrences are expanded only over the window the engine keeps (#91);
 	// trim_window still drops single events outside it.
 	meetings, err := calendar.ParseWindow(data, idx, e.Location(), now.Add(-keep_past), now.Add(keep_ahead))
 	if err != nil {
-		return nil, fmt.Errorf("parse failed: %w", err)
+		return nil, parsed_feed{}, fmt.Errorf("parse failed: %w", err)
 	}
 	meetings = trim_window(calendar.ApplyFreeBusy(meetings, cal, idx), now)
-	if e.parsed == nil {
-		e.parsed = map[int]parsed_feed{}
-	}
-	e.parsed[idx] = parsed_feed{key: key, parsed_at: now, meetings: meetings}
-	return meetings, nil
+	return meetings, parsed_feed{key: key, fingerprint: fp, validators: validators, parsed_at: now, meetings: meetings}, nil
 }
 
 // keep_past and keep_ahead bound the meetings the engine holds. Recurrences
@@ -614,8 +699,14 @@ func (e *Engine) deliver(ctx context.Context, a calendar.Alert) {
 func (e *Engine) next_snooze_expiry() (time.Time, bool) {
 	e.snoozeMu.Lock()
 	defer e.snoozeMu.Unlock()
+	// A snooze that has run out but was kept (see fire_expired_snoozes) is
+	// looked at on every check; it must not wake the loop in a busy cycle.
+	now := e.Now()
 	var earliest time.Time
 	for _, until := range e.snoozed {
+		if !until.After(now) {
+			continue
+		}
 		if earliest.IsZero() || until.Before(earliest) {
 			earliest = until
 		}
@@ -625,16 +716,29 @@ func (e *Engine) next_snooze_expiry() (time.Time, bool) {
 
 // fire_expired_snoozes re-announces every meeting whose snooze has run out.
 func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.Meeting, now time.Time) {
+	known := make(map[string]bool, len(meetings))
+	for _, m := range meetings {
+		known[m.Key()] = true
+	}
 	var expired []string
+	dropped := false
 	e.snoozeMu.Lock()
 	for key, until := range e.snoozed {
-		if !until.After(now) {
-			expired = append(expired, key)
-			delete(e.snoozed, key)
+		if until.After(now) {
+			continue
 		}
+		// A meeting missing from the data, after a restart with the feed
+		// unreachable, may be back at the next check: keep its snooze for
+		// as long as meetings are held (#207).
+		if !known[key] && now.Sub(until) < keep_past {
+			continue
+		}
+		expired = append(expired, key)
+		delete(e.snoozed, key)
+		dropped = true
 	}
 	e.snoozeMu.Unlock()
-	if len(expired) == 0 {
+	if !dropped {
 		return
 	}
 	e.save_snooze()

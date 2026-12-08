@@ -1,10 +1,13 @@
 package calendar
 
 import (
+	"bytes"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -473,5 +476,27 @@ func TestState_SaveError_WriteFileFails(t *testing.T) {
 
 	if err := s.save(); err == nil {
 		t.Error("expected error when write is blocked by permissions, got nil")
+	}
+}
+
+func TestLoadState_CorruptFileIsLoggedAndSetAside(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, StateFileName)
+	if err := os.WriteFile(path, []byte("{nope"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+
+	s, err := LoadState(dir)
+	if err != nil || s.HasSent("x", 5) {
+		t.Fatalf("state: %v", err)
+	}
+	if !strings.Contains(buf.String(), "unreadable") {
+		t.Errorf("reset was not logged: %q", buf.String())
+	}
+	if _, err = os.Stat(path + ".corrupt"); err != nil {
+		t.Errorf("corrupt file was not kept: %v", err)
 	}
 }

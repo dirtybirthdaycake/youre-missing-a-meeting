@@ -96,7 +96,7 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 	url_area := w.NewVStack(0)
 	show_url_area := func() {
 		if wh.Format == config.FormatApprise {
-			url_area.Objects = []fyne.CanvasObject{new_apprise_editor(wh, func() { s.hook_changed(i) }, s.pane_host.Refresh).object()}
+			url_area.Objects = []fyne.CanvasObject{new_apprise_editor(wh, func() { s.hook_changed(i) }, s.relayout).object()}
 		} else {
 			if url_entry.Text != wh.URL {
 				url_entry.SetText(wh.URL)
@@ -126,7 +126,7 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 			if was_apprise != (wh.Format == config.FormatApprise) {
 				show_url_area()
 				url_area.Refresh()
-				s.pane_host.Refresh()
+				s.relayout()
 			}
 			s.hook_changed(i)
 		}
@@ -173,7 +173,7 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 		} else {
 			headers_box.Hide()
 		}
-		s.pane_host.Refresh()
+		s.relayout()
 	})
 
 	result := w.NewStyledText("", theme.TextCaption, theme.ColorOk)

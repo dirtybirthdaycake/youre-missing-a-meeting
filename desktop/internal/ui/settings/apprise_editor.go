@@ -30,6 +30,11 @@ type apprise_editor struct {
 	in      apprise_catalog.Input
 	filter  string
 	syncing bool // the raw entry is being set from the form
+	// form_syncing is set while the form's inputs are being set from the raw
+	// entry, so their change handlers do not write the URL back.
+	form_syncing bool
+	// setters set each form input by field name without rebuilding the form.
+	setters map[string]func(string)
 
 	root      *fyne.Container
 	picker    *fyne.Container
@@ -116,9 +121,34 @@ func (e *apprise_editor) raw_changed(v string) {
 	}
 	e.wh.URL = strings.TrimSpace(v)
 	e.raw_field.set_error(apprise_url_message(e.wh.URL))
+	before := e.svc_id
 	e.select_from_url(e.wh.URL)
-	e.render()
+	if e.svc_id == before && e.svc_id != "" && e.cat != nil {
+		// Same service: set the inputs in place. Rebuilding the picker and
+		// form on every keystroke made Fyne measure and draw them all
+		// again (#202).
+		e.sync_form()
+	} else {
+		e.render()
+	}
 	e.changed()
+}
+
+// sync_form sets the form's inputs from e.in without rebuilding them.
+func (e *apprise_editor) sync_form() {
+	svc, ok := e.service()
+	if !ok {
+		e.render()
+		return
+	}
+	e.form_syncing = true
+	for _, row := range build_form_rows(svc, e.in.Values) {
+		if set := e.setters[row.Field.Name]; set != nil {
+			set(row.Value)
+		}
+	}
+	e.form_syncing = false
+	e.show_result(svc, false)
 }
 
 // render redraws the picker and the form for the current selection.
@@ -219,6 +249,7 @@ func (e *apprise_editor) form_objects(svc apprise_catalog.Service) []fyne.Canvas
 	}
 
 	e.notes = map[string]*w.Text{}
+	e.setters = map[string]func(string){}
 	for _, row := range build_form_rows(svc, e.in.Values) {
 		objs = append(objs, e.field_object(row))
 	}
@@ -236,6 +267,9 @@ func (e *apprise_editor) form_objects(svc apprise_catalog.Service) []fyne.Canvas
 func (e *apprise_editor) field_object(row form_row) fyne.CanvasObject {
 	name := row.Field.Name
 	set := func(v string) {
+		if e.form_syncing {
+			return
+		}
 		if e.in.Values == nil {
 			e.in.Values = map[string]string{}
 		}
@@ -252,10 +286,15 @@ func (e *apprise_editor) field_object(row form_row) fyne.CanvasObject {
 		sel.SetSelected(row.Value)
 		sel.OnChanged = set
 		input = sel
+		e.setters[name] = func(v string) { sel.SetSelected(v) }
 	case row.Field.Secret:
-		input = new_password(row.Value, row.Placeholder, set)
+		pw := new_password(row.Value, row.Placeholder, set)
+		input = pw
+		e.setters[name] = func(v string) { pw.SetText(v) }
 	default:
-		input = mono(new_entry(row.Value, row.Placeholder, true, set))
+		entry := new_entry(row.Value, row.Placeholder, true, set)
+		input = mono(entry)
+		e.setters[name] = func(v string) { entry.SetText(v) }
 	}
 	f := new_field(row.Label, input)
 	if row.Field.Help != "" {

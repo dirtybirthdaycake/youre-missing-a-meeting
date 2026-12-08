@@ -4,8 +4,10 @@
 package popover
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"image/color"
-
 	"strconv"
 	"time"
 
@@ -98,6 +100,9 @@ type Popover struct {
 	// engine_fetching follows the engine's own scheduled fetches.
 	fetching        bool
 	engine_fetching bool
+	// last_sig is the signature of what the panel last showed; see
+	// UpdateIfChanged.
+	last_sig string
 }
 
 // New builds the popover.
@@ -188,8 +193,44 @@ func (p *Popover) style_hero(m calendar.Meeting, now time.Time) {
 	p.count.SetToken(theme.ColorFg)
 }
 
+// signature is a digest of everything Update draws, other than the countdown
+// that Tick keeps current. The time counts by the minute: the agenda's
+// relative times change at that pace.
+func (p *Popover) signature() string {
+	now := p.opts.Now()
+	h := sha256.New()
+	fmt.Fprintf(h, "%d|", now.Unix()/60)
+	for _, m := range p.opts.Source.UpcomingMeetings() {
+		fmt.Fprintf(h, "%+v|", m)
+	}
+	st, err := p.opts.Source.Status()
+	fmt.Fprintf(h, "%v|%v|%v|", st, err, p.opts.Source.PausedUntil().UnixNano())
+	if p.opts.UpdateVersion != nil {
+		fmt.Fprintf(h, "%s|", p.opts.UpdateVersion())
+	}
+	if p.opts.UpdateReady != nil {
+		fmt.Fprintf(h, "%v|", p.opts.UpdateReady())
+	}
+	for i, c := range p.calendars() {
+		fmt.Fprintf(h, "%s|%v|", c.Name, p.opts.Source.CalendarMuted(i))
+	}
+	fmt.Fprintf(h, "%s|%v|%v|%v|%d|%d", p.toast, p.fetching, p.engine_fetching, p.later_open, p.choice, p.snooze_mins)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// UpdateIfChanged is Update for the periodic refresh: it leaves the panel
+// alone when nothing it shows has changed, so hover state is not reset and a
+// click at that instant is not dropped (#205).
+func (p *Popover) UpdateIfChanged() {
+	if p.signature() == p.last_sig {
+		return
+	}
+	p.Update()
+}
+
 // Update rebuilds the whole panel from the engine's current state.
 func (p *Popover) Update() {
+	p.last_sig = p.signature()
 	now := p.opts.Now()
 	all := p.opts.Source.UpcomingMeetings()
 	a := build_agenda(all, now)

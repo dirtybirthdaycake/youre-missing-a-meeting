@@ -418,6 +418,21 @@ func NewCalendarPill(label string, active bool, changed func(bool)) *CalendarPil
 	return p
 }
 
+// MaxPillRunes is the longest calendar name a pill shows in full; a longer
+// one is cut with an ellipsis so it cannot widen the popover (#205).
+const MaxPillRunes = 24
+
+// ShortName cuts s to at most max runes, ending in an ellipsis when it cut.
+func ShortName(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max || max < 2 {
+		return s
+	}
+	return string(r[:max-1]) + "…"
+}
+
+func (p *CalendarPill) shown() string { return ShortName(p.Label, MaxPillRunes) }
+
 func (p *CalendarPill) Tapped(*fyne.PointEvent) {
 	p.Active = !p.Active
 	p.Refresh()
@@ -436,7 +451,7 @@ func (p *CalendarPill) CreateRenderer() fyne.WidgetRenderer {
 	strike.StrokeWidth = 1
 	r := &fn_renderer{objects: []fyne.CanvasObject{bg, dot, label, strike}}
 	r.refresh = func() {
-		label.Text = p.Label
+		label.Text = p.shown()
 		bg.FillColor = col(theme.ColorSurface)
 		bg.StrokeColor = col(theme.ColorLine)
 		if p.hovered {
@@ -456,14 +471,14 @@ func (p *CalendarPill) CreateRenderer() fyne.WidgetRenderer {
 		strike.StrokeColor = col(theme.ColorFg3)
 	}
 	r.min = func() fyne.Size {
-		ts := fyne.MeasureText(p.Label, theme.TextSmall, fyne.TextStyle{})
+		ts := fyne.MeasureText(p.shown(), theme.TextSmall, fyne.TextStyle{})
 		return fyne.NewSize(8+8+6+ts.Width+10, theme.HeightChip)
 	}
 	r.layout = func(s fyne.Size) {
 		bg.Resize(s)
 		dot.Resize(fyne.NewSize(8, 8))
 		dot.Move(fyne.NewPos(8, (s.Height-8)/2))
-		ts := fyne.MeasureText(p.Label, theme.TextSmall, fyne.TextStyle{})
+		ts := fyne.MeasureText(p.shown(), theme.TextSmall, fyne.TextStyle{})
 		label.Resize(ts)
 		label.Move(fyne.NewPos(22, (s.Height-ts.Height)/2))
 		y := s.Height/2 + 1

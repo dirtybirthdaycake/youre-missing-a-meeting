@@ -92,7 +92,11 @@ cosign verify-blob ymm_vX.Y.Z_SHA256SUMS \
 sha256sum --check --ignore-missing ymm_vX.Y.Z_SHA256SUMS
 ```
 
-> **macOS note:** the app is not yet code-signed. The first time, right-click the app and choose **Open**, then confirm.
+> **macOS note:** the app is signed ad hoc but not notarized, so macOS blocks it the first time. On macOS 15 and later, right-click then **Open** no longer works. Open the app once, dismiss the warning, then go to **System Settings > Privacy & Security**, scroll to the message about "YoureMissingAMeeting" and choose **Open Anyway**. Or remove the quarantine flag in a terminal:
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/YoureMissingAMeeting.app
+> ```
 
 Do not want to install anything at all? Deploy the [Cloudflare Worker](hosted/cloudflare-worker/README.md) to your own free Cloudflare account and get reminders on your phone through ntfy, with nothing running on your computer.
 

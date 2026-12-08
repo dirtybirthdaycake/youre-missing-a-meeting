@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"time"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 )
 
 // pause_file_name is the file, next to the snooze file, that holds the pause.
@@ -132,7 +134,7 @@ func (e *Engine) save_pause() {
 		log.Printf("pause marshal: %v", err)
 		return
 	}
-	if err = os.WriteFile(e.pause_file, data, 0o600); err != nil {
+	if err = atomicfile.WriteFile(e.pause_file, data, 0o600); err != nil {
 		log.Printf("pause save: %v", err)
 	}
 }

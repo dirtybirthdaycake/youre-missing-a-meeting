@@ -25,7 +25,7 @@ func new_agenda_row(when, title, cal string, on_join func()) *agenda_row {
 	r := &agenda_row{
 		when:  w.NewStyledText(when, theme.TextSmall, theme.ColorFg2),
 		title: w.NewText(title),
-		cal:   w.NewStyledText(cal, theme.TextCaption, theme.ColorFg3),
+		cal:   w.NewStyledText(w.ShortName(cal, agenda_cal_runes), theme.TextCaption, theme.ColorFg3),
 	}
 	r.when.Mono = true
 	r.title.Ellipsis = true
@@ -54,6 +54,10 @@ func (r *agenda_row) MouseOut() {
 	}
 	r.Refresh()
 }
+
+// agenda_cal_runes caps the calendar name beside a title, so a long name
+// cannot push the Join button or squeeze the title out (#205).
+const agenda_cal_runes = 18
 
 const (
 	agenda_time_col = 52

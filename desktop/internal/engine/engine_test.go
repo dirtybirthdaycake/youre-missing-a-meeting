@@ -139,7 +139,7 @@ func TestSnooze_ExpiredEntryRemovedWhenFired(t *testing.T) {
 
 	// Insert an already-expired entry directly.
 	e.snoozeMu.Lock()
-	e.snoozed["uid-expired"] = time.Now().Add(-1 * time.Minute)
+	e.snoozed["uid-expired"] = time.Now().Add(-keep_past - time.Hour)
 	e.snoozeMu.Unlock()
 
 	e.Snooze("uid-fresh", 5*time.Minute)

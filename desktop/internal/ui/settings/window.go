@@ -69,13 +69,18 @@ type state struct {
 
 	pane      string
 	pane_host *fyne.Container
-	sidebar   map[string]*w.SidebarItem
-	builders  map[string]func() fyne.CanvasObject
+	// pane_scroll is the current pane's scroll container; rebuild_pane
+	// copies its offset to the new one.
+	pane_scroll *container.Scroll
+	pane_gate   *w.RefreshGate
+	sidebar     map[string]*w.SidebarItem
+	builders    map[string]func() fyne.CanvasObject
 
 	// open_cals and open_hooks remember which rows are expanded.
 	open_cals  map[int]bool
 	open_hooks map[int]bool
 	undo       *undo_entry
+	undo_obj   *fyne.Container // the bar showing undo, while it is on screen
 	// cal_hooks and hook_hooks refresh a row header after an edit.
 	cal_hooks  map[int]func()
 	hook_hooks map[int]func()
@@ -124,8 +129,16 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 		extras.Navigator.show = s.show_pane
 	}
 	win.SetCloseIntercept(s.request_close)
+	// Fyne's Quit (the tray's Quit item) stops the app without closing its
+	// windows, so SetOnClosed never runs. Save what is pending here, and wait
+	// for a save already running, before the process ends (#205).
+	a.Lifecycle().SetOnStopped(func() {
+		s.saver.flush()
+		s.saver.wait()
+	})
 	win.SetOnClosed(func() {
 		s.saver.flush()
+		a.Lifecycle().SetOnStopped(nil)
 		stop_updates()
 		if extras.Navigator != nil {
 			extras.Navigator.show = nil
@@ -187,16 +200,37 @@ func (s *state) show_pane(name string) {
 	for n, item := range s.sidebar {
 		item.SetCurrent(n == name)
 	}
+	s.pane_scroll = nil // a pane that is opened starts at the top
 	s.rebuild_pane()
 }
 
 // rebuild_pane redraws the current pane after a structural change (an item
 // added, removed or restored). Typing never rebuilds, so focus is kept.
+// The scroll position is kept, so the pane does not jump to the top (#205).
 func (s *state) rebuild_pane() {
 	content := s.builders[s.pane]()
-	scroll := container.NewVScroll(w.Inset(content, 16, 18, 20, 18))
+	gate := w.NewRefreshGate(w.Inset(content, 16, 18, 20, 18))
+	scroll := container.NewVScroll(gate)
+	s.pane_gate = gate
+	if old := s.pane_scroll; old != nil {
+		offset := old.Offset
+		scroll.Resize(old.Size())
+		scroll.Offset = offset
+	}
+	s.pane_scroll = scroll
 	s.pane_host.Objects = []fyne.CanvasObject{scroll}
 	s.pane_host.Refresh()
+}
+
+// relayout lays the current pane out again after a child was hidden or shown,
+// without building it anew.
+func (s *state) relayout() {
+	if s.pane_gate == nil || s.pane_scroll == nil {
+		return
+	}
+	// The scroll's Refresh updates its bars and then refreshes its content,
+	// which the gate keeps from reaching every widget.
+	s.pane_gate.Light(s.pane_scroll.Refresh)
 }
 
 func (s *state) build_sidebar(indicator *w.SavedIndicator) fyne.CanvasObject {
@@ -301,8 +335,9 @@ type saver struct {
 	blocked string
 	seq     int // numbers each save in the order it was made (Fyne goroutine)
 
-	save_mu sync.Mutex // serialises on_save calls
-	written int        // seq of the newest save handed to on_save; guarded by save_mu
+	inflight sync.WaitGroup // saves handed to run_async whose on_save has not returned
+	save_mu  sync.Mutex     // serialises on_save calls
+	written  int            // seq of the newest save handed to on_save; guarded by save_mu
 }
 
 func new_saver(on_save OnSaveFunc, indicator *w.SavedIndicator, snapshot func() config.Settings) *saver {
@@ -341,6 +376,7 @@ func (sv *saver) save_now() {
 	sv.seq++
 	seq := sv.seq
 	on_ui := run_on_ui // read on the UI goroutine, not from the save goroutine
+	sv.inflight.Add(1)
 	run_async(func() {
 		// Go mutexes are not FIFO: when saves queue behind a slow one they
 		// can take the lock in any order, so drop any save older than the
@@ -348,11 +384,13 @@ func (sv *saver) save_now() {
 		sv.save_mu.Lock()
 		if seq < sv.written {
 			sv.save_mu.Unlock()
+			sv.inflight.Done()
 			return // the newer save reports the outcome
 		}
 		sv.written = seq
 		err := sv.on_save(cfg)
 		sv.save_mu.Unlock()
+		sv.inflight.Done()
 		on_ui(func() {
 			if sv.pending {
 				return // a newer change is on its way
@@ -370,6 +408,11 @@ func (sv *saver) save_now() {
 func (sv *saver) flush() {
 	sv.gen++ // a debounce still in flight has nothing left to do
 	sv.save_now()
+}
+
+// wait blocks until every save handed out so far has returned from on_save.
+func (sv *saver) wait() {
+	sv.inflight.Wait()
 }
 
 // friendly_error shortens an error for the sidebar.

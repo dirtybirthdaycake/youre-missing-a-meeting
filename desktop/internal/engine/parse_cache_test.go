@@ -120,3 +120,96 @@ func TestFetchOne_ExpandsOnlyKeptWindow(t *testing.T) {
 		t.Errorf("kept %d occurrences, want about 46", n)
 	}
 }
+
+func TestFetchOne_SendsValidatorsAndTreats304AsUnchanged(t *testing.T) {
+	var full, conditional int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			atomic.AddInt32(&conditional, 1)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		atomic.AddInt32(&full, 1)
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = w.Write([]byte(ics_with_meeting_in(30 * time.Minute)))
+	}))
+	defer srv.Close()
+
+	e := &Engine{}
+	cal := config.CalendarConfig{URL: srv.URL}
+	first, err := e.fetch_one(context.Background(), cal, nil, 0)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first fetch: %v %v", first, err)
+	}
+	again, err := e.fetch_one(context.Background(), cal, nil, 0)
+	if err != nil || len(again) != 1 || &again[0] != &first[0] {
+		t.Fatalf("304 should reuse the parse: %v %v", again, err)
+	}
+	if atomic.LoadInt32(&full) != 1 || atomic.LoadInt32(&conditional) != 1 {
+		t.Errorf("full=%d conditional=%d, want 1 and 1", full, conditional)
+	}
+
+	// A stale parse is fetched in full again rather than reused on a 304.
+	p := e.parsed[0]
+	p.parsed_at = time.Now().Add(-2 * reparse_after)
+	e.parsed[0] = p
+	if _, err := e.fetch_one(context.Background(), cal, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if atomic.LoadInt32(&full) != 2 {
+		t.Errorf("stale parse: full=%d, want 2", full)
+	}
+}
+
+// A feed server that never answers must not hold back a reminder that is due
+// from the last good copy (#194).
+func TestTick_DueReminderDoesNotWaitForFeed(t *testing.T) {
+	var hang atomic.Bool
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hang.Load() {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			return
+		}
+		_, _ = w.Write([]byte(ics_with_meeting_in(2 * time.Minute)))
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	s, _ := calendar.LoadState(t.TempDir())
+	settings := config.Settings{
+		CheckIntervalSeconds: 60,
+		DesktopNotifications: true,
+		LateWindowMinutes:    2,
+		Calendars:            []config.CalendarConfig{{URL: srv.URL, ReminderMinutes: []int{5}}},
+	}
+	sent := make(chan struct{}, 4)
+	e := New(settings, s, func(title, body string) { sent <- struct{}{} }, "")
+
+	// Seed the last good copy without sending anything: the reminder is
+	// marked as due but the first tick has not run yet.
+	meetings, err := e.fetchAll(context.Background())
+	if err != nil || len(meetings) != 1 {
+		t.Fatalf("seed fetch: %v %v", meetings, err)
+	}
+	e.meetingsMu.Lock()
+	e.meetings = meetings
+	e.meetingsMu.Unlock()
+
+	hang.Store(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { e.tick(ctx); close(done) }()
+
+	select {
+	case <-sent:
+	case <-time.After(time.Second):
+		t.Fatal("reminder was held back by a feed that never answers")
+	}
+	cancel()
+	<-done
+}

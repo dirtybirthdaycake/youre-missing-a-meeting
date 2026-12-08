@@ -3,11 +3,18 @@ package engine
 // Refresh asks the engine to fetch every calendar now instead of waiting for
 // the next scheduled check. It returns at once with a channel that is closed
 // when a fetch that started after this call has finished (successfully or
-// not; Status says which), or when the engine stops. Callers that only want
+// not; Status says which), or when the engine stops. An engine that is not
+// running (settings invalid, not started) returns a closed channel, so a
+// caller that waits is never left hanging. Callers that only want
 // to trigger a fetch can ignore the channel.
 func (e *Engine) Refresh() <-chan struct{} {
 	done := make(chan struct{})
 	e.refresh_mu.Lock()
+	if !e.refresh_open {
+		e.refresh_mu.Unlock()
+		close(done)
+		return done
+	}
 	e.refresh_waiters = append(e.refresh_waiters, done)
 	e.refresh_mu.Unlock()
 	e.poke()

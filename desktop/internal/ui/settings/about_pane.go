@@ -64,7 +64,10 @@ func plain_version(tag string) string {
 
 func (s *state) open_link(raw string) {
 	if u, ok := openurl.Parse(raw); ok {
-		_ = s.app.OpenURL(u)
+		// On Windows OpenURL runs rundll32 and waits for it, which would
+		// freeze the window (#205).
+		app := s.app
+		go func() { _ = app.OpenURL(u) }()
 	}
 }
 

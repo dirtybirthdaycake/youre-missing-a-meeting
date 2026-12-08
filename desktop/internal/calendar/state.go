@@ -3,10 +3,13 @@ package calendar
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 )
 
 // StateFileName is the name of the sent-reminder log in the state directory.
@@ -50,8 +53,12 @@ func LoadState(dir string) (*State, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read state: %w", err)
 	}
-	if err = json.Unmarshal(data, &s.entries); err != nil {
-		// Corrupt file: start fresh rather than crash.
+	if err = json.Unmarshal(data, &s.entries); err != nil || s.entries == nil {
+		// Corrupt file (or a bare null): start fresh rather than crash. The
+		// reminders still inside the late window will be sent once more, so
+		// say so (#207), and keep the bad file for inspection.
+		log.Printf("state file %s is unreadable (%v): starting with no sent reminders", s.path, err)
+		_ = os.Rename(s.path, s.path+".corrupt")
 		s.entries = map[string]stateEntry{}
 	}
 	s.prune(time.Now())
@@ -143,11 +150,7 @@ func (s *State) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err = os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return atomicfile.WriteFile(s.path, data, 0o600)
 }
 
 func stateKey(uid string, minutesBefore int) string {

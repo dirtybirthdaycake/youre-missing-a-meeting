@@ -42,10 +42,13 @@ done:
   Call wait_for_app_to_quit
 FunctionEnd
 
+; The running-app check is used by the installer and, with the "un." prefix
+; NSIS requires, by the uninstaller. verb is the word for the message.
+!macro app_running_funcs un verb
 ; Sets $R0 to 1 if ymm is running, else 0. A running copy holds the
 ; single-instance mutex; the file check also catches a copy that has just
 ; released it but not yet exited, and builds from before the mutex existed.
-Function is_app_running
+Function ${un}is_app_running
   StrCpy $R0 0
   System::Call 'kernel32::OpenMutexW(i ${SYNCHRONIZE}, i 0, w "${INSTANCE_MUTEX}") p .R1'
   IntPtrCmp $R1 0 file_check
@@ -68,10 +71,10 @@ FunctionEnd
 ; Stops the installer from failing to replace ymm.exe while ymm is running.
 ; The in-app updater quits before starting the installer, so give a copy
 ; that is shutting down a few seconds before asking the user.
-Function wait_for_app_to_quit
+Function ${un}wait_for_app_to_quit
   StrCpy $R2 0
 wait:
-  Call is_app_running
+  Call ${un}is_app_running
   StrCmp $R0 0 done
   IntCmp $R2 20 ask
   Sleep 250
@@ -79,14 +82,17 @@ wait:
   Goto wait
 ask:
   MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
-    "${APP_NAME} is running, so it can't be updated.$\r$\n$\r$\nQuit it from its icon in the notification area (right-click, then Quit), then click Retry." \
+    "${APP_NAME} is running, so it can't be ${verb}.$\r$\n$\r$\nQuit it from its icon in the notification area (right-click, then Quit), then click Retry." \
     /SD IDCANCEL IDRETRY retry
   Quit
 retry:
-  Call is_app_running
+  Call ${un}is_app_running
   StrCmp $R0 1 ask
 done:
 FunctionEnd
+!macroend
+!insertmacro app_running_funcs "" "updated"
+!insertmacro app_running_funcs "un." "uninstalled"
 
 ; Runs after the new files are in place.
 Function migrate_legacy_install
@@ -156,6 +162,11 @@ Section "Install"
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
 SectionEnd
 
+Function un.onInit
+  ; Deleting ymm.exe fails while it runs (#210).
+  Call un.wait_for_app_to_quit
+FunctionEnd
+
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\uninstall.exe"
@@ -175,4 +186,9 @@ Section "Uninstall"
 
   DeleteRegKey HKLM "${UNINSTALL_REG_KEY}"
   DeleteRegKey HKLM "${APP_REG_KEY}"
+
+  ; Start at login lives in the current user's Run key; do not leave an
+  ; entry that points at a file that is gone (#210). Best effort: when the
+  ; uninstaller runs elevated as another account, that is not this user's key.
+  DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
 SectionEnd

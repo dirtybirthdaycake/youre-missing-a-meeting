@@ -166,7 +166,14 @@ func (s *state) offer_undo_entry(entry *undo_entry) {
 		on_ui(func() {
 			if s.undo == entry {
 				s.undo = nil
-				s.rebuild_pane()
+				// Only the bar goes: rebuilding the pane would drop focus,
+				// scroll to the top and revert a half-typed value (#205).
+				if bar := s.undo_obj; bar != nil {
+					bar.Objects = nil
+					bar.Hide()
+					s.undo_obj = nil
+					s.relayout()
+				}
 			}
 		})
 	})
@@ -190,5 +197,7 @@ func (s *state) undo_bar() fyne.CanvasObject {
 		s.changed()
 		s.rebuild_pane()
 	})
-	return w.NewPanel(w.NewHStack(8, w.Grow(text), undo), theme.ColorSurface3, theme.RadiusControl, 12, 8)
+	bar := container.NewStack(w.NewPanel(w.NewHStack(8, w.Grow(text), undo), theme.ColorSurface3, theme.RadiusControl, 12, 8))
+	s.undo_obj = bar
+	return bar
 }

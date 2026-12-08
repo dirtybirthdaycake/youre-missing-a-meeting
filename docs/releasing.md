@@ -91,7 +91,7 @@ still published for people checking downloads by hand; the app ignores them.
    `gh workflow run release.yml --ref v1.0.0-rc.1`.
 4. Check the run: the "Release version" summary should say
    `Pre-release: true`, the GitHub release should carry the *Pre-release*
-   badge and the `ymm_v1.0.0-rc.1_SHA256SUMS` and `.sig` files, and GHCR
+   badge and the `ymm_v1.0.0-rc.1_SHA256SUMS` and `ymm_v1.0.0-rc.1_SHA256SUMS.sigstore.json` files, and GHCR
    should have `:1.0.0-rc.1` and `:rc` but an unchanged `:latest`.
 5. Do not edit `CHANGELOG.md` or `.release-please-manifest.json` for an RC.
    release-please keeps tracking from the last stable release, so the final

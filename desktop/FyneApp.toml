@@ -1,8 +1,0 @@
-Website = "https://github.com/dirtybirthdaycake/youre-missing-a-meeting"
-
-[Details]
-  Icon = "Icon.png"
-  Name = "You're Missing a Meeting"
-  ID = "com.dirtybirthdaycake.ymm"
-  Version = "0.1.0"
-  Build = 1

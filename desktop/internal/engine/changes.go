@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
@@ -130,6 +131,9 @@ func (e *Engine) load_snapshots() {
 		log.Printf("snapshot load: %v", err)
 		return
 	}
+	if raw == nil {
+		return // a file holding null: keep the empty map
+	}
 	e.snapshots = raw
 	e.saved_snapshots = data
 }
@@ -147,7 +151,7 @@ func (e *Engine) save_snapshots() {
 	if bytes.Equal(data, e.saved_snapshots) {
 		return
 	}
-	if err = os.WriteFile(e.snapshot_file, data, 0o600); err != nil {
+	if err = atomicfile.WriteFile(e.snapshot_file, data, 0o600); err != nil {
 		log.Printf("snapshot save: %v", err)
 		return
 	}

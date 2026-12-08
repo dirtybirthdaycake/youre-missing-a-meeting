@@ -30,11 +30,31 @@ type FetchAuth struct {
 // trusts their TLS server.
 var fetch_transport http.RoundTripper
 
+// Validators are the HTTP cache validators a feed server sent with its last
+// response. Sending them back lets the server answer 304 Not Modified instead
+// of the whole feed.
+type Validators struct {
+	ETag         string
+	LastModified string
+}
+
+// Empty reports whether there is nothing to send.
+func (v Validators) Empty() bool { return v.ETag == "" && v.LastModified == "" }
+
 // Fetch downloads an .ics feed from url.
 // It accepts webcal:// links and rejects HTML login pages.
 // URL and any error details are never logged to avoid leaking credentials.
 // auth may be nil when the feed requires no authentication.
 func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) {
+	body, _, _, err := FetchConditional(ctx, rawURL, auth, Validators{})
+	return body, err
+}
+
+// FetchConditional is Fetch with cache validators (#194). When prev is not
+// empty it is sent as If-None-Match and If-Modified-Since. A 304 answer
+// returns not_modified true and a nil body; the caller keeps its copy. The
+// returned validators are those of a fresh 200 answer, or prev again on 304.
+func FetchConditional(ctx context.Context, rawURL string, auth *FetchAuth, prev Validators) (body []byte, next Validators, not_modified bool, err error) {
 	normalized := normalizeURL(rawURL)
 
 	// A redirect must not carry the feed's credentials to another host, nor
@@ -45,9 +65,15 @@ func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalized, nil)
 	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
+		return nil, Validators{}, false, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("User-Agent", "youre-missing-a-meeting/1.0")
+	if prev.ETag != "" {
+		req.Header.Set("If-None-Match", prev.ETag)
+	}
+	if prev.LastModified != "" {
+		req.Header.Set("If-Modified-Since", prev.LastModified)
+	}
 	if auth != nil {
 		if auth.BearerToken != "" {
 			req.Header.Set("Authorization", "Bearer "+auth.BearerToken)
@@ -62,26 +88,36 @@ func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) 
 		// so report only the underlying cause.
 		var url_err *url.Error
 		if errors.As(err, &url_err) {
-			return nil, fmt.Errorf("fetch failed: %w", url_err.Err)
+			return nil, Validators{}, false, fmt.Errorf("fetch failed: %w", url_err.Err)
 		}
-		return nil, fmt.Errorf("fetch failed")
+		return nil, Validators{}, false, fmt.Errorf("fetch failed")
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotModified && !prev.Empty() {
+		return nil, prev, true, nil
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status %d", resp.StatusCode)
+		return nil, Validators{}, false, fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("read body: %w", err)
+		return nil, Validators{}, false, fmt.Errorf("read body: %w", err)
+	}
+
+	// One byte more than the limit was read: the feed is bigger, and events
+	// past the cut would be dropped without a word (#207).
+	if len(body) > maxBodyBytes {
+		return nil, Validators{}, false, fmt.Errorf("feed is larger than %d MB; it was not read", maxBodyBytes>>20)
 	}
 
 	if isHTMLPage(body) {
-		return nil, fmt.Errorf("server returned an HTML page (probably a login redirect)")
+		return nil, Validators{}, false, fmt.Errorf("server returned an HTML page (probably a login redirect)")
 	}
 
-	return body, nil
+	next = Validators{ETag: resp.Header.Get("ETag"), LastModified: resp.Header.Get("Last-Modified")}
+	return body, next, false, nil
 }
 
 // normalizeURL converts webcal:// to https://.

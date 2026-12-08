@@ -227,7 +227,7 @@ func TestDispatch_ExpiredSnoozeCleared(t *testing.T) {
 	e := New(settings, s, notify_fn, "")
 	// Set a snooze that has already expired — it should be cleared during dispatch.
 	e.snoozeMu.Lock()
-	e.snoozed["dispatch-test@test"] = time.Now().Add(-1 * time.Minute)
+	e.snoozed["dispatch-test@test"] = time.Now().Add(-keep_past - time.Hour)
 	e.snoozeMu.Unlock()
 
 	e.Start()

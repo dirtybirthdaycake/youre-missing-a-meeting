@@ -496,9 +496,7 @@ func (s *state) free_busy_section(i int) fyne.CanvasObject {
 				c.SetSelected(c.Label == m.label)
 			}
 			show_options()
-			if s.pane_host != nil {
-				s.pane_host.Refresh()
-			}
+			s.relayout()
 			s.changed()
 		}
 		chips = append(chips, chip)

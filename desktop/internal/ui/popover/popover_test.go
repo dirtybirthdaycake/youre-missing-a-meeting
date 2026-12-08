@@ -499,3 +499,22 @@ func TestHeight_Capped(t *testing.T) {
 		t.Errorf("height = %v, want capped at %v", h.p.Height(), MaxHeight)
 	}
 }
+
+// The periodic refresh leaves the panel alone when nothing it shows changed,
+// so hover state is not reset (#205).
+func TestUpdateIfChanged(t *testing.T) {
+	h := new_harness(t, []calendar.Meeting{{UID: "a", Summary: "Standup", Start: base.Add(30 * time.Minute), End: base.Add(time.Hour)}}, nil)
+	objs := h.p.Content().(*fyne.Container).Objects
+	first := objs[0]
+
+	h.p.UpdateIfChanged()
+	if h.p.Content().(*fyne.Container).Objects[0] != first {
+		t.Error("nothing changed, but the panel was rebuilt")
+	}
+
+	h.src.until = base.Add(time.Hour) // paused
+	h.p.UpdateIfChanged()
+	if h.p.Content().(*fyne.Container).Objects[0] == first {
+		t.Error("a change was not drawn")
+	}
+}

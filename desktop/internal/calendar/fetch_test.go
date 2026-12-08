@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -164,5 +165,25 @@ func TestFetch_WebcalURL(t *testing.T) {
 	got := normalizeURL("webcal://example.com/cal.ics")
 	if got != "https://example.com/cal.ics" {
 		t.Errorf("normalizeURL(webcal) = %q, want https://example.com/cal.ics", got)
+	}
+}
+
+func TestFetch_OversizedFeedIsAnError(t *testing.T) {
+	big := strings.Repeat("X", maxBodyBytes+1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(big))
+	}))
+	defer srv.Close()
+	if _, err := Fetch(context.Background(), srv.URL, nil); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("want an oversize error, got %v", err)
+	}
+
+	exact := strings.Repeat("X", maxBodyBytes)
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(exact))
+	}))
+	defer srv2.Close()
+	if body, err := Fetch(context.Background(), srv2.URL, nil); err != nil || len(body) != maxBodyBytes {
+		t.Fatalf("a feed at the limit must be read: %v", err)
 	}
 }

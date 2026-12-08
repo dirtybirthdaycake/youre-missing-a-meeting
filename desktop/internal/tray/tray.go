@@ -331,7 +331,7 @@ func (m *Manager) refresh() {
 	fyne.Do(func() {
 		m.rebuild()
 		if m.pop_visible {
-			m.pop.Update()
+			m.pop.UpdateIfChanged()
 		}
 	})
 }

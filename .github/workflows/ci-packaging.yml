@@ -1,0 +1,55 @@
+name: Packaging CI
+
+# Builds the Windows installer and the macOS bundle on changes to their
+# inputs, so a mistake shows up here and not on the first real tag (#210).
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths:
+      - "desktop/cmd/ymm/installer.nsi"
+      - ".github/scripts/package-macos-app.sh"
+      - ".github/workflows/ci-packaging.yml"
+  pull_request:
+    paths:
+      - "desktop/cmd/ymm/installer.nsi"
+      - ".github/scripts/package-macos-app.sh"
+      - ".github/workflows/ci-packaging.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    name: NSIS installer compiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build the installer around a stand-in ymm.exe
+        run: |
+          cp desktop/cmd/ymm/installer.nsi .
+          echo stand-in > ymm.exe
+          makensis -WX installer.nsi
+          test -s ymm_installer.exe
+
+  macos-bundle:
+    name: macOS bundle packages and signs
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Package a stand-in binary
+        working-directory: desktop
+        run: |
+          printf '#!/bin/sh\nexit 0\n' > ymm
+          chmod +x ymm
+          ../.github/scripts/package-macos-app.sh v0.0.0-ci 0.0.0 arm64
+      - name: Check the bundle
+        working-directory: desktop
+        run: |
+          test -f YoureMissingAMeeting.app/Contents/Resources/AppIcon.icns
+          plutil -lint YoureMissingAMeeting.app/Contents/Info.plist
+          codesign --verify --deep --strict YoureMissingAMeeting.app
+          tar tzf ymm_v0.0.0-ci_darwin_arm64.tar.gz | grep -q Info.plist

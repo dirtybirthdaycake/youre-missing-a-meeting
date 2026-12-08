@@ -102,6 +102,10 @@ nfpms:
         dst: /usr/share/applications/youre-missing-a-meeting.desktop
         type: config|noreplace
         packager: rpm
+      # The .desktop file names Icon=ymm; without a file the launcher shows
+      # a generic icon (#210). pixmaps is searched by every desktop.
+      - src: desktop/Icon.png
+        dst: /usr/share/pixmaps/ymm.png
     overrides:
       deb:
         dependencies:
