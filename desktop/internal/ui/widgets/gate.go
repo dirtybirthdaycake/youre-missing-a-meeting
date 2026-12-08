@@ -38,6 +38,8 @@ func (g *RefreshGate) Light(f func()) {
 	f()
 }
 
+func (g *RefreshGate) children() []fyne.CanvasObject { return []fyne.CanvasObject{g.Content} }
+
 func (g *RefreshGate) CreateRenderer() fyne.WidgetRenderer {
 	r := &fn_renderer{objects: []fyne.CanvasObject{g.Content}}
 	r.min = func() fyne.Size { return g.Content.MinSize() }

@@ -56,8 +56,19 @@ func (t small_text_theme) Size(n fyne.ThemeSizeName) float32 {
 
 // mono places a monospace entry at the smaller mono size.
 func mono(e fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewThemeOverride(e, small_text_theme{quiet_theme{fyne.CurrentApp().Settings().Theme()}})
+	return themed(e, small_text_theme{quiet_theme{fyne.CurrentApp().Settings().Theme()}})
 }
+
+// themed puts obj under its own theme. Refreshing the result clears Fyne's
+// text and icon caches once for every widget inside it, so nothing that
+// happens while the user types or clicks may refresh it; see state.relayout.
+func themed(obj fyne.CanvasObject, th fyne.Theme) fyne.CanvasObject {
+	return container.NewThemeOverride(under_theme(obj), th)
+}
+
+// under_theme is what themed places under the theme; tests wrap obj to
+// count how often it is refreshed.
+var under_theme = func(obj fyne.CanvasObject) fyne.CanvasObject { return obj }
 
 // quiet_theme hides the scroll bar and edge shadow a single-line entry draws
 // when its text is longer than the box. They are square and spill over the
@@ -79,8 +90,28 @@ func (t quiet_theme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Col
 	return t.Theme.Color(n, v)
 }
 
+// quiet_scroll applies quiet_theme to the entries in obj. An object that
+// already carries a theme (mono) is left alone, since an override inside
+// another keeps its own, and so is one with no entry in it (a row of chips):
+// an override there would do nothing but cost a cache reset per widget.
 func quiet_scroll(obj fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewThemeOverride(obj, quiet_theme{fyne.CurrentApp().Settings().Theme()})
+	if _, ok := obj.(*container.ThemeOverride); ok {
+		return obj
+	}
+	has_entry := false
+	w.Walk(obj, func(o fyne.CanvasObject) bool {
+		switch o.(type) {
+		case *container.ThemeOverride:
+			return false // what is in there keeps the theme it has
+		case *widget.Entry, *widget.SelectEntry:
+			has_entry = true
+		}
+		return true
+	})
+	if !has_entry {
+		return obj
+	}
+	return themed(obj, quiet_theme{fyne.CurrentApp().Settings().Theme()})
 }
 
 func new_password(text, placeholder string, changed func(string)) *widget.Entry {

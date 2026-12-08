@@ -5,6 +5,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
@@ -41,6 +42,8 @@ func (p *Panel) SetFill(fill fyne.ThemeColorName) {
 	p.Fill = fill
 	p.Refresh()
 }
+
+func (p *Panel) children() []fyne.CanvasObject { return []fyne.CanvasObject{p.Content} }
 
 func (p *Panel) CreateRenderer() fyne.WidgetRenderer {
 	bg := new_rect(p.Radius)
@@ -152,6 +155,8 @@ func (g *ListGroup) SetRows(rows ...fyne.CanvasObject) {
 	g.rows = rows
 	g.Refresh()
 }
+
+func (g *ListGroup) children() []fyne.CanvasObject { return g.rows }
 
 func (g *ListGroup) CreateRenderer() fyne.WidgetRenderer {
 	border := new_rect(theme.RadiusCard)
@@ -275,6 +280,8 @@ func NewListRow(title, subtitle string, trailing ...fyne.CanvasObject) *ListRow 
 	return r
 }
 
+func (lr *ListRow) children() []fyne.CanvasObject { return lr.Trailing }
+
 func (lr *ListRow) CreateRenderer() fyne.WidgetRenderer {
 	objs := []fyne.CanvasObject{lr.Title}
 	if lr.Subtitle != nil {
@@ -338,16 +345,24 @@ func (lr *ListRow) CreateRenderer() fyne.WidgetRenderer {
 // ExpandableRow is a list row with a leading dot, title, subtitle and a
 // chevron. Tapping the header shows or hides Body below it, inside the same
 // list group.
+//
+// Opening or closing redraws the header only. The row's height changes with
+// it, so whoever owns the layout around the row lays it out again from
+// OnToggle (see Reflow).
 type ExpandableRow struct {
 	widget.BaseWidget
 	hover_state
 	Title    *Text
 	Subtitle *Text
 	Lead     fyne.CanvasObject // optional, e.g. a Dot
+	// Body is what the open row shows. A row made by NewLazyExpandableRow
+	// has none until it is first opened.
 	Body     fyne.CanvasObject
 	Open     bool
 	OnToggle func(open bool)
 	header   *row_header
+	build    func() fyne.CanvasObject
+	host     *fyne.Container
 }
 
 // NewExpandableRow creates a collapsed row.
@@ -358,7 +373,17 @@ func NewExpandableRow(title, subtitle string, lead, body fyne.CanvasObject) *Exp
 	e.header = &row_header{owner: e}
 	e.header.on_change = e.header.Refresh
 	e.header.ExtendBaseWidget(e.header)
+	e.host = container.NewStack()
 	e.ExtendBaseWidget(e)
+	return e
+}
+
+// NewLazyExpandableRow creates a collapsed row whose body is built by build
+// the first time the row is open, so a list of rows does not pay for the
+// editors nobody looks at.
+func NewLazyExpandableRow(title, subtitle string, lead fyne.CanvasObject, build func() fyne.CanvasObject) *ExpandableRow {
+	e := NewExpandableRow(title, subtitle, lead, nil)
+	e.build = build
 	return e
 }
 
@@ -368,19 +393,55 @@ func (e *ExpandableRow) SetOpen(open bool) {
 	e.Refresh()
 }
 
+// sync builds the body if the row is open and has none yet, and shows or
+// hides it to match Open.
+func (e *ExpandableRow) sync() {
+	if e.Open && e.Body == nil && e.build != nil {
+		// build is cleared first: it may measure the row it is being
+		// built for, which comes back here.
+		build := e.build
+		e.build = nil
+		e.Body = build()
+	}
+	if e.Body != nil && (len(e.host.Objects) != 1 || e.host.Objects[0] != e.Body) {
+		e.host.Objects = []fyne.CanvasObject{e.Body}
+		e.host.Layout.Layout(e.host.Objects, e.host.Size())
+	}
+	// The body is hidden as well as its holder, so Body.Visible() says
+	// whether the row is open.
+	if e.Open {
+		e.host.Show()
+	} else {
+		e.host.Hide()
+	}
+	if e.Body == nil {
+		return
+	}
+	if e.Open {
+		e.Body.Show()
+	} else {
+		e.Body.Hide()
+	}
+}
+
+func (e *ExpandableRow) children() []fyne.CanvasObject {
+	if e.Body == nil {
+		return nil
+	}
+	return []fyne.CanvasObject{e.Body}
+}
+
 func (e *ExpandableRow) CreateRenderer() fyne.WidgetRenderer {
-	r := &fn_renderer{objects: []fyne.CanvasObject{e.header, e.Body}}
+	// The body is not refreshed with the row: opening a row changes nothing
+	// inside it, and a refresh there redraws every field of the editor.
+	r := &fn_renderer{objects: []fyne.CanvasObject{e.header, e.host}, own_only: true}
 	r.refresh = func() {
-		if e.Open {
-			e.Body.Show()
-		} else {
-			e.Body.Hide()
-		}
+		e.sync()
 		e.header.Refresh()
 	}
 	r.min = func() fyne.Size {
 		m := e.header.MinSize()
-		if e.Open {
+		if e.Open && e.Body != nil {
 			b := e.Body.MinSize()
 			m.Height += b.Height
 			if b.Width > m.Width {
@@ -393,8 +454,8 @@ func (e *ExpandableRow) CreateRenderer() fyne.WidgetRenderer {
 		hh := e.header.MinSize().Height
 		e.header.Resize(fyne.NewSize(s.Width, hh))
 		e.header.Move(fyne.NewPos(0, 0))
-		e.Body.Resize(fyne.NewSize(s.Width, s.Height-hh))
-		e.Body.Move(fyne.NewPos(0, hh))
+		e.host.Resize(fyne.NewSize(s.Width, s.Height-hh))
+		e.host.Move(fyne.NewPos(0, hh))
 	}
 	r.refresh()
 	return r
@@ -411,6 +472,7 @@ func (h *row_header) Tapped(*fyne.PointEvent) {
 	e := h.owner
 	e.Open = !e.Open
 	e.Refresh()
+	canvas.Refresh(e)
 	if e.OnToggle != nil {
 		e.OnToggle(e.Open)
 	}

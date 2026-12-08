@@ -157,6 +157,8 @@ func (e *apprise_editor) render() {
 		return
 	}
 	svc, selected := e.service()
+	old := append(append([]fyne.CanvasObject(nil), e.picker.Objects...), e.form.Objects...)
+	defer w.ReleaseThemes(old...)
 	if selected {
 		e.picker.Objects = nil
 	} else {

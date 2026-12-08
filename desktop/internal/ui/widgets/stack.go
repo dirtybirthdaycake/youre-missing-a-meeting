@@ -285,3 +285,129 @@ func content_min(obj fyne.CanvasObject) fyne.Size {
 func Relayout(objs ...fyne.CanvasObject) *fyne.Container {
 	return container.New(relayout{}, objs...)
 }
+
+// Reflow lays out the visible containers under root again, top down, after
+// something inside changed (a row opened, a section was shown or hidden, an
+// object was added). Nothing is refreshed. Every container is laid out,
+// whether or not its own size changed; a widget is laid out when that gives
+// it a new size, and this package's widgets are looked through for the
+// containers they hold.
+//
+// Use it in place of root.Refresh() as the "measure again" signal. A refresh
+// redraws every object below root, and each theme override on the way
+// clears Fyne's text and icon caches.
+func Reflow(root fyne.CanvasObject) {
+	if root == nil {
+		return
+	}
+	reflow(root)
+	canvas.Refresh(root)
+}
+
+func reflow(obj fyne.CanvasObject) {
+	if obj == nil || !obj.Visible() {
+		return
+	}
+	switch o := obj.(type) {
+	case *container.Scroll:
+		if o.Content == nil {
+			return
+		}
+		// A Flow reports its height for the width it was last laid out at,
+		// so content that has just been built can change height once more
+		// after its first layout.
+		for pass := 0; pass < 2; pass++ {
+			before := o.Content.MinSize()
+			measure_scroll(o)
+			reflow(o.Content)
+			if o.Content.MinSize() == before {
+				break
+			}
+		}
+	case *fyne.Container:
+		if o.Layout != nil {
+			o.Layout.Layout(o.Objects, o.Size())
+		}
+		for _, child := range o.Objects {
+			reflow(child)
+		}
+	case *container.ThemeOverride:
+		reflow(o.Content)
+	case parent:
+		for _, child := range o.children() {
+			reflow(child)
+		}
+	}
+}
+
+// measure_scroll makes s size its content and its bars again, keeping the
+// scroll position where the content still reaches it. Scroll.Refresh does
+// this too, but then refreshes the whole content. ScrollToOffset does it
+// without, though only when the offset it is given differs from the current
+// one, so the offset is nudged first.
+func measure_scroll(s *container.Scroll) {
+	at := s.Offset
+	s.Offset = fyne.NewPos(at.X, at.Y+1)
+	s.ScrollToOffset(at)
+}
+
+// parent is implemented by this package's widgets that hold caller-supplied
+// objects, so walks can see through them.
+type parent interface {
+	children() []fyne.CanvasObject
+}
+
+// Walk calls visit for obj and everything it holds that can be reached
+// without a renderer: containers, scrolls, theme overrides and this
+// package's widgets. Where visit returns false the walk does not go into
+// that object.
+func Walk(obj fyne.CanvasObject, visit func(fyne.CanvasObject) bool) {
+	if obj == nil || !visit(obj) {
+		return
+	}
+	switch o := obj.(type) {
+	case *fyne.Container:
+		for _, child := range o.Objects {
+			Walk(child, visit)
+		}
+	case *container.Scroll:
+		Walk(o.Content, visit)
+	case *container.ThemeOverride:
+		Walk(o.Content, visit)
+	case parent:
+		for _, child := range o.children() {
+			Walk(child, visit)
+		}
+	}
+}
+
+// released stands in for the content of a theme override that is no longer
+// shown.
+var released fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
+
+// ReleaseThemes lets go of what the theme overrides under objs hold. Call it
+// with content that has been taken off screen for good.
+//
+// Fyne records the theme of every canvas object under an override in a map
+// it never clears for objects that are not widgets. Each record points back
+// at the override, and the override at its content, which is usually an
+// entry whose callbacks reach the whole pane. Emptying the override cuts
+// that chain; the small record itself stays.
+func ReleaseThemes(objs ...fyne.CanvasObject) {
+	var found []*container.ThemeOverride
+	for _, obj := range objs {
+		Walk(obj, func(o fyne.CanvasObject) bool {
+			if t, ok := o.(*container.ThemeOverride); ok {
+				found = append(found, t)
+			}
+			return true // an override can hold another
+		})
+	}
+	for _, t := range found {
+		if t.Content == released {
+			continue
+		}
+		t.Content = released
+		t.Refresh()
+	}
+}

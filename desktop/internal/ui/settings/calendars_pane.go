@@ -77,11 +77,15 @@ func (s *state) calendar_subtitle(i int) string {
 
 func (s *state) calendar_row(i int) fyne.CanvasObject {
 	dot := w.NewDot(!s.calendar_muted(i), 10)
-	body := s.calendar_editor(i)
-	row := w.NewExpandableRow(s.calendar_title(i), s.calendar_subtitle(i), dot, body)
+	// The editor is built when the row is first opened: most rows stay
+	// closed, and an editor is a dozen fields (#202).
+	row := w.NewLazyExpandableRow(s.calendar_title(i), s.calendar_subtitle(i), dot, func() fyne.CanvasObject {
+		return s.calendar_editor(i)
+	})
 	row.Open = s.open_cals[i]
 	row.OnToggle = func(open bool) {
 		s.open_cals[i] = open
+		s.relayout()
 	}
 	// The header follows edits without rebuilding the pane.
 	refresh_header := func() {
@@ -207,8 +211,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 	sort.Ints(values)
 
 	flow := w.NewFlow(6, 270)
-	for _, m := range values {
-		m := m
+	new_chip := func(m int) *w.Chip {
 		var chip *w.Chip
 		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), contains(cal.ReminderMinutes, m), func(on bool) {
 			if on {
@@ -221,14 +224,33 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 			}
 			s.cal_changed(i)
 		})
-		flow.Add(chip)
+		return chip
 	}
+	for _, m := range values {
+		flow.Add(new_chip(m))
+	}
+	// A custom value gets its chip put into the row in place. The pane is
+	// not rebuilt for it, so the "+ min" box keeps the focus for the next
+	// value (#205).
 	flow.Add(w.NewChipEntry("+ min", func(m int) {
-		if !contains(cal.ReminderMinutes, m) {
+		at := sort.SearchInts(values, m)
+		if at == len(values) || values[at] != m {
+			values = append(values[:at], append([]int{m}, values[at:]...)...)
+			objs := append([]fyne.CanvasObject(nil), flow.Objects[:at]...)
+			objs = append(objs, new_chip(m))
+			flow.Objects = append(objs, flow.Objects[at:]...)
+		}
+		chip := flow.Objects[at].(*w.Chip)
+		if !chip.Selected {
+			chip.SetSelected(true)
 			cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			s.cal_changed(i)
 		}
-		s.rebuild_pane()
+		// The row of chips is laid out here: when the new chip fits on a
+		// row that is already there, nothing above changes size, and the
+		// pane's relayout would leave the chip where it was made.
+		w.Reflow(flow)
+		s.relayout()
 	}))
 	return flow
 }

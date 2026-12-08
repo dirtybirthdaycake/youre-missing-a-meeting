@@ -9,6 +9,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
 )
 
 // agenda is what the popover shows, worked out from the meeting list.
@@ -115,7 +116,9 @@ func calendar_name(cals []config.CalendarConfig, idx int) string {
 // meta_line returns "10:30 to 11:15 · Work" and, separately, the conflict
 // text ("Overlaps 1:1 with Sam") or "".
 func meta_line(m calendar.Meeting, all []calendar.Meeting, cals []config.CalendarConfig) (meta, conflict string) {
-	meta = clock(m.Start) + " to " + clock(m.End) + " · " + calendar_name(cals, m.CalendarIdx)
+	// The name is cut like the mute pills': this line is not shortened to
+	// fit when a conflict follows it, so a long name widened the popover.
+	meta = clock(m.Start) + " to " + clock(m.End) + " · " + w.ShortName(calendar_name(cals, m.CalendarIdx), w.MaxPillRunes)
 	var others []calendar.Meeting
 	for _, o := range calendar.Overlapping(m, all) {
 		// A meeting you declined, or one its calendar skips, is no clash.

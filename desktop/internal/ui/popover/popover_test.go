@@ -518,3 +518,20 @@ func TestUpdateIfChanged(t *testing.T) {
 		t.Error("a change was not drawn")
 	}
 }
+
+// A long calendar name in the hero's line, with a conflict after it, used to
+// make the popover wider than Width (#205).
+func TestPopover_LongCalendarNameKeepsWidth(t *testing.T) {
+	long := "Quarterly planning and roadmap reviews for the whole platform organisation"
+	cals := []config.CalendarConfig{{URL: "http://a", Name: long, ReminderMinutes: []int{5}}, {URL: "http://b"}}
+	h := new_harness(t, sample_meetings(), cals)
+	if !strings.Contains(h.texts(), "· Overlaps 1:1 with Sam|") {
+		t.Fatalf("the hero should show a conflict: %s", h.texts())
+	}
+	if got := h.p.Content().MinSize().Width; got > Width {
+		t.Errorf("the popover needs %v px, more than its %v", got, Width)
+	}
+	if !strings.Contains(h.texts(), "10:30 to 11:00 · Quarterly planning and …|") {
+		t.Errorf("hero line: %s", h.texts())
+	}
+}

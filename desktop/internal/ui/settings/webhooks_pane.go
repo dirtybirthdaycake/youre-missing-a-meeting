@@ -56,9 +56,14 @@ func (s *state) webhook_subtitle(i int) string {
 }
 
 func (s *state) webhook_row(i int) fyne.CanvasObject {
-	row := w.NewExpandableRow(format_display_name(s.cfg.Webhooks[i].Format), s.webhook_subtitle(i), nil, s.webhook_editor(i))
+	row := w.NewLazyExpandableRow(format_display_name(s.cfg.Webhooks[i].Format), s.webhook_subtitle(i), nil, func() fyne.CanvasObject {
+		return s.webhook_editor(i)
+	})
 	row.Open = s.open_hooks[i]
-	row.OnToggle = func(open bool) { s.open_hooks[i] = open }
+	row.OnToggle = func(open bool) {
+		s.open_hooks[i] = open
+		s.relayout()
+	}
 	if s.hook_hooks == nil {
 		s.hook_hooks = map[int]func(){}
 	}
@@ -79,32 +84,36 @@ func (s *state) hook_changed(i int) {
 func (s *state) webhook_editor(i int) fyne.CanvasObject {
 	wh := &s.cfg.Webhooks[i]
 
-	url_entry := new_entry(wh.URL, "https://hooks.slack.com/…", true, nil)
-	url_field := new_field("URL", mono(url_entry))
-	check_url := func() { url_field.set_error(webhook_url_message(*wh)) }
-	url_entry.OnChanged = func(v string) {
-		wh.URL = strings.TrimSpace(v)
-		check_url()
-		s.hook_changed(i)
+	// An Apprise webhook has the service picker and generated form where
+	// the other formats have a plain URL box. Only the one in use exists:
+	// whatever is built must be in the pane, or its theme overrides are
+	// never released (see w.ReleaseThemes).
+	var url_field *field
+	check_url := func() {
+		if url_field != nil {
+			url_field.set_error(webhook_url_message(*wh))
+		}
 	}
-	if wh.URL != "" {
-		check_url()
+	new_url_box := func() fyne.CanvasObject {
+		url_entry := new_entry(wh.URL, "https://hooks.slack.com/…", true, nil)
+		url_field = new_field("URL", mono(url_entry))
+		url_entry.OnChanged = func(v string) {
+			wh.URL = strings.TrimSpace(v)
+			check_url()
+			s.hook_changed(i)
+		}
+		if wh.URL != "" {
+			check_url()
+		}
+		return url_field.box
 	}
-
-	// An Apprise webhook swaps the plain URL box for the service picker and
-	// generated form; the other formats keep the box.
 	url_area := w.NewVStack(0)
 	show_url_area := func() {
 		if wh.Format == config.FormatApprise {
+			url_field = nil
 			url_area.Objects = []fyne.CanvasObject{new_apprise_editor(wh, func() { s.hook_changed(i) }, s.relayout).object()}
 		} else {
-			if url_entry.Text != wh.URL {
-				url_entry.SetText(wh.URL)
-			}
-			if wh.URL != "" {
-				check_url()
-			}
-			url_area.Objects = []fyne.CanvasObject{url_field.box}
+			url_area.Objects = []fyne.CanvasObject{new_url_box()}
 		}
 	}
 	show_url_area()
@@ -124,9 +133,11 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 				c.SetSelected(c == chip)
 			}
 			if was_apprise != (wh.Format == config.FormatApprise) {
+				old := url_area.Objects
 				show_url_area()
 				url_area.Refresh()
 				s.relayout()
+				w.ReleaseThemes(old...)
 			}
 			s.hook_changed(i)
 		}

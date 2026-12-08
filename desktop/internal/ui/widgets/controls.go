@@ -580,6 +580,8 @@ type framed struct {
 	token   fyne.ThemeColorName
 }
 
+func (f *framed) children() []fyne.CanvasObject { return []fyne.CanvasObject{f.content} }
+
 func (f *framed) CreateRenderer() fyne.WidgetRenderer {
 	border := new_rect(f.radius)
 	border.StrokeWidth = 1

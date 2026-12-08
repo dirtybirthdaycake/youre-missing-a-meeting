@@ -140,6 +140,9 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 		s.saver.flush()
 		a.Lifecycle().SetOnStopped(nil)
 		stop_updates()
+		// Without this Fyne keeps the pane, and through it this window's
+		// whole state, for the life of the process (#202).
+		w.ReleaseThemes(s.pane_host)
 		if extras.Navigator != nil {
 			extras.Navigator.show = nil
 		}
@@ -218,8 +221,11 @@ func (s *state) rebuild_pane() {
 		scroll.Offset = offset
 	}
 	s.pane_scroll = scroll
+	old_pane := s.pane_host.Objects
 	s.pane_host.Objects = []fyne.CanvasObject{scroll}
 	s.pane_host.Refresh()
+	// The pane that was showing is gone for good; see ReleaseThemes.
+	w.ReleaseThemes(old_pane...)
 }
 
 // relayout lays the current pane out again after a child was hidden or shown,

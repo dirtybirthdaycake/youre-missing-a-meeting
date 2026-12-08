@@ -333,7 +333,7 @@ func TestCalendars_AddRemoveUndo(t *testing.T) {
 
 	// Collapse and reopen a row by tapping its header.
 	rows := of_type[*w.ExpandableRow](root)
-	rows[0].OnToggle(true)
+	test.Tap(tappable_headers(t, rows)[0])
 	if !s.open_cals[0] {
 		t.Error("row open state is remembered")
 	}

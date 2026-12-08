@@ -5,6 +5,7 @@ package widgets
 
 import (
 	"image/color"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -20,6 +21,10 @@ type fn_renderer struct {
 	layout  func(fyne.Size)
 	min     func() fyne.Size
 	refresh func()
+	// own_only stops Refresh passing on to the objects: refresh redraws
+	// what needs it. A theme change still reaches them, because Fyne walks
+	// every renderer's objects itself.
+	own_only bool
 }
 
 func (r *fn_renderer) Destroy() {}
@@ -40,13 +45,25 @@ func (r *fn_renderer) MinSize() fyne.Size {
 func (r *fn_renderer) Objects() []fyne.CanvasObject { return r.objects }
 
 func (r *fn_renderer) Refresh() {
+	refreshes.Add(1)
 	if r.refresh != nil {
 		r.refresh()
+	}
+	if r.own_only {
+		return
 	}
 	for _, o := range r.objects {
 		o.Refresh()
 	}
 }
+
+// refreshes counts the redraws of this package's widgets.
+var refreshes atomic.Int64
+
+// Refreshes is how many times a widget of this package has been redrawn
+// since the process started. Tests take the difference across an action to
+// catch one that redraws more than it should.
+func Refreshes() int64 { return refreshes.Load() }
 
 func col(token fyne.ThemeColorName) color.Color {
 	return theme.Color(token)

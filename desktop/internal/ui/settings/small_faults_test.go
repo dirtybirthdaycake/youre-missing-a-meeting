@@ -16,7 +16,7 @@ import (
 func TestUndoExpiry_DoesNotRebuildPane(t *testing.T) {
 	timers := sync_seams(t)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
-	root := shown(t, s, pane_calendars)
+	root := open_calendar(t, s, 0) // a row's editor exists once the row is open
 
 	button(root, "Remove").Tapped(nil)
 	scroll := s.pane_scroll
