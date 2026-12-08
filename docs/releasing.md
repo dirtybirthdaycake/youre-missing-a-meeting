@@ -38,6 +38,13 @@ when a macOS job failed, so the other platforms are still signed; and
 `publish-release` only runs after signing succeeded. A failed macOS job is
 re-run by hand afterwards and re-publishing is a no-op.
 
+`release-please-config.json` sets `"force-tag-creation": true` next to
+`"draft": true`. Without it release-please does not create the git tag for a
+draft release, cannot find its own last release, and proposes wrong versions
+(0.2.4, then 0.2.1) while the tag-triggered build fails with "No ref found".
+Keep both settings together. If a draft is ever left behind with no assets,
+delete it before the next release.
+
 ## Release signing
 
 Releases are signed with Sigstore keyless signing, so there is no key or secret
