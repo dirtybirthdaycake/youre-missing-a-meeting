@@ -73,6 +73,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The checkout is owned by a different user than the container's, so git
+      # refuses it ("dubious ownership") and GoReleaser reports "current folder
+      # is not a git repository". Trust the workspace explicitly.
+      - name: Trust the workspace for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
