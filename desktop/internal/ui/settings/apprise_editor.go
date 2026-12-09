@@ -25,6 +25,10 @@ type apprise_editor struct {
 	// content changed size; it may be nil.
 	relayout func()
 
+	// scope collects the theme overrides of the forms render makes after
+	// the pane was built, so they are released with it.
+	scope *w.ThemeScope
+
 	cat     apprise_catalog.Catalog // nil when the catalog could not load
 	svc_id  string                  // selected service, "" when none
 	in      apprise_catalog.Input
@@ -49,7 +53,7 @@ type apprise_editor struct {
 // new_apprise_editor builds the editor for wh. changed runs after every edit
 // that changes wh.URL, and relayout after the editor changes size.
 func new_apprise_editor(wh *config.WebhookConfig, changed, relayout func()) *apprise_editor {
-	e := &apprise_editor{wh: wh, changed: changed, relayout: relayout}
+	e := &apprise_editor{wh: wh, changed: changed, relayout: relayout, scope: w.CurrentThemeScope()}
 	cat, err := apprise_catalog_or_err()
 	if err == nil {
 		e.cat = cat
@@ -157,18 +161,20 @@ func (e *apprise_editor) render() {
 		return
 	}
 	svc, selected := e.service()
-	if selected {
-		e.picker.Objects = nil
-	} else {
-		e.picker.Objects = e.picker_objects()
-	}
+	w.BuildIn(e.scope, func() {
+		if selected {
+			e.picker.Objects = nil
+		} else {
+			e.picker.Objects = e.picker_objects()
+		}
+		if selected {
+			e.form.Objects = e.form_objects(svc)
+		} else {
+			e.form.Objects = nil
+			e.preview, e.status, e.notes = nil, nil, nil
+		}
+	})
 	e.picker.Refresh()
-	if selected {
-		e.form.Objects = e.form_objects(svc)
-	} else {
-		e.form.Objects = nil
-		e.preview, e.status, e.notes = nil, nil, nil
-	}
 	e.form.Refresh()
 	if selected {
 		e.show_result(svc, false)

@@ -29,7 +29,10 @@ func new_field(label string, input fyne.CanvasObject) *field {
 	l.Bold = true
 	e := w.NewCaption(theme.ColorAlert)
 	e.Ellipsis = true
-	return &field{box: w.NewVStack(5, l, quiet_scroll(input), e), error: e}
+	if entry, ok := input.(*widget.Entry); ok {
+		input = quiet_scroll(entry)
+	}
+	return &field{box: w.NewVStack(5, l, input, e), error: e}
 }
 
 func new_entry(text, placeholder string, mono bool, changed func(string)) *widget.Entry {
@@ -55,8 +58,13 @@ func (t small_text_theme) Size(n fyne.ThemeSizeName) float32 {
 }
 
 // mono places a monospace entry at the smaller mono size.
-func mono(e fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewThemeOverride(e, small_text_theme{quiet_theme{fyne.CurrentApp().Settings().Theme()}})
+//
+// Each entry gets its own small override rather than one for the pane: an
+// override is applied to everything under it when it is made, and a pane's
+// rows are made one at a time as they open. w.Themed applies it only then,
+// never on a refresh (#202).
+func mono(e *widget.Entry) fyne.CanvasObject {
+	return w.NewThemed(e, small_text_theme{quiet_theme{fyne.CurrentApp().Settings().Theme()}})
 }
 
 // quiet_theme hides the scroll bar and edge shadow a single-line entry draws
@@ -79,8 +87,9 @@ func (t quiet_theme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Col
 	return t.Theme.Color(n, v)
 }
 
-func quiet_scroll(obj fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewThemeOverride(obj, quiet_theme{fyne.CurrentApp().Settings().Theme()})
+// quiet_scroll applies quiet_theme to one entry.
+func quiet_scroll(e *widget.Entry) fyne.CanvasObject {
+	return w.NewThemed(e, quiet_theme{fyne.CurrentApp().Settings().Theme()})
 }
 
 func new_password(text, placeholder string, changed func(string)) *widget.Entry {

@@ -159,7 +159,7 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 		s.cfg.Timezone = v
 		s.changed()
 	}
-	zone := w.NewListRow("Time zone", "Used to read floating times", sized(tz, 170))
+	zone := w.NewListRow("Time zone", "Used to read floating times", sized(w.NewThemed(tz, quiet_theme{fyne.CurrentApp().Settings().Theme()}), 170))
 
 	interval_error := w.NewCaption(theme.ColorAlert)
 	interval := w.NewListRow("Check every", "How often reminders are evaluated",

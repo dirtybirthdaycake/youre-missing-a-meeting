@@ -2,13 +2,16 @@ package settings
 
 import (
 	"image/color"
+	"sync/atomic"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
 )
 
@@ -119,5 +122,189 @@ func TestAppriseEditor_RawTypingSameServiceKeepsForm(t *testing.T) {
 	}
 	if got := s.cfg.Webhooks[0].URL; got != "chat://other" {
 		t.Errorf("the form rewrote the URL to %q", got)
+	}
+}
+
+// font_counting_theme counts the font lookups Fyne makes when it measures
+// text it has no size cached for.
+type font_counting_theme struct {
+	fyne.Theme
+	n *atomic.Int64
+}
+
+func (t font_counting_theme) Font(s fyne.TextStyle) fyne.Resource {
+	t.n.Add(1)
+	return t.Theme.Font(s)
+}
+
+// cache_probe tells whether Fyne's text measurement cache was cleared, as
+// a theme override does once per widget under it when it is applied (#202).
+type cache_probe struct {
+	fonts *atomic.Int64
+}
+
+const probe_text = "cache probe 9f2c"
+
+// new_cache_probe puts a counting theme on the app. Call it before the pane
+// is built, so the overrides in it wrap the counting theme.
+func new_cache_probe(s *state) *cache_probe {
+	p := &cache_probe{fonts: &atomic.Int64{}}
+	s.app.Settings().SetTheme(font_counting_theme{Theme: theme.New(), n: p.fonts})
+	return p
+}
+
+// arm measures the probe text so that it is cached.
+func (p *cache_probe) arm() {
+	fyne.MeasureText(probe_text, 13, fyne.TextStyle{})
+}
+
+// cleared reports whether the cache was emptied since arm.
+func (p *cache_probe) cleared() bool {
+	before := p.fonts.Load()
+	fyne.MeasureText(probe_text, 13, fyne.TextStyle{})
+	return p.fonts.Load() != before
+}
+
+// tap_header expands or collapses row as a click on its header does.
+func tap_header(t *testing.T, row *w.ExpandableRow) {
+	t.Helper()
+	header, ok := test.WidgetRenderer(row).Objects()[0].(fyne.Tappable)
+	if !ok {
+		t.Fatal("the row's header is not tappable")
+	}
+	header.Tapped(nil)
+}
+
+// Expanding a row makes its editor once and refreshes nothing else. Opening
+// it again applies no theme and leaves Fyne's caches alone (#202).
+func TestRowExpand_RefreshesOnlyThatRow(t *testing.T) {
+	sync_seams(t)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	probe := new_cache_probe(s)
+	walks := w.ThemeWalks()
+	root := shown(t, s, pane_calendars)
+	if got := w.ThemeWalks() - walks; got > 2 {
+		t.Errorf("building a pane of collapsed rows applied %d theme overrides; their editors must wait for an expand", got)
+	}
+	rows := of_type[*w.ExpandableRow](root)
+	if len(rows) != 2 || rows[0].Body != nil || rows[1].Body != nil {
+		t.Fatal("collapsed rows must not have made their editors")
+	}
+
+	walks = w.ThemeWalks()
+	probe.arm()
+	tap_header(t, rows[0])
+	first := w.ThemeWalks() - walks
+	// Making the editor applies its overrides once; the probe sees that.
+	if !probe.cleared() {
+		t.Error("the cache probe did not see the first expand apply themes")
+	}
+	if rows[0].Body == nil || !rows[0].Body.Visible() || !s.open_cals[0] {
+		t.Fatal("the row did not open")
+	}
+	if rows[1].Body != nil {
+		t.Error("expanding one row made another row's editor")
+	}
+	// The feed URL, name, bearer, user, password, email and "+ min" inputs.
+	if first == 0 || first > 10 {
+		t.Errorf("the first expand applied %d theme overrides", first)
+	}
+
+	// Collapse and expand again: nothing is made or themed anew.
+	body := rows[0].Body
+	tap_header(t, rows[0])
+	if rows[0].Body.Visible() || s.open_cals[0] {
+		t.Fatal("the row did not close")
+	}
+	probe.arm()
+	walks = w.ThemeWalks()
+	tap_header(t, rows[0])
+	if rows[0].Body != body {
+		t.Error("expanding again made the editor anew")
+	}
+	if got := w.ThemeWalks() - walks; got != 0 {
+		t.Errorf("expanding again applied %d theme overrides", got)
+	}
+	if probe.cleared() {
+		t.Error("expanding a row cleared Fyne's text cache")
+	}
+}
+
+// Expanding a row does not refresh the widgets in its editor: showing them
+// is enough, and a refresh would measure all their text again.
+func TestRowExpand_DoesNotRefreshTheEditor(t *testing.T) {
+	sync_seams(t)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	counter := new_refresh_counter()
+	s.builders["probe"] = func() fyne.CanvasObject {
+		return w.NewListGroup(w.NewExpandableRow("Row", "", nil, w.NewVStack(0, counter)))
+	}
+	root := shown(t, s, "probe")
+	row := of_type[*w.ExpandableRow](root)[0]
+	tap_header(t, row)
+	tap_header(t, row)
+	n := counter.n
+	tap_header(t, row)
+	if counter.n != n {
+		t.Errorf("expanding the row refreshed its editor %d times", counter.n-n)
+	}
+	if !row.Body.Visible() {
+		t.Error("the editor is not shown")
+	}
+}
+
+// Typing in a field applies no theme and leaves Fyne's caches alone.
+func TestKeystroke_DoesNotClearCaches(t *testing.T) {
+	sync_seams(t)
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
+	probe := new_cache_probe(s)
+	s.open_cals[0] = true
+	root := shown(t, s, pane_calendars)
+	url := entry_placeholder(root, "https://… or webcal://…")
+	if url == nil {
+		t.Fatal("no feed URL box")
+	}
+	probe.arm()
+	walks := w.ThemeWalks()
+	for _, r := range "/x" {
+		test.Type(url, string(r))
+	}
+	if got := w.ThemeWalks() - walks; got != 0 {
+		t.Errorf("typing applied %d theme overrides", got)
+	}
+	if probe.cleared() {
+		t.Error("typing cleared Fyne's text cache")
+	}
+}
+
+// Typing in the Apprise raw URL box keeps the form while the service stays
+// the same, and so applies no theme and leaves Fyne's caches alone.
+func TestAppriseRawKeystroke_DoesNotClearCaches(t *testing.T) {
+	use_fake_catalog(t, fake_services())
+	sync_seams(t)
+	cfg := sample_settings()
+	cfg.Webhooks = []config.WebhookConfig{{URL: "chat://tok", Format: config.FormatApprise}}
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	probe := new_cache_probe(s)
+	s.open_hooks[0] = true
+	root := shown(t, s, pane_webhooks)
+	raw := entry_placeholder(root, "tgram://bot_token/chat_id")
+	if raw == nil {
+		t.Fatal("no raw box")
+	}
+	probe.arm()
+	walks := w.ThemeWalks()
+	raw.CursorColumn = len([]rune(raw.Text))
+	for _, r := range "xyz" {
+		test.Type(raw, string(r))
+	}
+	if got := s.cfg.Webhooks[0].URL; got != "chat://tokxyz" {
+		t.Fatalf("URL = %q", got)
+	}
+	if got := w.ThemeWalks() - walks; got != 0 {
+		t.Errorf("typing in the raw box applied %d theme overrides", got)
+	}
+	if probe.cleared() {
+		t.Error("typing in the raw box cleared Fyne's text cache")
 	}
 }
