@@ -63,7 +63,7 @@ type harness struct {
 	extras struct{ settings, update int }
 }
 
-func new_harness(t *testing.T, meetings []calendar.Meeting, cals []config.CalendarConfig) *harness {
+func new_harness(t testing.TB, meetings []calendar.Meeting, cals []config.CalendarConfig) *harness {
 	t.Helper()
 	a := test.NewTempApp(t)
 	a.Settings().SetTheme(theme.New())

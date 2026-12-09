@@ -164,6 +164,9 @@ func (s *state) offer_undo_entry(entry *undo_entry) {
 	on_ui := run_on_ui
 	after(undo_window, func() {
 		on_ui(func() {
+			if s.closed {
+				return
+			}
 			if s.undo == entry {
 				s.undo = nil
 				// Only the bar goes: rebuilding the pane would drop focus,

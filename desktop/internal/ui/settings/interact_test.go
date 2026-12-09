@@ -21,7 +21,7 @@ import (
 
 // sync_seams runs the window's background work inline for one test, and
 // returns the scheduled undo expiries so a test can fire them.
-func sync_seams(t *testing.T) *[]func() {
+func sync_seams(t testing.TB) *[]func() {
 	t.Helper()
 	old_async, old_ui, old_after := run_async, run_on_ui, after
 	var timers []func()
@@ -33,7 +33,7 @@ func sync_seams(t *testing.T) *[]func() {
 }
 
 // shown builds the named pane in the state's window and returns its root.
-func shown(t *testing.T, s *state, pane string) fyne.CanvasObject {
+func shown(t testing.TB, s *state, pane string) fyne.CanvasObject {
 	t.Helper()
 	s.win.SetContent(s.pane_host)
 	s.win.Resize(fyne.NewSize(window_width, 2000))

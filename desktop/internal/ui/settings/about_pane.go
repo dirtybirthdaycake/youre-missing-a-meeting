@@ -129,8 +129,16 @@ func build_authorship() fyne.CanvasObject {
 
 // refresh_updates redraws only the Updates group, so a download's progress
 // does not reset the pane's scroll position.
+//
+// Reports are queued to the UI goroutine and each one reads the latest
+// snapshot, so reports that pile up during a download, or one that changes
+// nothing, would redraw the same group again; only a changed snapshot does
+// (#183). Nothing is drawn once the window has closed.
 func (s *state) refresh_updates() {
-	if s.pane != pane_about || s.update_host == nil {
+	if s.closed || s.pane != pane_about || s.update_host == nil {
+		return
+	}
+	if s.extras.Updates != nil && s.extras.Updates.Snapshot() == s.update_drawn {
 		return
 	}
 	s.update_host.Objects = []fyne.CanvasObject{s.build_updates()}
@@ -138,6 +146,9 @@ func (s *state) refresh_updates() {
 }
 
 func (s *state) build_updates() fyne.CanvasObject {
+	if s.extras.Updates != nil {
+		s.update_drawn = s.extras.Updates.Snapshot()
+	}
 	status := s.build_update_status()
 	auto_check := w.NewListRow("Check for updates automatically", "Once a day",
 		w.NewSwitch(s.cfg.AutoCheckUpdates, func(v bool) {
