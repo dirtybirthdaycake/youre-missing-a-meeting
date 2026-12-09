@@ -150,9 +150,13 @@ release:
   github:
     owner: dirtybirthdaycake
     name: youre-missing-a-meeting
-  # release-please creates the release as a draft and publish-release in
-  # release.yml publishes it after every asset and the signature bundle are
-  # uploaded, so the release is never visible without what it needs (#186).
+  # release-please already creates the draft release; GoReleaser must upload
+  # into it rather than creating a second one.  "keep-existing" finds the
+  # existing release for the tag and adds the assets there.  Without this,
+  # two drafts exist for the same tag and later jobs (macOS, Windows
+  # installer, signing) operate on the release-please one that has none of
+  # GoReleaser's assets, so the Windows installer download fails (#251).
+  mode: keep-existing
   draft: true
   prerelease: auto
   name_template: "{{.ProjectName}} {{.Tag}}"
