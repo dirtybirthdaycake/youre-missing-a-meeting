@@ -39,6 +39,10 @@ func TestDirWritable(t *testing.T) {
 		t.Errorf("the probe left %v behind", entries)
 	}
 
+	if os.Getuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+
 	locked := filepath.Join(base, "locked")
 	if err := os.Mkdir(locked, 0o500); err != nil {
 		t.Fatal(err)
