@@ -344,10 +344,14 @@ type ExpandableRow struct {
 	Title    *Text
 	Subtitle *Text
 	Lead     fyne.CanvasObject // optional, e.g. a Dot
+	// Body is the content under the header. A row made by
+	// NewLazyExpandableRow leaves it nil until it is first opened.
 	Body     fyne.CanvasObject
 	Open     bool
 	OnToggle func(open bool)
 	header   *row_header
+	build    func() fyne.CanvasObject // makes Body on first open; nil once made
+	renderer *fn_renderer
 }
 
 // NewExpandableRow creates a collapsed row.
@@ -362,25 +366,75 @@ func NewExpandableRow(title, subtitle string, lead, body fyne.CanvasObject) *Exp
 	return e
 }
 
+// NewLazyExpandableRow creates a collapsed row whose body is made by build
+// the first time the row is open, so a list of collapsed rows does not make
+// every editor up front (#202).
+func NewLazyExpandableRow(title, subtitle string, lead fyne.CanvasObject, build func() fyne.CanvasObject) *ExpandableRow {
+	e := NewExpandableRow(title, subtitle, lead, nil)
+	e.build = build
+	return e
+}
+
 // SetOpen expands or collapses the row without calling OnToggle.
 func (e *ExpandableRow) SetOpen(open bool) {
 	e.Open = open
 	e.Refresh()
 }
 
-func (e *ExpandableRow) CreateRenderer() fyne.WidgetRenderer {
-	r := &fn_renderer{objects: []fyne.CanvasObject{e.header, e.Body}}
-	r.refresh = func() {
-		if e.Open {
-			e.Body.Show()
-		} else {
-			e.Body.Hide()
-		}
-		e.header.Refresh()
+// ensure_body makes the body of a lazy row when it is open and has none.
+func (e *ExpandableRow) ensure_body() {
+	if !e.Open || e.Body != nil || e.build == nil {
+		return
 	}
+	build := e.build
+	e.build = nil
+	e.Body = build()
+	if e.renderer != nil {
+		e.renderer.objects = append(e.renderer.objects, e.Body)
+	}
+}
+
+// show_body shows or hides the body to match Open.
+func (e *ExpandableRow) show_body() {
+	e.ensure_body()
+	if e.Body == nil {
+		return
+	}
+	if e.Open {
+		e.Body.Show()
+	} else {
+		e.Body.Hide()
+	}
+}
+
+// toggle opens or closes the row after a tap. Only the header is refreshed:
+// showing the body draws it, and refreshing everything in it would measure
+// all its text again. The containers above lay themselves out again because
+// the row's minimum size changed.
+func (e *ExpandableRow) toggle() {
+	e.Open = !e.Open
+	e.show_body()
+	e.header.Refresh()
+	if e.renderer != nil {
+		e.renderer.Layout(e.Size())
+	}
+	if e.OnToggle != nil {
+		e.OnToggle(e.Open)
+	}
+}
+
+func (e *ExpandableRow) CreateRenderer() fyne.WidgetRenderer {
+	e.ensure_body()
+	objs := []fyne.CanvasObject{e.header}
+	if e.Body != nil {
+		objs = append(objs, e.Body)
+	}
+	r := &fn_renderer{objects: objs}
+	e.renderer = r
+	r.refresh = e.show_body
 	r.min = func() fyne.Size {
 		m := e.header.MinSize()
-		if e.Open {
+		if e.Open && e.Body != nil {
 			b := e.Body.MinSize()
 			m.Height += b.Height
 			if b.Width > m.Width {
@@ -393,10 +447,12 @@ func (e *ExpandableRow) CreateRenderer() fyne.WidgetRenderer {
 		hh := e.header.MinSize().Height
 		e.header.Resize(fyne.NewSize(s.Width, hh))
 		e.header.Move(fyne.NewPos(0, 0))
-		e.Body.Resize(fyne.NewSize(s.Width, s.Height-hh))
-		e.Body.Move(fyne.NewPos(0, hh))
+		if e.Body != nil {
+			e.Body.Resize(fyne.NewSize(s.Width, s.Height-hh))
+			e.Body.Move(fyne.NewPos(0, hh))
+		}
 	}
-	r.refresh()
+	e.show_body()
 	return r
 }
 
@@ -408,12 +464,7 @@ type row_header struct {
 }
 
 func (h *row_header) Tapped(*fyne.PointEvent) {
-	e := h.owner
-	e.Open = !e.Open
-	e.Refresh()
-	if e.OnToggle != nil {
-		e.OnToggle(e.Open)
-	}
+	h.owner.toggle()
 }
 
 func (h *row_header) CreateRenderer() fyne.WidgetRenderer {

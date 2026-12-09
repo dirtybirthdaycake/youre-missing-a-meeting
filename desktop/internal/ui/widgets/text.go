@@ -5,7 +5,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 	fynetheme "fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -169,5 +168,5 @@ func (t no_pad_theme) Size(n fyne.ThemeSizeName) float32 {
 }
 
 func w_inset_label(l *widget.Label) fyne.CanvasObject {
-	return container.NewThemeOverride(l, no_pad_theme{current_theme()})
+	return NewThemed(l, no_pad_theme{current_theme()})
 }
