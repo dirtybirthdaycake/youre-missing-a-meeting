@@ -228,6 +228,9 @@ func (m *Manager) show_popover() {
 	}
 	m.pop.Update()
 	m.fit_popover()
+	// Deferred (#205): Fyne offers no way to position a window before it is
+	// shown, so the first frame can paint at screen center before near_pointer
+	// moves it. Revisit if Fyne adds a pre-show position.
 	m.pop_win.Show()
 	m.pop_anchor = m.near_pointer(m.pop_win)
 	m.pop_win.RequestFocus()
