@@ -72,6 +72,11 @@ type Engine struct {
 	// parsed caches each calendar's last parse by feed body, so a feed that
 	// has not changed is not parsed again every minute. Loop goroutine only.
 	parsed map[int]parsed_feed
+	// fetch_started is when the last fetch round began, or zero before the
+	// first one of this run. run uses it to fetch on the check interval
+	// alone, not on every wake for a reminder, snooze or pause (#194).
+	// Loop goroutine only, and Start while the loop is stopped.
+	fetch_started time.Time
 
 	// refresh_open is true while the loop runs and can answer a Refresh.
 	// Guarded by refresh_mu.
@@ -153,6 +158,8 @@ func (e *Engine) Start() {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
+	// A (re)start always fetches at once.
+	e.fetch_started = time.Time{}
 	e.refresh_mu.Lock()
 	e.refresh_open = true
 	e.refresh_mu.Unlock()
@@ -374,9 +381,16 @@ func (e *Engine) UpcomingMeetings() []calendar.Meeting {
 func (e *Engine) run(ctx context.Context) {
 	// Run immediately on start, then on a timer.
 	for {
-		e.tick(ctx)
+		if e.fetch_wanted(e.Now()) {
+			e.tick(ctx)
+		} else {
+			e.fire_from_cache(ctx)
+		}
 
 		next := calendar.NextCheckTime(e.UpcomingMeetings(), e.Now(), e.settings)
+		if fetch_at, ok := e.next_fetch_at(); ok && fetch_at.Before(next) {
+			next = fetch_at
+		}
 		if until, ok := e.next_snooze_expiry(); ok && until.Before(next) {
 			next = until
 		}
@@ -396,6 +410,47 @@ func (e *Engine) run(ctx context.Context) {
 	}
 }
 
+// check_interval is how often the feeds are fetched.
+func (e *Engine) check_interval() time.Duration {
+	return time.Duration(e.settings.CheckIntervalSeconds) * time.Second
+}
+
+// fetch_wanted reports whether this wake of the loop should fetch the feeds:
+// on the first check of a run, when a Refresh is waiting, or once the check
+// interval has passed since the last fetch began. Other wakes (a reminder's
+// fire time, a snooze running out, a pause ending) are answered from the
+// last good copy without touching the network (#194).
+func (e *Engine) fetch_wanted(now time.Time) bool {
+	if e.fetch_started.IsZero() || e.has_refresh_waiters() {
+		return true
+	}
+	interval := e.check_interval()
+	if interval <= 0 {
+		return true
+	}
+	// A clock that went backwards (or a machine that slept) fetches too.
+	if now.Before(e.fetch_started) {
+		return true
+	}
+	return now.Sub(e.fetch_started) >= interval
+}
+
+// next_fetch_at returns when the next fetch round is due, if one has run.
+func (e *Engine) next_fetch_at() (time.Time, bool) {
+	if e.fetch_started.IsZero() {
+		return time.Time{}, false
+	}
+	return e.fetch_started.Add(e.check_interval()), true
+}
+
+// fire_from_cache sends what is due from the meetings already held, without
+// fetching.
+func (e *Engine) fire_from_cache(ctx context.Context) {
+	now := e.Now()
+	e.clear_expired_pause(now)
+	e.fire_due(ctx, e.UpcomingMeetings(), now)
+}
+
 func (e *Engine) tick(ctx context.Context) {
 	waiters := e.take_refresh_waiters()
 	defer close_all(waiters)
@@ -410,6 +465,7 @@ func (e *Engine) tick(ctx context.Context) {
 	}
 
 	e.setStatus(StatusFetching, nil)
+	e.fetch_started = e.Now()
 
 	meetings, err := e.fetchAll(ctx)
 	if ctx.Err() != nil {
@@ -521,8 +577,12 @@ type parsed_feed struct {
 	key         string // calendar_fingerprint + body hash
 	fingerprint string // calendar_fingerprint alone: validators belong to it
 	validators  calendar.Validators
-	parsed_at   time.Time
-	meetings    []calendar.Meeting
+	// body is the feed the parse came from, kept only when the server sent
+	// validators, so a 304 on a parse older than reparse_after can be
+	// expanded again without downloading the feed.
+	body      []byte
+	parsed_at time.Time
+	meetings  []calendar.Meeting
 }
 
 // reparse_after bounds how long a parse is reused: recurrences are expanded
@@ -546,13 +606,14 @@ func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth 
 
 // fetch_feed downloads and parses one calendar. It must not touch engine
 // state that other goroutines write: prev is this calendar's cached parse.
-// The feed is requested conditionally while the cached parse is still fresh;
-// a 304 answer reuses it without a download.
+// The feed is requested conditionally whenever its last body is kept; a 304
+// answer reuses the parse, or parses the kept body again once the parse is
+// older than reparse_after, without a download (#194).
 func (e *Engine) fetch_feed(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int, prev parsed_feed, had bool) ([]calendar.Meeting, parsed_feed, error) {
 	fp := calendar_fingerprint(cal)
 	now := e.Now()
 	var send calendar.Validators
-	if had && prev.fingerprint == fp && now.Sub(prev.parsed_at) < reparse_after {
+	if had && prev.fingerprint == fp && prev.body != nil {
 		send = prev.validators
 	}
 	// calendar.Fetch already strips the URL from its errors.
@@ -561,12 +622,21 @@ func (e *Engine) fetch_feed(ctx context.Context, cal config.CalendarConfig, auth
 		return nil, parsed_feed{}, err
 	}
 	if not_modified {
-		return prev.meetings, prev, nil
+		if now.Sub(prev.parsed_at) < reparse_after {
+			return prev.meetings, prev, nil
+		}
+		data = prev.body
+		validators = prev.validators
+	}
+	var keep []byte
+	if !validators.Empty() {
+		keep = data
 	}
 	sum := sha256.Sum256(data)
 	key := fp + hex.EncodeToString(sum[:])
 	if had && prev.key == key && now.Sub(prev.parsed_at) < reparse_after {
 		prev.validators = validators
+		prev.body = keep
 		return prev.meetings, prev, nil
 	}
 	// Recurrences are expanded only over the window the engine keeps (#91);
@@ -576,7 +646,7 @@ func (e *Engine) fetch_feed(ctx context.Context, cal config.CalendarConfig, auth
 		return nil, parsed_feed{}, fmt.Errorf("parse failed: %w", err)
 	}
 	meetings = trim_window(calendar.ApplyFreeBusy(meetings, cal, idx), now)
-	return meetings, parsed_feed{key: key, fingerprint: fp, validators: validators, parsed_at: now, meetings: meetings}, nil
+	return meetings, parsed_feed{key: key, fingerprint: fp, validators: validators, body: keep, parsed_at: now, meetings: meetings}, nil
 }
 
 // keep_past and keep_ahead bound the meetings the engine holds. Recurrences
