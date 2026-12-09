@@ -187,3 +187,54 @@ func TestFetch_OversizedFeedIsAnError(t *testing.T) {
 		t.Fatalf("a feed at the limit must be read: %v", err)
 	}
 }
+
+func TestFetchConditional_SendsValidatorsAnd304(t *testing.T) {
+	const etag = `"abc"`
+	const stamp = "Wed, 09 Dec 2026 10:00:00 GMT"
+	var got_etag, got_since string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got_etag = r.Header.Get("If-None-Match")
+		got_since = r.Header.Get("If-Modified-Since")
+		if got_etag == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", etag)
+		w.Header().Set("Last-Modified", stamp)
+		_, _ = w.Write([]byte("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"))
+	}))
+	defer srv.Close()
+
+	body, next, not_modified, err := FetchConditional(context.Background(), srv.URL, nil, Validators{})
+	if err != nil || not_modified || len(body) == 0 {
+		t.Fatalf("first: %q %v %v", body, not_modified, err)
+	}
+	if got_etag != "" || got_since != "" {
+		t.Errorf("first request sent validators: %q %q", got_etag, got_since)
+	}
+	if next.ETag != etag || next.LastModified != stamp {
+		t.Errorf("validators = %+v", next)
+	}
+
+	body, again, not_modified, err := FetchConditional(context.Background(), srv.URL, nil, next)
+	if err != nil || !not_modified || body != nil {
+		t.Fatalf("second: %q %v %v", body, not_modified, err)
+	}
+	if got_etag != etag || got_since != stamp {
+		t.Errorf("second request headers: %q %q", got_etag, got_since)
+	}
+	if again != next {
+		t.Errorf("304 validators = %+v, want %+v", again, next)
+	}
+}
+
+// A 304 to a request that sent no validators is not a valid answer.
+func TestFetchConditional_Unasked304IsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotModified)
+	}))
+	defer srv.Close()
+	if _, _, _, err := FetchConditional(context.Background(), srv.URL, nil, Validators{}); err == nil {
+		t.Error("want an error")
+	}
+}
