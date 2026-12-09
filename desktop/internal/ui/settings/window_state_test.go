@@ -25,7 +25,7 @@ func sample_settings() config.Settings {
 	return cfg
 }
 
-func new_test_state(t *testing.T, cfg config.Settings, on_save OnSaveFunc) *state {
+func new_test_state(t testing.TB, cfg config.Settings, on_save OnSaveFunc) *state {
 	t.Helper()
 	a := new_themed_app()
 	t.Cleanup(a.Quit)

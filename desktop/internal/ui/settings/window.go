@@ -86,9 +86,15 @@ type state struct {
 	hook_hooks map[int]func()
 
 	// update_host holds the About pane's Updates group, redrawn on its own
-	// as the updater reports progress.
+	// as the updater reports progress. update_drawn is the snapshot it
+	// shows, so a report that changes nothing does not redraw it.
 	update_host  *fyne.Container
+	update_drawn updater.Snapshot
 	license_open bool
+
+	// closed is set once the window has closed. Callbacks queued before
+	// then (an updater report, an undo timer) find it and do nothing.
+	closed bool
 }
 
 // Show opens the settings window.
@@ -137,6 +143,7 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 		s.saver.wait()
 	})
 	win.SetOnClosed(func() {
+		s.closed = true
 		s.saver.flush()
 		a.Lifecycle().SetOnStopped(nil)
 		stop_updates()
