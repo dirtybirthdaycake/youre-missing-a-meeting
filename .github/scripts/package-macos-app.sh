@@ -48,6 +48,8 @@ PLIST
 # Ad hoc signature (#204). Go signs only arm64 binaries itself, so without
 # this the Intel bundle has no signature at all. It is not a Developer ID
 # signature and is not notarized: Gatekeeper still asks on first launch.
+# Developer ID signing and notarization would remove that prompt, but they
+# need an Apple Developer account ($99/yr), so they are deferred.
 codesign --force --deep -s - "$app"
 codesign --verify --deep --strict "$app"
 
