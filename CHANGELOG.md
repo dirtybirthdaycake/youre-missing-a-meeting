@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.1...v0.3.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **release:** use GoReleaser keep-existing mode for release-please drafts ([e2e4e1a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e2e4e1ae63fe89ef5aabfff2300647689fa74052))
+* **release:** use GoReleaser keep-existing mode to upload into release-please draft ([280ef3e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/280ef3e6fbbe96845be109ef7237e44c99c94d0f)), closes [#251](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/issues/251)
+
 ## [0.3.1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.0...v0.3.1) (2026-12-08)
 
 
