@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.2...v0.3.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* lint warning in gate.go and test for lazy row expansion ([115fa28](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/115fa28eeded688b3e5eb9c715ec537f027c9a50))
+* **settings:** stop refreshes re-applying theme overrides and free closed panes ([279ade5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/279ade5f8cf63f650a7f5707521a0d036855db59))
+* **updater:** skip dir_writable test when running as root ([f0fad5d](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/f0fad5d8f5134bcaeedbda6a7ad54c6029bb7c6e))
+
+
+### Performance Improvements
+
+* **ui:** stop idle popover rebuilds and stale settings redraws ([7718de6](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7718de6bc4ca1720349a101f508d8c5d772b2e0f))
+
 ## [0.3.2](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.1...v0.3.2) (2026-12-09)
 
 
