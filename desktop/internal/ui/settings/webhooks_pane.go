@@ -56,7 +56,10 @@ func (s *state) webhook_subtitle(i int) string {
 }
 
 func (s *state) webhook_row(i int) fyne.CanvasObject {
-	row := w.NewExpandableRow(format_display_name(s.cfg.Webhooks[i].Format), s.webhook_subtitle(i), nil, s.webhook_editor(i))
+	// The editor is made when the row first opens (#202).
+	row := w.NewLazyExpandableRow(format_display_name(s.cfg.Webhooks[i].Format), s.webhook_subtitle(i), nil, func() fyne.CanvasObject {
+		return s.build_in_pane(func() fyne.CanvasObject { return s.webhook_editor(i) })
+	})
 	row.Open = s.open_hooks[i]
 	row.OnToggle = func(open bool) { s.open_hooks[i] = open }
 	if s.hook_hooks == nil {
@@ -96,7 +99,10 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 	url_area := w.NewVStack(0)
 	show_url_area := func() {
 		if wh.Format == config.FormatApprise {
-			url_area.Objects = []fyne.CanvasObject{new_apprise_editor(wh, func() { s.hook_changed(i) }, s.relayout).object()}
+			editor := s.build_in_pane(func() fyne.CanvasObject {
+				return new_apprise_editor(wh, func() { s.hook_changed(i) }, s.relayout).object()
+			})
+			url_area.Objects = []fyne.CanvasObject{editor}
 		} else {
 			if url_entry.Text != wh.URL {
 				url_entry.SetText(wh.URL)

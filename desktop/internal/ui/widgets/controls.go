@@ -541,7 +541,7 @@ func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder(placeholder)
 	hint := NewCaption(theme.ColorAlert)
-	frame := &framed{content: container.NewThemeOverride(entry, bare_entry_theme{Theme: current_theme(), text_size: theme.TextSmall, padding: 4}),
+	frame := &framed{content: NewThemed(entry, bare_entry_theme{Theme: current_theme(), text_size: theme.TextSmall, padding: 4}),
 		radius: theme.HeightChip / 2, width: 64, height: theme.HeightChip, token: theme.ColorFg3}
 	frame.ExtendBaseWidget(frame)
 	set_invalid := func(invalid bool) {

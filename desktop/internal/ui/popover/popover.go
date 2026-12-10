@@ -103,6 +103,8 @@ type Popover struct {
 	// last_sig is the signature of what the panel last showed; see
 	// UpdateIfChanged.
 	last_sig string
+	// rebuilds counts full rebuilds, for the redraw regression tests.
+	rebuilds int
 }
 
 // New builds the popover.
@@ -194,13 +196,30 @@ func (p *Popover) style_hero(m calendar.Meeting, now time.Time) {
 }
 
 // signature is a digest of everything Update draws, other than the countdown
-// that Tick keeps current. The time counts by the minute: the agenda's
-// relative times change at that pace.
+// and hero styling that Tick keeps current.
+//
+// The clock enters only through what it changes on screen: which meetings
+// are shown (one that ends drops out of the agenda) and the day ("tomorrow",
+// "for the rest of today"). Hashing the clock itself, even by the minute,
+// rebuilt the whole panel once a minute while nothing visible had changed,
+// which costs a full layout and resets hover state (#183, #205).
 func (p *Popover) signature() string {
 	now := p.opts.Now()
+	all := p.opts.Source.UpcomingMeetings()
 	h := sha256.New()
-	fmt.Fprintf(h, "%d|", now.Unix()/60)
-	for _, m := range p.opts.Source.UpcomingMeetings() {
+	y, mo, d := now.Date()
+	fmt.Fprintf(h, "%d-%d-%d|", y, mo, d)
+	a := build_agenda(all, now)
+	if a.hero != nil {
+		fmt.Fprintf(h, "hero:%s|", a.hero.Key())
+	}
+	for _, m := range a.later {
+		fmt.Fprintf(h, "later:%s|", m.Key())
+	}
+	if a.next_day != nil {
+		fmt.Fprintf(h, "next:%s|", a.next_day.Key())
+	}
+	for _, m := range all {
 		fmt.Fprintf(h, "%+v|", m)
 	}
 	st, err := p.opts.Source.Status()
@@ -230,6 +249,7 @@ func (p *Popover) UpdateIfChanged() {
 
 // Update rebuilds the whole panel from the engine's current state.
 func (p *Popover) Update() {
+	p.rebuilds++
 	p.last_sig = p.signature()
 	now := p.opts.Now()
 	all := p.opts.Source.UpcomingMeetings()

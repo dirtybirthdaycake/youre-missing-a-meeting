@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
 )
 
 // Undo expiry removes only the bar. It used to rebuild the pane, which lost
@@ -17,6 +18,8 @@ func TestUndoExpiry_DoesNotRebuildPane(t *testing.T) {
 	timers := sync_seams(t)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
 	root := shown(t, s, pane_calendars)
+	// Row editors are made on first expand.
+	of_type[*w.ExpandableRow](root)[0].SetOpen(true)
 
 	button(root, "Remove").Tapped(nil)
 	scroll := s.pane_scroll

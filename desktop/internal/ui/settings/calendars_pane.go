@@ -77,8 +77,10 @@ func (s *state) calendar_subtitle(i int) string {
 
 func (s *state) calendar_row(i int) fyne.CanvasObject {
 	dot := w.NewDot(!s.calendar_muted(i), 10)
-	body := s.calendar_editor(i)
-	row := w.NewExpandableRow(s.calendar_title(i), s.calendar_subtitle(i), dot, body)
+	// The editor is made when the row first opens (#202).
+	row := w.NewLazyExpandableRow(s.calendar_title(i), s.calendar_subtitle(i), dot, func() fyne.CanvasObject {
+		return s.build_in_pane(func() fyne.CanvasObject { return s.calendar_editor(i) })
+	})
 	row.Open = s.open_cals[i]
 	row.OnToggle = func(open bool) {
 		s.open_cals[i] = open
@@ -164,7 +166,7 @@ func (s *state) calendar_editor(i int) fyne.CanvasObject {
 		check_url()
 		s.changed()
 	})
-	signin := new_field("Sign-in (optional)", w.NewVStack(8, bearer, w.NewHStack(10, w.Grow(user), w.Grow(pass))))
+	signin := new_field("Sign-in (optional)", w.NewVStack(8, quiet_scroll(bearer), w.NewHStack(10, w.Grow(quiet_scroll(user)), w.Grow(quiet_scroll(pass)))))
 
 	result := w.NewStyledText("", theme.TextCaption, theme.ColorOk)
 	result.Ellipsis = true
@@ -190,7 +192,7 @@ func (s *state) my_email_field(i int) fyne.CanvasObject {
 	})
 	hint := w.NewStyledText("Whose replies count. Blank uses the address the feed is named after", theme.TextCaption, theme.ColorFg3)
 	hint.Ellipsis = true
-	return new_field("My email", w.NewVStack(5, email, hint)).box
+	return new_field("My email", w.NewVStack(5, quiet_scroll(email), hint)).box
 }
 
 // reminder_chips shows the preset minutes plus any custom ones, and a chip

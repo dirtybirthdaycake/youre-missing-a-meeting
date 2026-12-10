@@ -272,6 +272,12 @@ jobs:
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
+      # TODO(#210): this downloads every release asset from the draft and
+      # hashes it here, so the signed manifest covers whatever is in the
+      # release at that moment, not what each build job produced. The safer
+      # design hashes in each build job and passes the digests on as job
+      # outputs. That touches every build job and cannot be exercised without
+      # a real tag, so it is left for a change that can be tested end to end.
       - name: Download release files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

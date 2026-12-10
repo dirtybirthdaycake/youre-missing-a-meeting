@@ -59,5 +59,5 @@ func (r *gate_renderer) Refresh() {
 	if !r.gate.light {
 		r.fn_renderer.Refresh()
 	}
-	r.fn_renderer.Layout(r.gate.Size())
+	r.Layout(r.gate.Size())
 }

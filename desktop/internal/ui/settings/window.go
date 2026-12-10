@@ -73,8 +73,11 @@ type state struct {
 	// copies its offset to the new one.
 	pane_scroll *container.Scroll
 	pane_gate   *w.RefreshGate
-	sidebar     map[string]*w.SidebarItem
-	builders    map[string]func() fyne.CanvasObject
+	// pane_scope holds the theme overrides of the current pane; they are
+	// released when the pane is replaced or the window closes (#202).
+	pane_scope *w.ThemeScope
+	sidebar    map[string]*w.SidebarItem
+	builders   map[string]func() fyne.CanvasObject
 
 	// open_cals and open_hooks remember which rows are expanded.
 	open_cals  map[int]bool
@@ -86,9 +89,15 @@ type state struct {
 	hook_hooks map[int]func()
 
 	// update_host holds the About pane's Updates group, redrawn on its own
-	// as the updater reports progress.
+	// as the updater reports progress. update_drawn is the snapshot it
+	// shows, so a report that changes nothing does not redraw it.
 	update_host  *fyne.Container
+	update_drawn updater.Snapshot
 	license_open bool
+
+	// closed is set once the window has closed. Callbacks queued before
+	// then (an updater report, an undo timer) find it and do nothing.
+	closed bool
 }
 
 // Show opens the settings window.
@@ -98,6 +107,11 @@ func Show(a fyne.App, cfg config.Settings, on_save OnSaveFunc) fyne.Window {
 
 // ShowWithExtras opens the settings window with optional hooks.
 func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras Extras) fyne.Window {
+	return show_settings(a, cfg, on_save, extras).win
+}
+
+// show_settings opens the settings window and returns its state.
+func show_settings(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras Extras) *state {
 	win := a.NewWindow("Settings")
 	win.Resize(fyne.NewSize(window_width, window_height))
 	win.SetPadded(false)
@@ -137,7 +151,9 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 		s.saver.wait()
 	})
 	win.SetOnClosed(func() {
+		s.closed = true
 		s.saver.flush()
+		s.release_pane()
 		a.Lifecycle().SetOnStopped(nil)
 		stop_updates()
 		if extras.Navigator != nil {
@@ -159,7 +175,7 @@ func ShowWithExtras(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras 
 	win.SetContent(container.NewBorder(nil, nil, s.build_sidebar(indicator), nil, s.pane_host))
 	s.show_pane(pane_calendars)
 	win.Show()
-	return win
+	return s
 }
 
 // request_close runs when the user closes the window. Pending changes are
@@ -208,7 +224,9 @@ func (s *state) show_pane(name string) {
 // added, removed or restored). Typing never rebuilds, so focus is kept.
 // The scroll position is kept, so the pane does not jump to the top (#205).
 func (s *state) rebuild_pane() {
-	content := s.builders[s.pane]()
+	old_scope := s.pane_scope
+	s.pane_scope = &w.ThemeScope{}
+	content := s.build_in_pane(s.builders[s.pane])
 	gate := w.NewRefreshGate(w.Inset(content, 16, 18, 20, 18))
 	scroll := container.NewVScroll(gate)
 	s.pane_gate = gate
@@ -220,6 +238,26 @@ func (s *state) rebuild_pane() {
 	s.pane_scroll = scroll
 	s.pane_host.Objects = []fyne.CanvasObject{scroll}
 	s.pane_host.Refresh()
+	if old_scope != nil {
+		old_scope.Release()
+	}
+}
+
+// build_in_pane runs build with the current pane's theme scope collecting
+// what it makes, for parts made after the pane, such as a row's editor on
+// its first expand.
+func (s *state) build_in_pane(build func() fyne.CanvasObject) fyne.CanvasObject {
+	var out fyne.CanvasObject
+	w.BuildIn(s.pane_scope, func() { out = build() })
+	return out
+}
+
+// release_pane lets go of the current pane once the window has closed.
+func (s *state) release_pane() {
+	if s.pane_scope != nil {
+		s.pane_scope.Release()
+		s.pane_scope = nil
+	}
 }
 
 // relayout lays the current pane out again after a child was hidden or shown,

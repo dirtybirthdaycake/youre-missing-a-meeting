@@ -32,6 +32,13 @@ func (e *Engine) take_refresh_waiters() []chan struct{} {
 	return w
 }
 
+// has_refresh_waiters reports whether a Refresh is waiting for a fetch.
+func (e *Engine) has_refresh_waiters() bool {
+	e.refresh_mu.Lock()
+	defer e.refresh_mu.Unlock()
+	return len(e.refresh_waiters) > 0
+}
+
 func close_all(waiters []chan struct{}) {
 	for _, w := range waiters {
 		close(w)

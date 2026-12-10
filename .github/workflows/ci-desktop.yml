@@ -12,7 +12,11 @@ jobs:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     # Hosted macOS runners are often capacity-constrained; a macOS leg that cannot
-    # get a runner or fails should not fail the whole run.
+    # get a runner or fails should not fail the whole run. The cost is that
+    # macOS-only code (internal/updater/install_darwin.go, autostart_darwin.go)
+    # can break here without turning the run red: look at the macOS leg's
+    # result on a PR that touches it. The .app packaging is built for real in
+    # ci-packaging.yml (#210).
     continue-on-error: ${{ matrix.experimental }}
     timeout-minutes: 30
     strategy:

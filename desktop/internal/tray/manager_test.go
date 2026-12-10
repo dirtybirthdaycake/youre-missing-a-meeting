@@ -64,7 +64,7 @@ func (f *fake_desktop) item(prefix string) *fyne.MenuItem {
 	return nil
 }
 
-func new_fake(t *testing.T) *fake_desktop {
+func new_fake(t testing.TB) *fake_desktop {
 	t.Helper()
 	a := test.NewApp()
 	a.Settings().SetTheme(theme.New())
@@ -72,7 +72,7 @@ func new_fake(t *testing.T) *fake_desktop {
 	return &fake_desktop{App: a}
 }
 
-func idle_engine(t *testing.T) *engine.Engine {
+func idle_engine(t testing.TB) *engine.Engine {
 	t.Helper()
 	state, err := calendar.LoadState(t.TempDir())
 	if err != nil {
