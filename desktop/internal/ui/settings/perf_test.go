@@ -140,6 +140,13 @@ func TestShow_NoUIWorkAfterClose(t *testing.T) {
 	// An edit that starts the autosave timer, and a removal that starts the
 	// undo timer, both still pending at close.
 	nav.show(pane_calendars)
+	content = win.Content()
+	// Lazy rows don't build their body until expanded (#202).
+	rows := of_type[*w.ExpandableRow](content)
+	if len(rows) > 0 {
+		rows[0].SetOpen(true)
+		rows[0].OnToggle(true)
+	}
 	removed := false
 	for _, b := range of_type[*w.Button](content) {
 		if b.Label == "Remove" {
