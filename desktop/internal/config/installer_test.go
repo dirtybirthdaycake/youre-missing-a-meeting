@@ -7,10 +7,8 @@ import (
 )
 
 // The Windows installer runs elevated, possibly as another account, so it
-// must not put settings in $APPDATA (that may be the admin's profile). It
-// leaves a migrated .env next to ymm.exe instead, and writableEnvFile copies
-// it to the settings folder of the user who runs the app.
-func TestInstallerLeavesSettingsCopyToApp(t *testing.T) {
+// must not put settings in $APPDATA (that may be the admin's profile).
+func TestInstallerDoesNotUseAppData(t *testing.T) {
 	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
 	if err != nil {
 		t.Fatal(err)
@@ -21,14 +19,21 @@ func TestInstallerLeavesSettingsCopyToApp(t *testing.T) {
 			t.Errorf("installer.nsi line %d uses $APPDATA: %s", i+1, line)
 		}
 	}
-	if !strings.Contains(string(script), `CopyFiles /SILENT "$0\.env" "$INSTDIR"`) {
-		t.Error(`installer.nsi should copy a legacy .env next to the new ymm.exe`)
+}
+
+func TestInstallerDoesNotMigrateLegacyInstall(t *testing.T) {
+	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(script)), "legacy") {
+		t.Error("installer.nsi should not contain legacy install support")
 	}
 }
 
-// The uninstaller removes the .env in the install folder (a migrated copy may
-// hold credentials) and then the folder, but only if it is empty: it must not
-// delete the folder recursively or touch the per-user settings folder.
+// The uninstaller removes the .env in the install folder and then the folder,
+// but only if it is empty: it must not delete the folder recursively or touch
+// the per-user settings folder.
 func TestUninstallerRemovesInstallFolderEnv(t *testing.T) {
 	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
 	if err != nil {
