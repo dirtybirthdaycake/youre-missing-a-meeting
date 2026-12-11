@@ -30,7 +30,7 @@ const shots = [
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.5rem;
+		gap: 2.5rem 2rem;
 	}
 	@media (max-width: 40rem) {
 		.grid {
@@ -43,13 +43,20 @@ const shots = [
 	img {
 		width: 100%;
 		height: auto;
-		border-radius: 0.75rem;
+		border-radius: 10px;
 		border: 1px solid var(--sl-color-gray-5);
 		box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.5);
 	}
 	figcaption {
-		margin-top: 0.6rem;
-		font-size: var(--sl-text-sm);
-		color: var(--sl-color-gray-2);
+		margin-top: 0.8rem;
+		font-family: var(--ymm-serif);
+		font-size: 1rem;
+		line-height: 1.5;
+		color: var(--sl-color-gray-3);
+	}
+	figcaption strong {
+		font-family: var(--sl-font);
+		font-size: 0.9rem;
+		color: var(--sl-color-white);
 	}
 </style>

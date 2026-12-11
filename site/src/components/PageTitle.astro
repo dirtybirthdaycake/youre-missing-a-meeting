@@ -1,0 +1,57 @@
+---
+// Editorial page header: a small section label (kicker), the headline, and
+// the page description as a standfirst under it.
+// Starlight's skip link and table of contents point at this id.
+const PAGE_TITLE_ID = '_top';
+
+const route = Astro.locals.starlightRoute;
+const { title, description } = route.entry.data;
+const section = route.id.split('/')[0];
+const kickers: Record<string, string> = {
+	'getting-started': 'Getting started',
+	guides: 'Guide',
+	reference: 'Reference',
+};
+let kicker = 'Help';
+if (section in kickers) {
+	kicker = kickers[section];
+}
+---
+
+<header class="page-head">
+	<p class="kicker">{kicker}</p>
+	<h1 id={PAGE_TITLE_ID}>{title}</h1>
+	{description && <p class="dek">{description}</p>}
+</header>
+
+<style>
+	.page-head {
+		max-width: var(--ymm-measure);
+		padding-top: 1.5rem;
+	}
+	.kicker {
+		margin: 0 0 0.9rem;
+		font: 700 0.75rem / 1 var(--sl-font);
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--sl-color-text-accent);
+	}
+	h1 {
+		margin: 0;
+		font-family: var(--ymm-serif);
+		font-size: clamp(2.1rem, 1.5rem + 2.4vw, 3.1rem);
+		line-height: 1.1;
+		font-weight: 700;
+		letter-spacing: -0.015em;
+		color: var(--sl-color-white);
+		text-wrap: balance;
+	}
+	.dek {
+		margin: 1rem 0 0.5rem;
+		font-family: var(--ymm-serif);
+		font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.35rem);
+		line-height: 1.5;
+		color: var(--sl-color-gray-3);
+		text-wrap: pretty;
+	}
+</style>

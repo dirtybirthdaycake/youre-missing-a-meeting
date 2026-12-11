@@ -1,0 +1,87 @@
+---
+const features = [
+	{
+		title: 'Live countdown and Join',
+		text: "Left-click the tray icon to see the next meeting, a countdown and a Join button for Teams, Zoom, Google Meet, Webex and more, with the rest of today's agenda underneath.",
+	},
+	{
+		title: 'Reminders when you want them',
+		text: 'Remind at any mix of minutes before start, per calendar: 15, 5 and 0 if you like. Snooze from the popover, and catch up on reminders missed while the laptop was asleep.',
+	},
+	{
+		title: 'Up to 20 calendars',
+		text: 'Outlook, Google, iCloud, Fastmail, Proton, Nextcloud and anything else with an iCal or WebCal link, including feeds behind a token or password.',
+	},
+	{
+		title: 'Know when plans change',
+		text: 'Get told when a meeting in the next day is added, moved or cancelled, even if it happened while the app was closed. Overlapping meetings are called out by name.',
+	},
+	{
+		title: 'Slack, Discord, ntfy and more',
+		text: 'Echo every reminder to Slack, Discord, ntfy on your phone, any JSON endpoint, or 100+ services through Apprise. Route each calendar where you want it.',
+	},
+	{
+		title: 'Private by design',
+		text: 'No account and no server of ours. Your calendar link stays on your machine, and updates are checked against a signed manifest before they install.',
+	},
+];
+---
+
+<ol class="features not-content">
+	{
+		features.map((f, i) => (
+			<li>
+				<span class="num">{String(i + 1).padStart(2, '0')}</span>
+				<h3>{f.title}</h3>
+				<p>{f.text}</p>
+			</li>
+		))
+	}
+</ol>
+
+<style>
+	.features {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		column-gap: 2.5rem;
+		row-gap: 2.75rem;
+	}
+	@media (max-width: 64rem) {
+		.features {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 40rem) {
+		.features {
+			grid-template-columns: 1fr;
+			row-gap: 2rem;
+		}
+	}
+	li {
+		border-top: 2px solid var(--sl-color-white);
+		padding-top: 1rem;
+		margin: 0;
+	}
+	.num {
+		font: 700 0.75rem / 1 var(--sl-font);
+		letter-spacing: 0.1em;
+		color: var(--sl-color-text-accent);
+		font-variant-numeric: tabular-nums;
+	}
+	h3 {
+		margin: 0.6rem 0 0.5rem;
+		font: 700 1.15rem / 1.3 var(--sl-font);
+		letter-spacing: -0.01em;
+		color: var(--sl-color-white);
+	}
+	p {
+		margin: 0;
+		font-family: var(--ymm-serif);
+		font-size: 1.05rem;
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
+	}
+</style>

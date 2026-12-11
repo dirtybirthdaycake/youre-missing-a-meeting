@@ -29,7 +29,7 @@ const modes = [
 				<code>{m.cmd}</code>
 				<h3>{m.name}</h3>
 				<p>{m.text}</p>
-				<span class="more">Learn more</span>
+				<span class="more">Read the guide</span>
 			</a>
 		))
 	}
@@ -38,51 +38,52 @@ const modes = [
 <style>
 	.modes {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-		gap: 1rem;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 2.5rem;
+	}
+	@media (max-width: 50rem) {
+		.modes {
+			grid-template-columns: 1fr;
+			gap: 2rem;
+		}
 	}
 	.mode {
 		display: block;
-		padding: 1.5rem;
-		border-radius: 1rem;
-		border: 1px solid var(--sl-color-gray-5);
-		background: var(--sl-color-black);
+		padding-top: 1rem;
+		border-top: 2px solid var(--sl-color-white);
 		text-decoration: none;
 		color: inherit;
-		transition: border-color 0.15s ease, transform 0.15s ease;
-	}
-	.mode:hover {
-		border-color: var(--sl-color-accent);
-		transform: translateY(-2px);
 	}
 	code {
-		font-size: var(--sl-text-xs);
-		color: var(--sl-color-accent-high);
-		background: var(--sl-color-accent-low);
-		padding: 0.15rem 0.5rem;
-		border-radius: 999px;
+		font: 600 0.75rem / 1 ui-monospace, 'JetBrains Mono', Menlo, Consolas, monospace;
+		color: var(--sl-color-text-accent);
 	}
 	h3 {
-		margin: 0.9rem 0 0.4rem;
-		font-size: var(--sl-text-xl);
+		margin: 0.6rem 0 0.5rem;
+		font: 700 1.25rem / 1.3 var(--sl-font);
+		letter-spacing: -0.01em;
 		color: var(--sl-color-white);
 	}
 	p {
 		margin: 0;
+		font-family: var(--ymm-serif);
 		color: var(--sl-color-gray-2);
-		font-size: var(--sl-text-sm);
+		font-size: 1.05rem;
 		line-height: 1.6;
 	}
 	.more {
 		display: inline-block;
-		margin-top: 1rem;
-		font-size: var(--sl-text-sm);
-		font-weight: 600;
-		color: var(--sl-color-accent);
+		margin-top: 0.9rem;
+		font: 600 0.9rem / 1 var(--sl-font);
+		color: var(--ymm-link);
+		text-decoration: underline;
+		text-decoration-color: var(--ymm-link-underline);
+		text-underline-offset: 0.25em;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.mode {
-			transition: none;
-		}
+	.mode:hover .more {
+		text-decoration-color: currentColor;
+	}
+	.mode:hover h3 {
+		color: var(--ymm-link);
 	}
 </style>
