@@ -32,14 +32,8 @@ func TestFormatDiscord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var body map[string]string
-	if err = json.Unmarshal(payload, &body); err != nil {
-		t.Fatalf("not valid JSON: %v", err)
-	}
-	if _, ok := body["content"]; !ok {
-		t.Error("discord payload must have 'content' key")
-	}
-	if !strings.Contains(body["content"], "Weekly Sync") {
+	body := decode_discord(t, payload)
+	if !strings.Contains(body.Content, "Weekly Sync") {
 		t.Error("content should include meeting summary")
 	}
 }
@@ -264,13 +258,10 @@ func TestFormat_GroupMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var discord map[string]string
-	if err = json.Unmarshal(body, &discord); err != nil {
-		t.Fatal(err)
-	}
+	discord := decode_discord(t, body)
 	want := "2 meetings in 5 min at 10:00 AM\n• **Cabal Leads**\n• **Informal outbrief** https://meet.example.com/x"
-	if discord["content"] != want {
-		t.Errorf("content = %q\nwant      %q", discord["content"], want)
+	if discord.Content != want {
+		t.Errorf("content = %q\nwant      %q", discord.Content, want)
 	}
 
 	body, err = Format(config.FormatNtfy, p)

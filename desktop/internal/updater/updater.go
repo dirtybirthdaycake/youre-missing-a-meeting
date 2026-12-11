@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -96,11 +97,16 @@ func fetch_release(ctx context.Context, api_url string) (Release, error) {
 	}
 
 	var rel Release
-	if err = json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	if err = json.NewDecoder(io.LimitReader(resp.Body, max_release_bytes)).Decode(&rel); err != nil {
 		return Release{}, err
 	}
 	return rel, nil
 }
+
+// max_release_bytes caps the release description read from the GitHub API:
+// a release with its assets is a few tens of kilobytes, and an answer read
+// whole would otherwise hold whatever the server sends for 15 seconds.
+const max_release_bytes = 4 << 20
 
 // IsNewer reports whether latest is a strictly newer semantic version than
 // current. current is the version ldflags variable (e.g. "1.2.3" or "dev");

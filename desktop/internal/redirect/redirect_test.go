@@ -113,3 +113,26 @@ func TestCheck_StopsALoop(t *testing.T) {
 		t.Errorf("%d requests; want 10: the first and nine redirects", got)
 	}
 }
+
+// The URL that redirected is not sent on as the Referer: a secret calendar
+// address (.../private-<token>/basic.ics) or a webhook URL is the secret.
+func TestCheck_SendsNoReferer(t *testing.T) {
+	referer := make(chan string, 1)
+	dest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		referer <- r.Header.Get("Referer")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(dest.Close)
+	source := redirecting(t, dest.URL+"/feed.ics")
+
+	resp, err := send(t, source, source.URL+"/private-s3cret/basic.ics?token=s3cret", false) //nolint:bodyclose // send closes the body
+	if err != nil {
+		t.Fatalf("redirect refused: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if got := <-referer; got != "" {
+		t.Errorf("the destination was sent Referer %q", got)
+	}
+}

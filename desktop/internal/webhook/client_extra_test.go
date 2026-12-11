@@ -113,3 +113,11 @@ func TestNtfyRequest_SplitsTopicFromURL(t *testing.T) {
 		t.Error("want an error when the URL has no topic")
 	}
 }
+
+// A JSON null body decodes to a nil map; setting its topic used to panic
+// (found by ClusterFuzzLite's libFuzzer build of FuzzNtfyRequest).
+func TestNtfyRequest_RefusesANullBody(t *testing.T) {
+	if _, _, err := ntfyRequest("https://ntfy.example.com/my-alerts", []byte(` null `)); err == nil {
+		t.Error("want an error for a body that is not a JSON object")
+	}
+}

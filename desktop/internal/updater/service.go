@@ -353,9 +353,21 @@ func (s *Service) Install() (RelaunchFunc, error) {
 	}
 	// The file has sat on disk since it was verified, and on Windows the
 	// next step runs an elevated installer: it must still be the file that
-	// was verified (#203). Otherwise it is discarded, and the update can be
-	// downloaded again.
-	if got, err := file_sha256(ready.Path); err != nil || got != ready.SHA256 {
+	// was verified (#203), and stay that file until the installer runs. So
+	// it is held, from before this check until the installer has run, and
+	// no other process can write, replace or delete it in between: checked
+	// and then let go, another program run by the user could swap it while
+	// the app quits, and Windows would run the swap as administrator. A
+	// file that cannot be held, or no longer matches, is discarded, and the
+	// update can be downloaded again.
+	release, err := hold_for_install(ready.Path)
+	if err == nil {
+		if got, hash_err := file_sha256(ready.Path); hash_err != nil || got != ready.SHA256 {
+			release()
+			err = ErrFileChanged
+		}
+	}
+	if err != nil {
 		s.discard_ready()
 		s.update(func(sn *Snapshot) {
 			sn.State = StateAvailable
@@ -365,14 +377,23 @@ func (s *Service) Install() (RelaunchFunc, error) {
 		return nil, ErrFileChanged
 	}
 	relaunch, err := s.opts.Install(ready.Path)
-	if err != nil {
-		s.update(func(sn *Snapshot) {
-			sn.Err = "Couldn't install the update: " + friendly(err)
-		})
+	if err != nil || relaunch == nil {
+		release()
+		if err != nil {
+			s.update(func(sn *Snapshot) {
+				sn.Err = "Couldn't install the update: " + friendly(err)
+			})
+		}
 		return nil, err
 	}
-	return relaunch, nil
+	return func() error {
+		defer release()
+		return relaunch()
+	}, nil
 }
+
+// hold_for_install is hold_file; tests replace it.
+var hold_for_install = hold_file
 
 // RemoveLeftovers deletes the downloads directory when no update is
 // downloading or waiting to be installed. A Service starts with nothing

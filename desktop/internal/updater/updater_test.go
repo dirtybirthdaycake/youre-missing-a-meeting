@@ -1,9 +1,12 @@
 package updater
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -145,5 +148,31 @@ func TestLatestRelease(t *testing.T) {
 	}
 	if minimum(2, 1) != 1 || minimum(1, 2) != 1 {
 		t.Error("minimum")
+	}
+}
+
+// An answer past max_release_bytes is refused rather than read whole.
+func TestFetchRelease_RefusesAHugeAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"tag_name":"v9.9.9","body":"`)
+		chunk := strings.Repeat("a", 1<<20)
+		for range 2 * max_release_bytes >> 20 {
+			if _, err := io.WriteString(w, chunk); err != nil {
+				return
+			}
+		}
+		_, _ = io.WriteString(w, `"}`)
+	}))
+	defer srv.Close()
+	if _, err := fetch_release(context.Background(), srv.URL); err == nil {
+		t.Fatal("a release answer twice the cap was read")
+	}
+	small := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"tag_name":"v9.9.9"}`)
+	}))
+	defer small.Close()
+	rel, err := fetch_release(context.Background(), small.URL)
+	if err != nil || rel.Tag != "v9.9.9" {
+		t.Fatalf("a normal answer: %+v, %v", rel, err)
 	}
 }

@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -59,7 +60,16 @@ func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error
 // and starting no later than until). Single, non-recurring events are
 // returned whatever their dates; callers that want only the window still
 // filter those themselves.
-func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until time.Time) ([]Meeting, error) {
+func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until time.Time) (meetings []Meeting, err error) {
+	// A feed is outside input, read by code this package does not own (the
+	// iCalendar and RRULE parsers): a panic while reading one fails that
+	// feed, not the app. The panic's text is left out, as it may quote the
+	// feed.
+	defer func() {
+		if recover() != nil {
+			meetings, err = nil, errors.New("parse ics: the feed could not be read")
+		}
+	}()
 	if loc == nil {
 		loc = time.Local
 	}
@@ -88,9 +98,12 @@ func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until t
 		events = append(events, re)
 	}
 
-	expanded := expandRecurrencesIn(events, from, until)
+	expanded, err := expand_window(events, from, until)
+	if err != nil {
+		return nil, err
+	}
 
-	meetings := make([]Meeting, 0, len(expanded))
+	meetings = make([]Meeting, 0, len(expanded))
 	for _, re := range expanded {
 		if re.status == StatusCancelled {
 			continue
