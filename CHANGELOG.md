@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.4.0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.3...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **updater:** leave Homebrew and Scoop installs to their package manager ([1437a7c](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/1437a7caa948b6d1706263da28dd362dce318aff))
+
+
+### Bug Fixes
+
+* **deps:** build with Go 1.27.5 and bump x/net and x/image ([be92115](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/be9211521a6b06a63826c063303903d212b4a18e))
+* **desktop:** code quality review: secret URLs in errors, overlapping engine restarts, lost args on relaunch ([61798fb](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/61798fb5a0e9b9ec3cf09bf7c35f9cfd9402de7c))
+* **desktop:** keep feed URLs out of errors, serialize engine restarts, keep args on relaunch ([ba2c9e7](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ba2c9e734d873994e0ae92f15079562d88127ebc))
+* **desktop:** Windows update success check, duplicate .env keys, early agenda ([26544e9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/26544e96d90aed9571e8ab399eb186330aa5f8d3))
+* **desktop:** Windows update success check, duplicate .env keys, early agenda ([07291d9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/07291d920a62ed00ae7bde44877a9016f7e4262b))
+* prevent duplicate GitHub releases on tag push ([c5b8526](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/c5b85264d2715676133e663a2813fcb1728c61e1))
+* prevent duplicate GitHub releases on tag push ([e3f6cac](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e3f6cac3b22d68afc0a3aa5b6cfb2e0b907a0a8c))
+* **release:** make GoReleaser fill release-please's draft, one release per tag ([c7b7096](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/c7b7096688bb4eefab45ce394ef80130805f7065))
+* **release:** make GoReleaser fill release-please's draft, one release per tag ([635d7e3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/635d7e331343c84c93650dc37e42d66de350eaec))
+* **security:** findings from a 3PAO-style review and pentest, with fuzz targets ([2993fd5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/2993fd5973c939f027abcb046aedbc5deabe91e9))
+* **security:** harden the desktop app against hostile feeds and payloads ([ce11eaa](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/ce11eaa88ef1134c404f41ca280ccc674a676c1a))
+* **settings:** don't rebuild the current pane when its sidebar item is clicked again ([fb3ed0e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/fb3ed0e70b89cd56a34157e59c65a9c4ea941f6d))
+* **settings:** stop rebuilding the About pane on repeated clicks ([bf6f636](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/bf6f636084fd59901904dc91bbd8eef9a5752b73))
+* **ui:** RC review of the UI: wrong webhook scope, needless rebuilds, saves and wakes ([bf20ad5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/bf20ad554a1b62b8d189c9f4c62ed2e687c08173))
+* **ui:** webhook scope, save indicator and popover rebuild faults found in RC review ([c75d821](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/c75d821c4ad498a2ee0068c904cb394059b0f75c))
+* **updater:** refuse update archive entries that contain ".." ([7e1c3e5](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7e1c3e5f1acc139938696623ca03da9b46c01669))
+* **worker:** bound recurrence work and keep the feed login where it belongs ([278756a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/278756a973a5fe8a5e674939ebef4b918ca35b82))
+
+
+### Performance Improvements
+
+* **ui:** stop rebuilds, saves and UI wakes that change nothing ([119da93](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/119da9307e2d3ee5724c8f2dc0763a551a6e2691))
+
+
+### Miscellaneous Chores
+
+* release 0.4.0 ([b7bb6fc](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/b7bb6fc0a8b53ae2e34e5e6ec65e0198d91ecc20))
+
 ## [0.3.3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.2...v0.3.3) (2026-12-10)
 
 
