@@ -95,7 +95,7 @@ func run_installer(path string) error {
 
 	shell_err := shellExecuteExW.Find()
 	if shell_err == nil {
-		ok, _, last_err := shellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
+		ok, _, last_err := shellExecuteExW.Call(uintptr(unsafe.Pointer(&info))) //nolint:gosec // G103: the Win32 call takes a pointer to info
 		shell_err = shell_execute_result(ok, last_err)
 	}
 	wait_err := error(nil)

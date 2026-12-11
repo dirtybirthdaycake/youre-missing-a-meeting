@@ -114,11 +114,13 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 // cancellation or deadline is returned as it was; running out of Send's
 // time says so.
 func gave_up(parent, ctx context.Context, lastErr, err error) error {
+	// lastErr is detail for the log, not wrapped: callers match on err alone.
 	if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		//nolint:errorlint // see above
 		return fmt.Errorf("webhook: abandoned after %v, too late to be useful (last attempt: %v): %w",
 			sendDeadline, lastErr, err)
 	}
-	return fmt.Errorf("%w (last attempt: %v)", err, lastErr)
+	return fmt.Errorf("%w (last attempt: %v)", err, lastErr) //nolint:errorlint // see above
 }
 
 // isTransientNetworkError reports whether err is a transport failure that may

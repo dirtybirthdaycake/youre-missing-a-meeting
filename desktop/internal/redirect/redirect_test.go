@@ -48,7 +48,7 @@ func TestCheck_FollowsHarmlessRedirect(t *testing.T) {
 	dest, hits := destination(t)
 	source := redirecting(t, dest.URL)
 
-	resp, err := send(t, source, source.URL, false)
+	resp, err := send(t, source, source.URL, false) //nolint:bodyclose // send closes the body
 	if err != nil {
 		t.Fatalf("redirect refused: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestCheck_RefusesAnotherHostWhenSensitive(t *testing.T) {
 	dest, hits := destination(t)
 	source := redirecting(t, dest.URL)
 
-	_, err := send(t, source, source.URL, true)
+	_, err := send(t, source, source.URL, true) //nolint:bodyclose // send closes the body
 	if err == nil || !strings.Contains(err.Error(), "refused a redirect to another host") {
 		t.Fatalf("err = %v, want the host change refused", err)
 	}
@@ -87,7 +87,7 @@ func TestCheck_RefusesStepDownToHTTP(t *testing.T) {
 	}))
 	t.Cleanup(secure.Close)
 
-	_, err := send(t, secure, secure.URL, false)
+	_, err := send(t, secure, secure.URL, false) //nolint:bodyclose // send closes the body
 	if err == nil || !strings.Contains(err.Error(), "refused a redirect from https to http") {
 		t.Fatalf("err = %v, want the downgrade refused", err)
 	}
@@ -105,7 +105,7 @@ func TestCheck_StopsALoop(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, err := send(t, srv, srv.URL, false)
+	_, err := send(t, srv, srv.URL, false) //nolint:bodyclose // send closes the body
 	if err == nil || !strings.Contains(err.Error(), "stopped after 10 redirects") {
 		t.Fatalf("err = %v, want it to stop after ten redirects", err)
 	}

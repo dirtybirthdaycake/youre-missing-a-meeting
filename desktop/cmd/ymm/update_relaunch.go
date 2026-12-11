@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"os/exec"
@@ -29,7 +30,7 @@ func relaunch_command(exe string, argv []string) *exec.Cmd {
 	if len(argv) > 1 {
 		args = argv[1:]
 	}
-	return exec.Command(exe, args...)
+	return exec.CommandContext(context.Background(), exe, args...) //nolint:gosec // G204: exe is this program's own executable
 }
 
 // run_update_relaunch hands over to the installer, which starts the new

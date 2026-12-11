@@ -3,6 +3,7 @@
 package autostart
 
 import (
+	"errors"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -24,7 +25,7 @@ func set_entry(enabled bool, exec_path string) error {
 	_ = k.DeleteValue(reg_legacy_name)
 	if !enabled {
 		err = k.DeleteValue(reg_app_name)
-		if err == registry.ErrNotExist {
+		if errors.Is(err, registry.ErrNotExist) {
 			return nil
 		}
 		return err

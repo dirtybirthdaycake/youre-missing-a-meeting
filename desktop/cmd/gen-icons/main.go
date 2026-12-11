@@ -30,7 +30,7 @@ const (
 )
 
 func main() {
-	if err := os.MkdirAll("internal/assets", 0o755); err != nil {
+	if err := os.MkdirAll("internal/assets", 0o750); err != nil {
 		panic(err)
 	}
 	save_png("internal/assets/icon_normal.png", calendar_icon(64, style_normal))

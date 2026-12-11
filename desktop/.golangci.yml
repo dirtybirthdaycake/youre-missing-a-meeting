@@ -5,7 +5,30 @@ run:
   timeout: 5m
 
 linters:
+  # On top of the default set (errcheck, govet, ineffassign, staticcheck, unused).
+  enable:
+    - bodyclose # an HTTP response body that is never closed leaks the connection
+    - errorlint # error comparisons and type assertions that break on wrapped errors
+    - gosec # security problems: file permissions, path traversal, command injection, ...
+    - noctx # HTTP requests and commands that cannot be cancelled
+  settings:
+    gosec:
+      excludes:
+        # Unchecked errors are errcheck's job; it already honours the
+        # std-error-handling exclusions below (deferred Close and the like).
+        - G104
+        # File inclusion via a variable path: this app opens files at paths it
+        # works out itself (settings, state, downloads), never paths from a
+        # request, so every hit would be a false positive.
+        - G304
   exclusions:
+    rules:
+      # Tests write fixtures with ordinary permissions, read files they made
+      # themselves and call local test servers without a context.
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
     # Keep golangci-lint v1's default exclusions (unchecked Close/Remove errors, etc.).
     presets:
       - std-error-handling

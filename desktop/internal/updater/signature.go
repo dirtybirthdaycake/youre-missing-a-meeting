@@ -98,7 +98,7 @@ var load_trust_root = default_load_trust_root
 func verify_manifest(manifest, bundle_json []byte, tag string, trust root.TrustedMaterial) error {
 	entity, err := parse_bundle(bundle_json)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+		return fmt.Errorf("%w: %w", ErrBadSignature, err)
 	}
 	return verify_entity(entity, manifest, tag, trust)
 }
@@ -133,16 +133,16 @@ func verify_entity(entity verify.SignedEntity, manifest []byte, tag string, trus
 	}
 	verifier, err := verify.NewVerifier(trust, options...)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrNoTrustRoot, err)
+		return fmt.Errorf("%w: %w", ErrNoTrustRoot, err)
 	}
 	identity, err := verify.NewShortCertificateIdentity(release_oidc_issuer, "", release_identity(tag), "")
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+		return fmt.Errorf("%w: %w", ErrBadSignature, err)
 	}
 	policy := verify.NewPolicy(verify.WithArtifact(bytes.NewReader(manifest)),
 		verify.WithCertificateIdentity(identity))
 	if _, err = verifier.Verify(entity, policy); err != nil {
-		return fmt.Errorf("%w: %v", ErrBadSignature, err)
+		return fmt.Errorf("%w: %w", ErrBadSignature, err)
 	}
 	return nil
 }
@@ -173,7 +173,7 @@ func expected_checksum(ctx context.Context, rel Release, asset Asset) (string, e
 	}
 	trust, stop, err := load_trust_root(ctx)
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrNoTrustRoot, err)
+		return "", fmt.Errorf("%w: %w", ErrNoTrustRoot, err)
 	}
 	defer stop()
 	if err = verify_manifest(manifest, bundle_json, rel.Tag, trust); err != nil {

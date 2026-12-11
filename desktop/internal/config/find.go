@@ -116,7 +116,8 @@ func writableEnvFile(found string) (string, error) {
 	if err = os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	if err = os.WriteFile(user_path, data, 0o600); err != nil {
+	// user_path is the settings directory this program chose, not user input.
+	if err = os.WriteFile(user_path, data, 0o600); err != nil { //nolint:gosec // G703: see above
 		return "", fmt.Errorf("copy %s to %s: %w", found, user_path, err)
 	}
 	return user_path, nil
