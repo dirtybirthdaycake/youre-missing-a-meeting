@@ -132,7 +132,8 @@ func Run(ctx context.Context, opts Options) error {
 	addr := ""
 	var srv *http.Server
 	if opts.Listen != "" {
-		ln, listen_err := net.Listen("tcp", opts.Listen)
+		var lc net.ListenConfig
+		ln, listen_err := lc.Listen(ctx, "tcp", opts.Listen)
 		if listen_err != nil {
 			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
 		}

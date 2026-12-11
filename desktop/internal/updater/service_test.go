@@ -20,8 +20,10 @@ type fake_backend struct {
 	path      string // where the fake download wrote the file
 	// writable_err is what the app's install location reports.
 	writable_err error
-	installed    string
-	relaunched   bool
+	// managed is the package manager that installed the app, if any.
+	managed    *PackageManager
+	installed  string
+	relaunched bool
 }
 
 func new_test_service(t *testing.T, b *fake_backend, auto bool) *Service {
@@ -33,9 +35,15 @@ func new_test_service(t *testing.T, b *fake_backend, auto bool) *Service {
 		Dir:          dir,
 		AutoDownload: func() bool { return auto },
 		Writable:     func() error { return b.writable_err },
-		GOOS:         "linux",
-		GOARCH:       "amd64",
-		Fetch:        func(context.Context) (Release, error) { return b.rel, b.fetch_err },
+		PackageManager: func() (PackageManager, bool) {
+			if b.managed == nil {
+				return PackageManager{}, false
+			}
+			return *b.managed, true
+		},
+		GOOS:   "linux",
+		GOARCH: "amd64",
+		Fetch:  func(context.Context) (Release, error) { return b.rel, b.fetch_err },
 		Download: func(_ context.Context, _ Release, a Asset, _ string, p ProgressFunc) (Downloaded, error) {
 			b.downloads++
 			p(0, 0)
@@ -447,6 +455,10 @@ func TestNewService_Defaults(t *testing.T) {
 	if s.Snapshot().Current != "dev" {
 		t.Error("current version not reported")
 	}
+	// The test binary was not installed by a package manager.
+	if pm, ok := s.opts.PackageManager(); ok {
+		t.Errorf("package manager = %+v", pm)
+	}
 }
 
 func write_leftover(t *testing.T, dir string) {
@@ -534,5 +546,45 @@ func TestService_RemoveLeftovers_KeepsDownloadInProgress(t *testing.T) {
 func TestService_RemoveLeftovers_NoDir(t *testing.T) {
 	if err := NewService(Options{Current: "1.0.0"}).RemoveLeftovers(); err != nil {
 		t.Error(err)
+	}
+}
+
+// A copy installed by a package manager is updated by it: the update is
+// shown with the command to run, and nothing is downloaded, even with
+// automatic downloads on.
+func TestService_PackageManagerInstallIsNotUpdatedInApp(t *testing.T) {
+	b := &fake_backend{
+		rel:          newer_release(),
+		managed:      &PackageManager{Name: "Homebrew", Command: "brew upgrade --cask youre-missing-a-meeting"},
+		writable_err: errors.New("must not be asked"),
+	}
+	s := new_test_service(t, b, true)
+	s.Check(context.Background())
+	snap := s.Snapshot()
+	if snap.State != StateAvailable || snap.Latest != "v1.1.0" || snap.CanInstall {
+		t.Fatalf("snapshot = %+v, want v1.1.0 available and not installable", snap)
+	}
+	if snap.ManagedBy != "Homebrew" || snap.UpdateCommand != "brew upgrade --cask youre-missing-a-meeting" {
+		t.Errorf("managed by %q with %q", snap.ManagedBy, snap.UpdateCommand)
+	}
+	if snap.Err != "" {
+		t.Errorf("Err = %q, want none: the install location is not the problem", snap.Err)
+	}
+	s.Download(context.Background())
+	if b.downloads != 0 {
+		t.Errorf("downloaded %d times, want 0", b.downloads)
+	}
+	if _, err := s.Install(); err == nil {
+		t.Error("Install should refuse: nothing is ready")
+	}
+}
+
+func TestService_NotManagedLeavesFieldsEmpty(t *testing.T) {
+	b := &fake_backend{rel: newer_release()}
+	s := new_test_service(t, b, false)
+	s.Check(context.Background())
+	snap := s.Snapshot()
+	if !snap.CanInstall || snap.ManagedBy != "" || snap.UpdateCommand != "" {
+		t.Errorf("snapshot = %+v, want installable and not managed", snap)
 	}
 }

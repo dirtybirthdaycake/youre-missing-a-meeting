@@ -1,0 +1,63 @@
+name: govulncheck
+
+# Reports known vulnerabilities in the Go standard library and modules that
+# the desktop code actually calls (not every advisory for a module in
+# go.sum). Fails the run when one is reachable. The weekly run catches new
+# advisories for code that has not changed.
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths: ["desktop/go.mod", "desktop/go.sum", "desktop/**.go", ".github/workflows/govulncheck.yml"]
+  pull_request:
+    paths: ["desktop/go.mod", "desktop/go.sum", "desktop/**.go", ".github/workflows/govulncheck.yml"]
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      # govulncheck type-checks the Fyne packages, which need the C headers.
+      - name: Install Linux GL/X11/tray deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgl1-mesa-dev xorg-dev \
+            libayatana-appindicator3-dev
+
+      # Built with the job's Go: a govulncheck binary built with an older Go
+      # refuses this go 1.27 module. Bump the version by hand (Dependabot does
+      # not see it).
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: govulncheck (Linux)
+        working-directory: desktop
+        run: |
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      # The updater, autostart and single-instance code has Windows and macOS
+      # files that the Linux build never compiles. CGo is off for these, so
+      # the Fyne packages are left out; ymmd and the internal packages they
+      # reach are still checked.
+      - name: govulncheck (Windows and macOS, non-GUI packages)
+        working-directory: desktop
+        run: |
+          for os in windows darwin; do
+            echo "::group::GOOS=$os"
+            CGO_ENABLED=0 GOOS=$os "$(go env GOPATH)/bin/govulncheck" ./cmd/ymmd/... ./internal/updater/... ./internal/autostart/... ./internal/singleinstance/... ./internal/notify_text/...
+            echo "::endgroup::"
+          done

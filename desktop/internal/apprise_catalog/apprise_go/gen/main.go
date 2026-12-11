@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -34,7 +35,7 @@ func run(schema_file, out_file string) error {
 	if schema_file != "" {
 		data, err = os.ReadFile(schema_file)
 	} else {
-		cmd := exec.Command("go", "run", "github.com/unraid/apprise-go/cmd/apprise", "--schema")
+		cmd := exec.CommandContext(context.Background(), "go", "run", "github.com/unraid/apprise-go/cmd/apprise", "--schema")
 		cmd.Stderr = os.Stderr
 		data, err = cmd.Output()
 	}
@@ -59,5 +60,5 @@ func run(schema_file, out_file string) error {
 		buf.WriteString("\n")
 	}
 	buf.WriteString("]\n")
-	return os.WriteFile(out_file, buf.Bytes(), 0o644)
+	return os.WriteFile(out_file, buf.Bytes(), 0o644) //nolint:gosec // G306: a generated source file, readable like the rest of the tree
 }

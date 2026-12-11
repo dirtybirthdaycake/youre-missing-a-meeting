@@ -209,7 +209,7 @@ func TestNotWritable(t *testing.T) {
 		t.Errorf("a permission error: %v, want ErrNotWritable", err)
 	}
 	plain := errors.New("disk on fire")
-	if err := not_writable(plain); err != plain {
+	if err := not_writable(plain); err != plain { //nolint:errorlint // the very same error must come back
 		t.Errorf("another error: %v, want it unchanged", err)
 	}
 }
@@ -360,6 +360,8 @@ func write_tar_gz(t *testing.T, write func(*tar.Writer) error) string {
 func TestExtract_RefusesEscapes(t *testing.T) {
 	for _, entries := range []map[string]string{
 		{"../evil": "x"},
+		// ".." is refused even where it would resolve inside dest.
+		{"a/../b": "x"},
 		{"link": "->/etc/passwd"},
 		{"link": `->\Windows\System32`},
 		{"link": "->../../outside"},

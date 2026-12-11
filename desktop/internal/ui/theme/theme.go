@@ -52,7 +52,7 @@ type palette struct {
 }
 
 func hex(v uint32) color.NRGBA {
-	return color.NRGBA{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v), A: 0xff}
+	return color.NRGBA{R: uint8(v >> 16 & 0xff), G: uint8(v >> 8 & 0xff), B: uint8(v & 0xff), A: 0xff}
 }
 
 func with_alpha(c color.NRGBA, a uint8) color.NRGBA {

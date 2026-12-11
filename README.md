@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"><img src="https://img.shields.io/github/v/release/dirtybirthdaycake/youre-missing-a-meeting?label=download&sort=semver" alt="Latest release"></a>
   <a href="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/actions/workflows/ci-desktop.yml"><img src="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/actions/workflows/ci-desktop.yml/badge.svg" alt="Desktop CI"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/dirtybirthdaycake/youre-missing-a-meeting"><img src="https://api.scorecard.dev/projects/github.com/dirtybirthdaycake/youre-missing-a-meeting/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://golang.org/dl/"><img src="https://img.shields.io/badge/go-1.27-blue.svg" alt="Go 1.27"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey" alt="Windows, macOS, Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT"></a>

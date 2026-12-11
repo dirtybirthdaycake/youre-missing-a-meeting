@@ -51,6 +51,11 @@ type Snapshot struct {
 	// update was waiting to be installed. The download is kept and can
 	// still be installed; this warns that it may not be the newest (#210).
 	CheckErr string
+	// ManagedBy names the package manager that installed the app, when one
+	// did ("Homebrew", "Scoop"). The app then never downloads or installs
+	// an update itself: UpdateCommand is what the user runs instead.
+	ManagedBy     string
+	UpdateCommand string
 }
 
 // Options configures a Service. Only Current and Dir are required.
@@ -63,6 +68,9 @@ type Options struct {
 	// installed. When it fails, nothing is downloaded: the install would
 	// fail the same way after the download (#210).
 	Writable func() error
+	// PackageManager reports the package manager that installed the app, if
+	// any; such an install is updated by it, not in the app.
+	PackageManager func() (PackageManager, bool)
 
 	// Seams for tests; nil means the real implementation.
 	GOOS, GOARCH string
@@ -112,6 +120,10 @@ func NewService(opts Options) *Service {
 	}
 	if opts.Writable == nil {
 		opts.Writable = check_writable
+	}
+	if opts.PackageManager == nil {
+		goos := opts.GOOS
+		opts.PackageManager = func() (PackageManager, bool) { return installed_by(goos) }
 	}
 	return &Service{
 		opts:      opts,
@@ -226,8 +238,15 @@ func (s *Service) Check(ctx context.Context) {
 		return
 	}
 	asset, ok := PickAsset(rel, s.opts.GOOS, s.opts.GOARCH)
+	// A package manager's install is updated by the package manager.
+	manager, managed := s.opts.PackageManager()
 	// Nothing is downloaded that could not be installed (#210).
-	writable := s.opts.Writable()
+	var writable error
+	if managed {
+		ok = false
+	} else {
+		writable = s.opts.Writable()
+	}
 	if ok && writable != nil {
 		ok = false
 	}
@@ -252,6 +271,8 @@ func (s *Service) Check(ctx context.Context) {
 		sn.Latest = rel.Tag
 		sn.ReleaseURL = rel.URL
 		sn.CanInstall = ok
+		sn.ManagedBy = manager.Name
+		sn.UpdateCommand = manager.Command
 		if writable != nil {
 			sn.Err = "Couldn't download the update: " + friendly(writable)
 		}

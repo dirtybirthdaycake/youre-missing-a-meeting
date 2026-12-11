@@ -255,15 +255,19 @@ func posix_offset(off int) string {
 // tzif builds a minimal version 2 TZif file: one standard-time type, no
 // transitions, and the POSIX rule as footer, which Go applies to all times.
 func tzif(std_offset int, std_name, rule string) []byte {
+	// std_name is a short offset name such as "+0530" and std_offset is at
+	// most 99:99:99 (parse_utc_offset): neither conversion can overflow.
+	name_len := uint32(len(std_name) + 1) //nolint:gosec // G115: see above
+	offset := int32(std_offset)           //nolint:gosec // G115: see above
 	var b bytes.Buffer
 	block := func() {
 		b.WriteString("TZif2")
 		b.Write(make([]byte, 15))
 		// isutcnt, isstdcnt, leapcnt, timecnt, typecnt, charcnt
-		for _, n := range []uint32{0, 0, 0, 0, 1, uint32(len(std_name) + 1)} {
+		for _, n := range []uint32{0, 0, 0, 0, 1, name_len} {
 			_ = binary.Write(&b, binary.BigEndian, n)
 		}
-		_ = binary.Write(&b, binary.BigEndian, int32(std_offset))
+		_ = binary.Write(&b, binary.BigEndian, offset)
 		b.WriteByte(0) // isdst
 		b.WriteByte(0) // abbreviation index
 		b.WriteString(std_name)

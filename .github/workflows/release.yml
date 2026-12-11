@@ -83,7 +83,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -123,7 +123,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Build
@@ -161,7 +161,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Build
@@ -357,3 +357,89 @@ jobs:
           else
             gh release edit "${{ github.ref_name }}" --draft=false --latest --repo "$GITHUB_REPOSITORY"
           fi
+
+  # After a stable release is public: point the Homebrew tap and the Scoop
+  # bucket at it and open a winget-pkgs pull request. It runs after
+  # publish-release because the package managers download from the public
+  # release URLs, which a draft does not have (so this is not done by
+  # GoReleaser, which runs while the release is still a draft and does not
+  # build the macOS app). Release candidates are never published here.
+  # A missing token skips that package manager with a warning instead of
+  # failing the release; see docs/releasing.md for the one-time setup.
+  package-managers:
+    name: Publish to Homebrew, Scoop and winget
+    needs: [version, publish-release]
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.version.outputs.prerelease == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      TAP_REPO: dirtybirthdaycake/homebrew-tap
+      BUCKET_REPO: dirtybirthdaycake/scoop-bucket
+      WINGET_ID: dirtybirthdaycake.YoureMissingAMeeting
+      HAS_PACKAGE_TOKEN: ${{ secrets.PACKAGE_MANAGER_TOKEN != '' }}
+      HAS_WINGET_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The signed manifest holds the SHA-256 of every file in the release.
+      - name: Download the checksum manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" \
+            --pattern "ymm_${GITHUB_REF_NAME}_SHA256SUMS" \
+            --dir "$RUNNER_TEMP" \
+            --repo "$GITHUB_REPOSITORY"
+
+      - name: Write the Homebrew cask and Scoop manifest
+        run: |
+          .github/scripts/package-manifests.sh "$GITHUB_REF_NAME" \
+            "$RUNNER_TEMP/ymm_${GITHUB_REF_NAME}_SHA256SUMS" \
+            "$RUNNER_TEMP/manifests" \
+            "$GITHUB_REPOSITORY"
+
+      - name: Push to the Homebrew tap and Scoop bucket
+        env:
+          TOKEN: ${{ secrets.PACKAGE_MANAGER_TOKEN }}
+        run: |
+          if [ "$HAS_PACKAGE_TOKEN" != "true" ]; then
+            echo "::warning::PACKAGE_MANAGER_TOKEN is not set; Homebrew and Scoop were not updated."
+            exit 0
+          fi
+          # publish <repo> <file> <folder in repo>
+          publish() {
+            local dir="$RUNNER_TEMP/repo-${1#*/}"
+            git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/$1.git" "$dir"
+            mkdir -p "$dir/$3"
+            cp "$2" "$dir/$3/"
+            git -C "$dir" add -A
+            if git -C "$dir" diff --cached --quiet; then
+              echo "$1 already has $GITHUB_REF_NAME"
+              return
+            fi
+            git -C "$dir" -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "youre-missing-a-meeting ${GITHUB_REF_NAME#v}"
+            git -C "$dir" push
+          }
+          publish "$TAP_REPO" "$RUNNER_TEMP/manifests/Casks/youre-missing-a-meeting.rb" Casks
+          publish "$BUCKET_REPO" "$RUNNER_TEMP/manifests/bucket/youre-missing-a-meeting.json" bucket
+
+      - name: winget token check
+        if: env.HAS_WINGET_TOKEN != 'true'
+        run: echo "::warning::WINGET_TOKEN is not set; no winget-pkgs pull request was opened."
+
+      # Opens a pull request on microsoft/winget-pkgs from the fork in the
+      # owner's account, with the NSIS installer. Works only once the package
+      # is in winget-pkgs (the first version is submitted by hand).
+      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        if: env.HAS_WINGET_TOKEN == 'true'
+        with:
+          identifier: ${{ env.WINGET_ID }}
+          installers-regex: '_windows_amd64_installer\.exe$'
+          release-tag: ${{ github.ref_name }}
+          token: ${{ secrets.WINGET_TOKEN }}

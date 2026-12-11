@@ -58,17 +58,22 @@ func extract_tar_gz(archive, dest string) error {
 		if err != nil {
 			return err
 		}
+		// Release archives never name a parent folder, so any ".." is
+		// refused outright, before inside checks where the entry lands.
+		if strings.Contains(hdr.Name, "..") {
+			return fmt.Errorf("update archive entry %q names a parent folder", hdr.Name)
+		}
 		target, err := inside(root, hdr.Name)
 		if err != nil {
 			return err
 		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err = os.MkdirAll(target, 0o755); err != nil {
+			if err = os.MkdirAll(target, 0o755); err != nil { //nolint:gosec // G301: an app bundle is world-readable like any installed app
 				return err
 			}
 		case tar.TypeReg:
-			if err = os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			if err = os.MkdirAll(filepath.Dir(target), 0o755); err != nil { //nolint:gosec // G301: as above
 				return err
 			}
 			mode := fs.FileMode(0o644)
@@ -131,7 +136,7 @@ func replace_binary(archive, exe string) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("update archive has no ymm binary")
 	}
-	if err = os.Chmod(fresh, 0o755); err != nil {
+	if err = os.Chmod(fresh, 0o755); err != nil { //nolint:gosec // G302: the program must be executable
 		return err
 	}
 	if err = os.Rename(fresh, exe); err != nil {
@@ -190,7 +195,7 @@ func replace_bundle(archive, bundle string) error {
 	}
 	if err = os.Rename(fresh, bundle); err != nil {
 		if restore_err := os.Rename(old, bundle); restore_err != nil {
-			return fmt.Errorf("install failed (%v) and the previous app could not be restored: %w", err, restore_err)
+			return fmt.Errorf("install failed (%w) and the previous app could not be restored: %w", err, restore_err)
 		}
 		return err
 	}

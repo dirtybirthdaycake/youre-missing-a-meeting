@@ -189,6 +189,9 @@ func (s *state) build_updates() fyne.CanvasObject {
 			msg.Ellipsis = true
 			items = append(items, msg)
 		}
+		if snap.State == updater.StateAvailable && snap.UpdateCommand != "" {
+			items = append(items, w.NewStyledText("To update, run: "+snap.UpdateCommand, theme.TextCaption, theme.ColorFg3))
+		}
 		if snap.Latest != "" && snap.ReleaseURL != "" {
 			release_url := snap.ReleaseURL
 			items = append(items, w.NewButton("What's new in "+plain_version(snap.Latest), w.ButtonLink, func() { s.open_link(release_url) }))
@@ -216,6 +219,11 @@ func (s *state) build_update_status() fyne.CanvasObject {
 			w.NewButton("Check now", w.ButtonSmall, ctl.Check))
 	case updater.StateAvailable:
 		title := "Version " + plain_version(snap.Latest) + " is available"
+		if snap.ManagedBy != "" {
+			// A package manager's install is updated by the package
+			// manager; the command is shown below the group.
+			return w.NewListRow(title, "Installed with "+snap.ManagedBy+": update it there")
+		}
 		if !snap.CanInstall {
 			return w.NewListRow(title, "Download it from the releases page",
 				w.NewButton("Open releases", w.ButtonSmall, releases))

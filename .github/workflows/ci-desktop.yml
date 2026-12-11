@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps
@@ -80,7 +80,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps + Xvfb and D-Bus
@@ -107,7 +107,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps
@@ -136,7 +136,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Install Linux GL/X11/tray deps + mingw for Windows cross-build
@@ -162,7 +162,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Build ymmd with CGO_ENABLED=0 (amd64, arm64, armv7)

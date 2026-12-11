@@ -103,6 +103,52 @@ published. The first signed release is v0.2.1.
 The unsigned `ymm_<version>_checksums.txt` and `<asset>.sha256` files are
 still published for people checking downloads by hand; the app ignores them.
 
+## Package managers
+
+After a **stable** release is published, the `package-managers` job in
+`release.yml` updates:
+
+| | Where | Install command |
+|---|---|---|
+| Homebrew cask (macOS app) | `dirtybirthdaycake/homebrew-tap`, `Casks/youre-missing-a-meeting.rb` | `brew install --cask dirtybirthdaycake/tap/youre-missing-a-meeting` |
+| Scoop (Windows zip) | `dirtybirthdaycake/scoop-bucket`, `bucket/youre-missing-a-meeting.json` | `scoop bucket add ymm https://github.com/dirtybirthdaycake/scoop-bucket` then `scoop install ymm/youre-missing-a-meeting` |
+| winget (Windows installer) | a pull request on `microsoft/winget-pkgs` | `winget install dirtybirthdaycake.YoureMissingAMeeting` |
+
+The cask and Scoop manifest are written by
+`.github/scripts/package-manifests.sh` from the signed checksum manifest, so
+they always match the files that were signed. Release candidates are never
+published to package managers. The job runs after `publish-release`, not in
+GoReleaser, because the package managers download from public release URLs,
+which a draft does not have, and GoReleaser does not build the macOS app.
+
+A copy installed with Homebrew or Scoop does not update itself: the app
+detects it (`desktop/internal/updater/package_manager.go`) and shows the
+`brew upgrade` or `scoop update` command instead of a download. winget runs
+the same NSIS installer as the in-app update, so a winget install keeps
+updating in the app and winget reads the new version from Windows.
+
+If a macOS build failed, the checksum manifest has no macOS archive and the job
+fails: re-run the macOS job, then `sign-release`, then this job.
+
+### One-time setup
+
+1. Create two **public** repositories in the `dirtybirthdaycake` account:
+   `homebrew-tap` and `scoop-bucket` (each with a README, so `main` exists).
+2. Create a fine-grained personal access token with **Contents: read and
+   write** on only those two repositories, and save it as the Actions secret
+   `PACKAGE_MANAGER_TOKEN`.
+3. For winget: fork `microsoft/winget-pkgs` into the `dirtybirthdaycake`
+   account, create a classic personal access token with the `public_repo`
+   scope, and save it as the Actions secret `WINGET_TOKEN`.
+4. winget can only update a package it already has, so submit the first
+   version by hand, for example with
+   `wingetcreate new <installer URL>` or `komac new`, using the identifier
+   `dirtybirthdaycake.YoureMissingAMeeting` and the release's
+   `ymm_vX.Y.Z_windows_amd64_installer.exe`. Later releases are automatic.
+
+Until a secret is set, its step is skipped with a warning and the release
+itself is unaffected.
+
 ## Cutting a release candidate
 
 1. Make sure `main` is green and holds what the RC should contain. Do **not**

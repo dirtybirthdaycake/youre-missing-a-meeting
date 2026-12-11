@@ -22,7 +22,7 @@ func TestNotWritable_ReadOnlyFileSystem(t *testing.T) {
 		t.Errorf("a permission error: %v, want ErrNotWritable", err)
 	}
 	plain := errors.New("disk on fire")
-	if err := not_writable(plain); err != plain {
+	if err := not_writable(plain); err != plain { //nolint:errorlint // the very same error must come back
 		t.Errorf("another error: %v, want it unchanged", err)
 	}
 }

@@ -92,7 +92,7 @@ func startup_error_timeout() time.Duration {
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil || d < 0 {
-		log.Printf("%s: ignoring %q", startup_error_timeout_env, raw)
+		log.Printf("%s: ignoring %q", startup_error_timeout_env, raw) //nolint:gosec // G706: %q escapes newlines and control characters
 		return 0
 	}
 	return d

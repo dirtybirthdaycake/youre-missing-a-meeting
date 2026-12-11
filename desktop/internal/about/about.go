@@ -42,7 +42,7 @@ var Authorship = []string{
 }
 
 // FontCredits names the bundled fonts and their license.
-const FontCredits = "Inter and JetBrains Mono (SIL OFL 1.1)"
+const FontCredits = "Inter and JetBrains Mono (SIL OFL 1.1)" //nolint:gosec // G101: a font license, not a credential
 
 // Project links.
 const (
