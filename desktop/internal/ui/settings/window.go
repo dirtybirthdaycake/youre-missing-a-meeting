@@ -211,7 +211,13 @@ func (s *state) changed() {
 	s.saver.changed()
 }
 
+// show_pane switches to the named pane. Choosing the pane already on screen
+// does nothing: rebuilding it on every click made rapid clicks on a sidebar
+// item, such as About, pile up work and lag the window.
 func (s *state) show_pane(name string) {
+	if name == s.pane && s.pane_scroll != nil {
+		return
+	}
 	s.pane = name
 	for n, item := range s.sidebar {
 		item.SetCurrent(n == name)

@@ -33,9 +33,59 @@ func BenchmarkSettings_ShowPane(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
+				s.pane = "" // as if coming from another pane, so it is built
 				s.show_pane(pane)
 			}
 		})
+	}
+}
+
+// Clicking the sidebar item of the pane already on screen, as when the user
+// clicks About over and over: it must not build the pane again.
+func BenchmarkSettings_ReselectPane(b *testing.B) {
+	sync_seams(b)
+	a := new_themed_app()
+	defer a.Quit()
+	s := show_settings(a, sample_settings(), no_save, Extras{})
+	defer s.win.Close()
+	about_item := s.sidebar[pane_about]
+	about_item.Tapped(nil)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		about_item.Tapped(nil)
+	}
+}
+
+// Rapid clicks on About keep the pane on screen rather than rebuilding it
+// each time, which piled up work and made the window lag. Another pane is
+// still built when chosen.
+func TestSidebar_ReselectingCurrentPaneDoesNotRebuild(t *testing.T) {
+	sync_seams(t)
+	a := new_themed_app()
+	defer a.Quit()
+	s := show_settings(a, sample_settings(), no_save, Extras{})
+	defer s.win.Close()
+
+	s.sidebar[pane_about].Tapped(nil)
+	about_pane := s.pane_host.Objects[0]
+	if !strings.Contains(texts(about_pane), "You're Missing a Meeting|") {
+		t.Fatalf("About not shown: %s", texts(about_pane))
+	}
+	for i := 0; i < 50; i++ {
+		s.sidebar[pane_about].Tapped(nil)
+	}
+	if s.pane_host.Objects[0] != about_pane {
+		t.Error("clicking About again rebuilt the About pane")
+	}
+
+	s.sidebar[pane_general].Tapped(nil)
+	if s.pane_host.Objects[0] == about_pane || s.pane != pane_general {
+		t.Error("choosing General did not switch panes")
+	}
+	s.sidebar[pane_about].Tapped(nil)
+	if s.pane_host.Objects[0] == about_pane {
+		t.Error("coming back to About should build it again")
 	}
 }
 
