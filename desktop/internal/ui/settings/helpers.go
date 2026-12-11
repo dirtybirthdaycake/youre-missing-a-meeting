@@ -141,13 +141,20 @@ func int_slice_to_str(nums []int) string {
 // format_headers_text serialises a headers map as newline-separated "Key: Value" lines
 // for the Headers field. Values may contain commas: the settings file escapes them
 // when it stores the headers on one line (see formatHeaders in internal/config).
+// The lines are sorted by key: a map has no order, and the lines would
+// otherwise change places each time the editor is built.
 func format_headers_text(h map[string]string) string {
 	if len(h) == 0 {
 		return ""
 	}
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
 	parts := make([]string, 0, len(h))
-	for k, v := range h {
-		parts = append(parts, k+": "+v)
+	for _, k := range keys {
+		parts = append(parts, k+": "+h[k])
 	}
 	return strings.Join(parts, "\n")
 }

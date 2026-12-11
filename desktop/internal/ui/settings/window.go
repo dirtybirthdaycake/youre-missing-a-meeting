@@ -5,7 +5,9 @@ package settings
 import (
 	"errors"
 	"image/color"
+	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -93,7 +95,9 @@ type state struct {
 	// shows, so a report that changes nothing does not redraw it.
 	update_host  *fyne.Container
 	update_drawn updater.Snapshot
-	license_open bool
+	// update_progress is the percentage text while a download is shown.
+	update_progress *w.Text
+	license_open    bool
 
 	// closed is set once the window has closed. Callbacks queued before
 	// then (an updater report, an undo timer) find it and do nothing.
@@ -132,6 +136,9 @@ func show_settings(a fyne.App, cfg config.Settings, on_save OnSaveFunc, extras E
 	}
 	indicator := w.NewSavedIndicator()
 	s.saver = new_saver(on_save, indicator, s.snapshot)
+	// The window opens with the saved settings.
+	opened := s.snapshot()
+	s.saver.last = &opened
 	stop_updates := func() {}
 	if extras.Updates != nil {
 		on_ui := run_on_ui
@@ -232,6 +239,10 @@ func (s *state) show_pane(name string) {
 func (s *state) rebuild_pane() {
 	old_scope := s.pane_scope
 	s.pane_scope = &w.ThemeScope{}
+	// The header hooks reach the rows of the pane being replaced; the
+	// builder registers those of the new one.
+	s.cal_hooks = nil
+	s.hook_hooks = nil
 	content := s.build_in_pane(s.builders[s.pane])
 	gate := w.NewRefreshGate(w.Inset(content, 16, 18, 20, 18))
 	scroll := container.NewVScroll(gate)
@@ -312,7 +323,10 @@ func (s *state) snapshot() config.Settings {
 }
 
 // complete_settings drops calendars and webhooks without a URL, fixing up
-// webhook calendar references to match.
+// webhook calendar references to match. A webhook scoped only to calendars
+// that are left out is left out with them: saved with an empty list it
+// would mean "all calendars" and send alerts from every other calendar
+// while its own is still being typed in.
 func complete_settings(in config.Settings) config.Settings {
 	out := clone_settings(in)
 	out.Calendars = nil
@@ -334,6 +348,9 @@ func complete_settings(in config.Settings) config.Settings {
 			if n, ok := new_index[idx]; ok {
 				cals = append(cals, n)
 			}
+		}
+		if len(wh.Calendars) > 0 && len(cals) == 0 {
+			continue
 		}
 		wh.Calendars = cals
 		out.Webhooks = append(out.Webhooks, wh)
@@ -372,12 +389,23 @@ type saver struct {
 	indicator *w.SavedIndicator
 	snapshot  func() config.Settings
 
-	gen     int // bumped on every change; a debounce only saves if still current
+	// gen is bumped on every change; a debounce only saves if still current.
+	// The debounce timer reads it off the Fyne goroutine, so that a timer
+	// overtaken by a later keystroke does not wake the UI for nothing.
+	gen     atomic.Int64
 	pending bool
 	// blocked is the problem that stopped the latest changes being saved
 	// because they are invalid; empty when they were valid.
 	blocked string
 	seq     int // numbers each save in the order it was made (Fyne goroutine)
+	// last is the newest settings handed to on_save, or what the window
+	// opened with; nil when unknown or when that save failed. A change that
+	// leaves the settings as they are (a chip tapped twice, text typed and
+	// deleted, an edit to an item not yet complete) is not written again.
+	last *config.Settings
+	// reporting counts saves handed out that have not yet reported back on
+	// the Fyne goroutine.
+	reporting int
 
 	inflight sync.WaitGroup // saves handed to run_async whose on_save has not returned
 	save_mu  sync.Mutex     // serialises on_save calls
@@ -391,13 +419,15 @@ func new_saver(on_save OnSaveFunc, indicator *w.SavedIndicator, snapshot func() 
 // changed must be called on the Fyne goroutine.
 func (sv *saver) changed() {
 	sv.pending = true
-	sv.gen++
-	gen := sv.gen
+	gen := sv.gen.Add(1)
 	sv.indicator.SetState(w.Saving, "")
 	on_ui := run_on_ui // read on the UI goroutine, not from the timer
 	after(autosave_delay, func() {
+		if gen != sv.gen.Load() {
+			return // a later change has its own timer
+		}
 		on_ui(func() {
-			if gen == sv.gen {
+			if gen == sv.gen.Load() {
 				sv.save_now()
 			}
 		})
@@ -417,10 +447,19 @@ func (sv *saver) save_now() {
 		return
 	}
 	sv.blocked = ""
+	if sv.last != nil && reflect.DeepEqual(cfg, *sv.last) {
+		// Nothing to write. A save still running reports its own outcome.
+		if sv.reporting == 0 {
+			sv.indicator.SetState(w.Saved, "")
+		}
+		return
+	}
+	sv.last = &cfg
 	sv.seq++
 	seq := sv.seq
 	on_ui := run_on_ui // read on the UI goroutine, not from the save goroutine
 	sv.inflight.Add(1)
+	sv.reporting++
 	run_async(func() {
 		// Go mutexes are not FIFO: when saves queue behind a slow one they
 		// can take the lock in any order, so drop any save older than the
@@ -429,6 +468,7 @@ func (sv *saver) save_now() {
 		if seq < sv.written {
 			sv.save_mu.Unlock()
 			sv.inflight.Done()
+			on_ui(func() { sv.reporting-- })
 			return // the newer save reports the outcome
 		}
 		sv.written = seq
@@ -436,8 +476,17 @@ func (sv *saver) save_now() {
 		sv.save_mu.Unlock()
 		sv.inflight.Done()
 		on_ui(func() {
+			sv.reporting--
+			if err != nil && seq == sv.seq {
+				sv.last = nil // not written: the next change tries again
+			}
 			if sv.pending {
 				return // a newer change is on its way
+			}
+			if sv.blocked != "" {
+				// Changes made since this save started cannot be saved;
+				// "Saved" would hide the message that says why.
+				return
 			}
 			if err != nil {
 				sv.indicator.SetState(w.SaveFailed, friendly_error(err))
@@ -450,7 +499,7 @@ func (sv *saver) save_now() {
 
 // flush saves straight away if anything is waiting (on window close).
 func (sv *saver) flush() {
-	sv.gen++ // a debounce still in flight has nothing left to do
+	sv.gen.Add(1) // a debounce still in flight has nothing left to do
 	sv.save_now()
 }
 

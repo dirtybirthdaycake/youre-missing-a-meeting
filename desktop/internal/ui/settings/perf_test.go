@@ -114,7 +114,7 @@ func about_state(b testing.TB, fake *fake_updates) *state {
 	return s
 }
 
-// A download reporting progress: each report redraws the Updates group.
+// A download reporting progress: each report sets the percentage in place.
 func BenchmarkSettings_UpdateProgress(b *testing.B) {
 	sync_seams(b)
 	fake := &fake_updates{snap: updater.Snapshot{State: updater.StateDownloading, Latest: "v9.0.0"}}
@@ -140,8 +140,9 @@ func BenchmarkSettings_UpdateReportUnchanged(b *testing.B) {
 	}
 }
 
-// An updater report that changes nothing must leave the Updates group alone;
-// one that changes something still redraws it.
+// An updater report that changes nothing must leave the Updates group alone.
+// A download's progress is set in place, since it reports every percent; any
+// other change still redraws the group.
 func TestAboutPane_UnchangedUpdateReportDoesNotRedraw(t *testing.T) {
 	sync_seams(t)
 	fake := &fake_updates{snap: updater.Snapshot{State: updater.StateDownloading, Latest: "v9.0.0"}}
@@ -160,11 +161,26 @@ func TestAboutPane_UnchangedUpdateReportDoesNotRedraw(t *testing.T) {
 	snap.Progress = 0.42
 	fake.snap = snap
 	s.refresh_updates()
-	if s.update_host.Objects[0] == first {
-		t.Fatal("a progress change did not redraw the Updates group")
+	if s.update_host.Objects[0] != first {
+		t.Error("a progress report rebuilt the Updates group instead of setting the percentage")
 	}
 	if !strings.Contains(texts(s.update_host), "42%|") {
 		t.Errorf("progress not shown: %s", texts(s.update_host))
+	}
+
+	snap.State = updater.StateReady
+	snap.Progress = 1
+	fake.snap = snap
+	s.refresh_updates()
+	if s.update_host.Objects[0] == first {
+		t.Fatal("a finished download did not redraw the Updates group")
+	}
+	if !strings.Contains(texts(s.update_host), "Update ready") {
+		t.Errorf("ready state not shown: %s", texts(s.update_host))
+	}
+	// A later download starts from a fresh row, not the old percentage text.
+	if s.update_progress != nil {
+		t.Error("the percentage text of the replaced row is still held")
 	}
 }
 

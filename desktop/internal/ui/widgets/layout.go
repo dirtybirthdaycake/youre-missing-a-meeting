@@ -541,6 +541,9 @@ func NewSectionToggle(label string, open bool, toggled func(bool)) *SectionToggl
 
 // SetCount changes the right-aligned count.
 func (s *SectionToggle) SetCount(c string) {
+	if s.Count == c {
+		return
+	}
 	s.Count = c
 	s.Refresh()
 }

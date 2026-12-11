@@ -1,12 +1,15 @@
 package popover
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
+	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
 )
 
 // Performance coverage for the popover while it is open (#183).
@@ -174,5 +177,123 @@ func TestPopover_RebuildsWhenTheClockChangesWhatIsShown(t *testing.T) {
 	}
 	if !strings.Contains(h.texts(), "tomorrow 09:00") {
 		t.Errorf("next meeting should now read tomorrow: %s", h.texts())
+	}
+}
+
+// Folding "Later today" and muting a calendar change the panel in place.
+// The next periodic refresh must not rebuild a panel that already shows
+// them: a rebuild resets hover state and can drop a click.
+func TestPopover_InPlaceChangesAreNotRebuiltLater(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	h.p.opts.OnMute = func(i int, m bool) { h.src.muted[i] = m }
+	h.p.Update()
+	n := h.p.rebuilds
+
+	find[*w.SectionToggle](h)[0].Tapped(nil)
+	h.p.UpdateIfChanged()
+	if got := h.p.rebuilds - n; got != 0 {
+		t.Errorf("folding Later today led to %d rebuilds, want 0", got)
+	}
+	find[*w.CalendarPill](h)[0].Tapped(nil)
+	if !h.src.muted[0] {
+		t.Fatal("the pill muted its calendar")
+	}
+	h.p.UpdateIfChanged()
+	if got := h.p.rebuilds - n; got != 0 {
+		t.Errorf("muting a calendar led to %d rebuilds, want 0", got)
+	}
+}
+
+// A change that was waiting to be drawn is still drawn after an in-place
+// change.
+func TestPopover_InPlaceChangeKeepsPendingRedraw(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	h.p.Update()
+	n := h.p.rebuilds
+	h.src.meetings = h.src.meetings[:len(h.src.meetings)-1] // not drawn yet
+
+	find[*w.SectionToggle](h)[0].Tapped(nil)
+	h.p.UpdateIfChanged()
+	if h.p.rebuilds == n {
+		t.Error("a changed agenda was not redrawn after Later today was folded")
+	}
+}
+
+// The engine fetches every check interval. A fetch that brings nothing new
+// must not rebuild an open panel; only the refresh icon follows it.
+func TestPopover_FetchWithNothingNewDoesNotRebuild(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	h.p.Update()
+	n := h.p.rebuilds
+
+	h.src.status = engine.StatusFetching
+	h.p.Tick()
+	if !h.p.refresh_btn.Busy {
+		t.Error("the refresh icon is busy while the engine fetches")
+	}
+	h.p.UpdateIfChanged() // the tray's periodic refresh lands mid-fetch
+	h.src.status = engine.StatusOK
+	h.p.Tick()
+	h.p.UpdateIfChanged()
+	if got := h.p.rebuilds - n; got != 0 {
+		t.Errorf("a fetch with nothing new led to %d rebuilds, want 0", got)
+	}
+	if h.p.refresh_btn.Busy {
+		t.Error("the refresh icon is idle again after the fetch")
+	}
+
+	// A fetch that does bring something is drawn as it ends.
+	h.src.status = engine.StatusFetching
+	h.p.Tick()
+	h.src.meetings = h.src.meetings[:len(h.src.meetings)-1]
+	h.src.status = engine.StatusOK
+	h.p.Tick()
+	if got := h.p.rebuilds - n; got != 1 {
+		t.Errorf("a fetch with a changed agenda led to %d rebuilds, want 1", got)
+	}
+
+	// So is one that fails.
+	h.src.status, h.src.status_err = engine.StatusFetchFail, errors.New("offline")
+	h.p.UpdateIfChanged()
+	if got := h.p.rebuilds - n; got != 2 {
+		t.Errorf("a failed fetch led to %d rebuilds, want 2", got)
+	}
+}
+
+// A refresh the user asked for that brings nothing new does not rebuild
+// either.
+func TestPopover_ManualRefreshWithNothingNewDoesNotRebuild(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	h.p.Update()
+	n := h.p.rebuilds
+	h.p.refresh_btn.Tapped(nil)
+	if !h.p.refresh_btn.Busy {
+		t.Fatal("the refresh icon is busy during the refresh")
+	}
+	close(h.src.refresh_ch)
+	(<-h.ui)()
+	if got := h.p.rebuilds - n; got != 0 {
+		t.Errorf("a refresh with nothing new led to %d rebuilds, want 0", got)
+	}
+	if h.p.refresh_btn.Busy || h.p.fetching {
+		t.Error("the refresh icon is idle again after the refresh")
+	}
+}
+
+// A timed pause that runs out is shown at the next tick, not up to half a
+// minute later.
+func TestPopover_TickNoticesPauseRunningOut(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	h.src.until = h.now.Add(30 * time.Minute)
+	h.p.Update()
+	n := h.p.rebuilds
+	h.p.Tick()
+	if h.p.rebuilds != n {
+		t.Fatal("a tick during the pause rebuilt the panel")
+	}
+	h.src.until = time.Time{} // the engine reports the pause over
+	h.p.Tick()
+	if h.p.rebuilds != n+1 {
+		t.Errorf("rebuilds = %d after the pause ran out, want 1", h.p.rebuilds-n)
 	}
 }

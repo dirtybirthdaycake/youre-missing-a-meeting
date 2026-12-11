@@ -138,8 +138,22 @@ func (s *state) refresh_updates() {
 	if s.closed || s.pane != pane_about || s.update_host == nil {
 		return
 	}
-	if s.extras.Updates != nil && s.extras.Updates.Snapshot() == s.update_drawn {
-		return
+	if s.extras.Updates != nil {
+		snap := s.extras.Updates.Snapshot()
+		if snap == s.update_drawn {
+			return
+		}
+		// A download reports each percent. Only the percentage changes, so
+		// set it in place instead of building the group a hundred times.
+		if s.update_progress != nil && snap.State == updater.StateDownloading {
+			same := snap
+			same.Progress = s.update_drawn.Progress
+			if same == s.update_drawn {
+				s.update_drawn = snap
+				s.update_progress.SetText(progress_label(snap.Progress))
+				return
+			}
+		}
 	}
 	s.update_host.Objects = []fyne.CanvasObject{s.build_updates()}
 	s.update_host.Refresh()
@@ -149,6 +163,7 @@ func (s *state) build_updates() fyne.CanvasObject {
 	if s.extras.Updates != nil {
 		s.update_drawn = s.extras.Updates.Snapshot()
 	}
+	s.update_progress = nil
 	status := s.build_update_status()
 	auto_check := w.NewListRow("Check for updates automatically", "Once a day",
 		w.NewSwitch(s.cfg.AutoCheckUpdates, func(v bool) {
@@ -208,8 +223,9 @@ func (s *state) build_update_status() fyne.CanvasObject {
 		return w.NewListRow(title, "You have "+display_version(snap.Current),
 			w.NewButton("Download", w.ButtonPrimary, ctl.Download))
 	case updater.StateDownloading:
-		return w.NewListRow("Downloading "+plain_version(snap.Latest),
-			fmt.Sprintf("%d%%", int(snap.Progress*100+0.5)))
+		row := w.NewListRow("Downloading "+plain_version(snap.Latest), progress_label(snap.Progress))
+		s.update_progress = row.Subtitle
+		return row
 	case updater.StateReady:
 		if snap.Err != "" {
 			return w.NewListRow("Couldn't install "+plain_version(snap.Latest), "Install it from the releases page",
@@ -234,6 +250,11 @@ func (s *state) build_update_status() fyne.CanvasObject {
 		return w.NewListRow(title, "See the message below", w.NewButton("Try again", w.ButtonSmall, retry))
 	}
 	return w.NewListRow("Updates", "Not checked yet", w.NewButton("Check now", w.ButtonSmall, ctl.Check))
+}
+
+// progress_label is a download's progress (0..1) as a percentage.
+func progress_label(progress float64) string {
+	return fmt.Sprintf("%d%%", int(progress*100+0.5))
 }
 
 // confirm_install asks once more, since installing quits the app.
