@@ -72,6 +72,46 @@ export async function read_capped(resp: Response, max_bytes: number = max_feed_b
   return text + decoder.decode();
 }
 
+/** max_redirects: as the desktop app, stop after this many hops. */
+export const max_redirects = 10;
+
+const redirect_statuses = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * fetch_feed fetches a feed and follows its redirects itself, by the desktop
+ * app's rules (redirect.Check, #208): never from https to http, and never to
+ * another host while the request carries credentials. Left to the runtime, a
+ * redirect would carry CALENDAR_AUTH to whatever host the feed server names;
+ * Workers drop it on cross-origin redirects only from compatibility date
+ * 2025-09-01. Errors never name a URL: feed URLs carry tokens.
+ */
+export async function fetch_feed(fetcher: Fetcher, url: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
+  const sensitive = headers.Authorization !== undefined;
+  let current = new URL(url);
+  for (let hop = 0; ; hop++) {
+    const resp = await fetcher(current.toString(), { headers, signal, redirect: "manual" });
+    const location = resp.headers.get("Location");
+    if (!redirect_statuses.has(resp.status) || location === null) {
+      return resp;
+    }
+    await resp.body?.cancel();
+    if (hop >= max_redirects) {
+      throw new Error(`stopped after ${max_redirects} redirects`);
+    }
+    const next = new URL(location, current);
+    if (next.protocol !== "https:" && next.protocol !== "http:") {
+      throw new Error(`refused a redirect to a ${next.protocol.replace(":", "")} address`);
+    }
+    if (current.protocol === "https:" && next.protocol !== "https:") {
+      throw new Error("refused a redirect from https to http");
+    }
+    if (sensitive && next.host !== current.host) {
+      throw new Error("refused a redirect to another host, which would carry this feed's credentials");
+    }
+    current = next;
+  }
+}
+
 export type FetchDecision = "skip" | "conditional" | "full";
 
 /**
@@ -139,7 +179,7 @@ export async function load_feed(
   }
   let resp: Response;
   try {
-    resp = await fetcher(url, { headers, signal: AbortSignal.timeout(20_000) });
+    resp = await fetch_feed(fetcher, url, headers, AbortSignal.timeout(20_000));
   } catch (e) {
     return { meetings: cached, cache: null, fetched: false, error: `fetch: ${String(e)}` };
   }

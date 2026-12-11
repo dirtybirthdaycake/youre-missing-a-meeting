@@ -10,16 +10,20 @@ import (
 // must not turn the first key unreadable (#209): a saved settings file would
 // otherwise load with no first calendar.
 func TestParseEnvFile_StripsByteOrderMark(t *testing.T) {
-	body := "\xEF\xBB\xBF" + "OUTLOOK_ALERTS_CALENDAR_URL=https://example.com/cal.ics\n"
-	ef, s, err := LoadSettingsFromReader(strings.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Calendars) != 1 || s.Calendars[0].URL != "https://example.com/cal.ics" {
-		t.Errorf("calendars = %+v, want the first key readable past the BOM", s.Calendars)
-	}
-	if ef.get("OUTLOOK_ALERTS_CALENDAR_URL") != "https://example.com/cal.ics" {
-		t.Errorf("get = %q", ef.get("OUTLOOK_ALERTS_CALENDAR_URL"))
+	// Two marks: a file re-saved by such a tool (found by fuzzing, where the
+	// first key kept one mark and lost it on the next save).
+	for _, bom := range []string{"\xEF\xBB\xBF", "\xEF\xBB\xBF\xEF\xBB\xBF"} {
+		body := bom + "OUTLOOK_ALERTS_CALENDAR_URL=https://example.com/cal.ics\n"
+		ef, s, err := LoadSettingsFromReader(strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(s.Calendars) != 1 || s.Calendars[0].URL != "https://example.com/cal.ics" {
+			t.Errorf("calendars = %+v, want the first key readable past %d byte(s) of marks", s.Calendars, len(bom))
+		}
+		if ef.get("OUTLOOK_ALERTS_CALENDAR_URL") != "https://example.com/cal.ics" {
+			t.Errorf("get = %q", ef.get("OUTLOOK_ALERTS_CALENDAR_URL"))
+		}
 	}
 }
 

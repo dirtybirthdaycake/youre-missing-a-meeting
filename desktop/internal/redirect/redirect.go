@@ -16,10 +16,14 @@ import (
 //     same-host downgrade, which then sends the credentials in clear.
 //   - A sensitive request may not change host: custom headers are
 //     forwarded to any redirect target, whatever the host.
+//   - No redirect carries a Referer. Go sets it to the URL that redirected,
+//     path and query included, and a secret calendar address or a webhook
+//     URL is the secret itself.
 //
 // Neither message names a URL, since URLs of this kind carry tokens.
 func Check(sensitive bool) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
+		req.Header.Del("Referer")
 		if len(via) >= 10 {
 			return errors.New("stopped after 10 redirects")
 		}

@@ -17,7 +17,9 @@ keep it there.
 3. Click **Deploy to Cloudflare** and sign in. When asked for secrets, set:
    - `CALENDAR_URL` to the ICS link.
    - `WEBHOOK_URL` to `https://ntfy.sh/<your topic>`.
-   - `CALENDAR_AUTH` only if your feed needs a login.
+   - `CALENDAR_AUTH` only if your feed needs a login. With several calendars,
+     list the one that needs it first: the login goes only to calendars on
+     that host.
 4. Install the ntfy app on your phone and subscribe to your topic.
 
 Reminders arrive within about a minute of the reminder time.

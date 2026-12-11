@@ -30,6 +30,7 @@ describe("format_reminder", () => {
     const no_link = { ...r, meeting: { ...m, join_url: "" } };
     expect(JSON.parse(format_reminder("discord", no_link, now, "UTC"))).toEqual({
       content: "Meeting in 5 min: **Standup** at 10:00 AM\n📍 Room",
+      allowed_mentions: { parse: [] },
     });
     const bare = { ...r, meeting: { ...m, join_url: "", location: "" } };
     expect(JSON.parse(format_reminder("slack", bare, now, "UTC")).text).toBe("Meeting in 5 min: **Standup** at 10:00 AM");

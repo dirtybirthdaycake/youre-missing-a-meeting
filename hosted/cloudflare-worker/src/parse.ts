@@ -8,6 +8,127 @@ const DAY = 24 * 60 * 60 * 1000;
 /** max_iterations stops a runaway rule (e.g. FREQ=SECONDLY) eating the CPU budget. */
 const max_iterations = 20_000;
 
+/*
+ * Recurrence work is bounded as well. ical.js's iterator loops until a rule
+ * matches, and some rules never do (FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30); it
+ * also walks a day at a time through a large INTERVAL. One invitation with
+ * such a rule would spin until Cloudflare stops the run, every minute, and
+ * no reminder would go out. So the iterator pays for its work in steps: a
+ * candidate it checks, a day it moves forward, a BYDAY value it reads, a day
+ * it lays out for a year, and three for each occurrence it yields. A series
+ * stops once its candidates are past the window or it has spent
+ * max_rule_steps, keeping the occurrences found by then. A feed may spend
+ * max_feed_steps and fails past it, falling back to the cached schedule,
+ * rather than dropping series that would then read as cancelled. A step
+ * costs half a microsecond to a few: a series stops within about half a
+ * second, a feed within a few seconds. An old series of "last weekday of
+ * the month" since 2000 spends about 110,000 steps; most spend under 1,000.
+ */
+const max_rule_steps = 250_000;
+const max_feed_steps = 2_000_000;
+/** max_rule_values: rules listing more BY values than this are read as single events. */
+const max_rule_values = 128;
+
+/** FeedTooComplex: the feed's recurring events need more than max_feed_steps. */
+export class FeedTooComplex extends Error {
+  constructor() {
+    super("the feed's recurring events are too many or too costly to expand");
+  }
+}
+
+/** StopSeries ends one series: its steps ran out, or it is past the window. */
+class StopSeries extends Error {}
+
+/** Budget is the work left for the series being expanded and for the feed. */
+interface Budget {
+  series: number;
+  feed: number;
+  /** last_year: candidates after this year cannot reach the window. */
+  last_year: number;
+}
+
+/**
+ * spending is the budget of the expansion running now. ical.js runs the
+ * first steps inside the iterator's constructor, before a subclass's own
+ * fields exist, so the budget cannot live on the iterator. Expansion is
+ * synchronous: one variable is enough.
+ */
+let spending: Budget | null = null;
+
+function spend(steps: number): void {
+  const b = spending;
+  if (b === null) {
+    return;
+  }
+  // A step count past what the series has left ends the series, not the feed.
+  const cost = Math.min(Number.isNaN(steps) ? 1 : Math.max(1, steps), b.series + 1);
+  b.series -= cost;
+  b.feed -= cost;
+  if (b.feed < 0) {
+    throw new FeedTooComplex();
+  }
+  if (b.series < 0) {
+    throw new StopSeries();
+  }
+}
+
+function stop_past_window(year: number): void {
+  if (spending !== null && year > spending.last_year) {
+    throw new StopSeries();
+  }
+}
+
+function values_in(parts: Record<string, unknown[] | undefined>, name: string): number {
+  return parts[name]?.length ?? 0;
+}
+
+/**
+ * BoundedIterator is ical.js's iterator paying for its work. Every loop in
+ * ical.js's recurrence code checks candidates, moves forward by days, reads
+ * BYDAY values or lays out a year; each of those is charged here.
+ */
+class BoundedIterator extends ICAL.RecurIterator {
+  override check_contracting_rules(): boolean {
+    spend(1);
+    stop_past_window(this.last.year);
+    return super.check_contracting_rules();
+  }
+
+  override increment_monthday(inc: number): void {
+    spend(inc);
+    super.increment_monthday(inc);
+  }
+
+  override ruleDayOfWeek(dow: string, week_start?: Parameters<ICAL.RecurIterator["ruleDayOfWeek"]>[1]): [number, number] {
+    spend(1);
+    return super.ruleDayOfWeek(dow, week_start) as [number, number];
+  }
+
+  override expand_by_day(year: number): number[] {
+    const days = super.expand_by_day(year);
+    spend(days.length);
+    return days;
+  }
+
+  override expand_year_days(year: number): number {
+    stop_past_window(year);
+    // Month and day pairs, and two week numbers a month with BYWEEKNO.
+    const parts = this.rule.parts as Record<string, unknown[] | undefined>;
+    const months = values_in(parts, "BYMONTH");
+    spend(1 + months * values_in(parts, "BYMONTHDAY") + (values_in(parts, "BYWEEKNO") > 0 ? 12 * months : 0));
+    return super.expand_year_days(year);
+  }
+}
+
+/** rule_values counts the values in a rule's BY parts. */
+function rule_values(rule: ICAL.Recur): number {
+  let n = 0;
+  for (const values of Object.values(rule.parts as Record<string, unknown[] | undefined>)) {
+    n += values?.length ?? 0;
+  }
+  return n;
+}
+
 /** The titles free/busy feeds put on every block, as in freebusy.go. */
 const placeholder_summaries = new Set([
   "",
@@ -611,9 +732,25 @@ export function fast_forward(rule: ICAL.Recur, w: WallClock, from: number): { wa
   };
 }
 
-/** expand yields the start instants of a recurring master inside [from, until]. */
-function expand(master: RawEvent, from: number, until: number): number[] {
+/**
+ * expand yields the start instants of a recurring master inside [from,
+ * until], spending from budget. A rule ical.js refuses (BYYEARDAY in a
+ * MONTHLY rule, say) reads as a single event, as an unreadable one does.
+ */
+function expand(master: RawEvent, from: number, until: number, budget: Budget): number[] {
   const rule = master.rrule as ICAL.Recur;
+  const excluded = new Set(master.exdates.map((d) => Math.floor(instant(d) / 1000)));
+  const keep = (t: number) => t + master.duration_ms >= from && !excluded.has(Math.floor(t / 1000));
+  const single = () => {
+    const t = instant(master.start);
+    if (t <= until && keep(t)) {
+      return [t];
+    }
+    return [];
+  };
+  if (rule_values(rule) > max_rule_values) {
+    return single();
+  }
   const { wall: w, skip_first } = fast_forward(rule, master.start.wall, from);
   const dtstart = new ICAL.Time({
     year: w.year,
@@ -624,31 +761,44 @@ function expand(master: RawEvent, from: number, until: number): number[] {
     second: w.second,
     isDate: master.start.all_day,
   }, ICAL.Timezone.localTimezone);
-  const excluded = new Set(master.exdates.map((d) => Math.floor(instant(d) / 1000)));
-  const it = rule.iterator(dtstart);
-  if (skip_first) {
-    it.next();
-  }
   const out: number[] = [];
-  for (let i = 0; i < max_iterations; i++) {
-    const next = it.next();
-    if (!next) {
-      break;
+  budget.series = max_rule_steps;
+  budget.last_year = new Date(until + 2 * DAY).getUTCFullYear();
+  spending = budget;
+  try {
+    const it = new BoundedIterator({ rule, dtstart });
+    if (skip_first) {
+      it.next();
     }
-    const wall = { year: next.year, month: next.month, day: next.day, hour: next.hour, minute: next.minute, second: next.second };
-    // Zone offsets stay within a day, so skip far-past occurrences without
-    // the (comparatively costly) zone conversion.
-    if (Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) + master.duration_ms < from - DAY) {
-      continue;
+    for (let i = 0; i < max_iterations; i++) {
+      const next = it.next();
+      if (!next) {
+        break;
+      }
+      spend(3);
+      const wall = { year: next.year, month: next.month, day: next.day, hour: next.hour, minute: next.minute, second: next.second };
+      // Zone offsets stay within a day, so skip far-past occurrences without
+      // the (comparatively costly) zone conversion.
+      if (Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) + master.duration_ms < from - DAY) {
+        continue;
+      }
+      const t = to_instant(wall, master.start.zone);
+      if (t > until) {
+        break;
+      }
+      if (keep(t)) {
+        out.push(t);
+      }
     }
-    const t = to_instant(wall, master.start.zone);
-    if (t > until) {
-      break;
+  } catch (e) {
+    if (e instanceof FeedTooComplex) {
+      throw e;
     }
-    if (t + master.duration_ms < from || excluded.has(Math.floor(t / 1000))) {
-      continue;
+    if (!(e instanceof StopSeries) && out.length === 0) {
+      return single();
     }
-    out.push(t);
+  } finally {
+    spending = null;
   }
   return out;
 }
@@ -683,9 +833,10 @@ export function parse_feed(ics: string, opts: ParseOptions): Meeting[] {
   for (const e of singles) {
     candidates.push({ e, m: to_meeting(e, instant(e.start), null) });
   }
+  const budget: Budget = { series: 0, feed: max_feed_steps, last_year: 0 };
   for (const master of masters.values()) {
     const ovs = overrides.get(master.uid) ?? [];
-    for (const t of expand(master, opts.from - DAY, opts.until)) {
+    for (const t of expand(master, opts.from - DAY, opts.until, budget)) {
       const ov = ovs.find((o) => Math.abs(instant(o.recurrence_id as DateValue) - t) < 1000);
       if (ov !== undefined) {
         candidates.push({ e: ov, m: to_meeting(ov, instant(ov.start), t) });

@@ -30,6 +30,13 @@ func new_test_service(t *testing.T, b *fake_backend, auto bool) *Service {
 	t.Helper()
 	clock := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
+	// The real hold keeps an installed download open until its relaunch
+	// runs, and these tests never run it: on Windows the open file stops
+	// TempDir's clean-up. hold_test.go covers the hold with a fake and
+	// hold_windows_test.go covers the real one.
+	saved_hold := hold_for_install
+	hold_for_install = func(string) (func(), error) { return func() {}, nil }
+	t.Cleanup(func() { hold_for_install = saved_hold })
 	return NewService(Options{
 		Current:      "1.0.0",
 		Dir:          dir,

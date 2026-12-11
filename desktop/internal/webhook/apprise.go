@@ -27,6 +27,7 @@ func format_apprise(p Payload) ([]byte, error) {
 			msg.Body += "\n" + m.Location
 		}
 	}
+	msg.Title, msg.Body = defang_mentions.Replace(msg.Title), defang_mentions.Replace(msg.Body)
 	return json.Marshal(msg)
 }
 

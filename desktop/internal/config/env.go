@@ -28,9 +28,14 @@ func parseEnvFile(r io.Reader) (*EnvFile, error) {
 	f := &EnvFile{}
 	// A UTF-8 byte order mark would become part of the first key, so a file
 	// saved by PowerShell 5.1 (-Encoding UTF8) would load with no first
-	// calendar. Strip it.
+	// calendar. Strip it, and any more of them: a file re-saved by such a
+	// tool can start with two.
 	buffered := bufio.NewReader(r)
-	if head, _ := buffered.Peek(3); string(head) == "\xEF\xBB\xBF" {
+	for {
+		head, _ := buffered.Peek(3)
+		if string(head) != "\xEF\xBB\xBF" {
+			break
+		}
 		_, _ = buffered.Discard(3)
 	}
 	scanner := bufio.NewScanner(buffered)
@@ -128,8 +133,11 @@ func (f *EnvFile) delete(key string) {
 	f.lines = out
 }
 
+// quoteEnvValue writes v so that unquoteEnvValue reads it back: in double
+// quotes when it holds a space, quote, backslash or #, or when it starts or
+// ends with any space the reader would trim (a tab, a no-break space).
 func quoteEnvValue(v string) string {
-	if strings.ContainsAny(v, " \t\"'\\#") {
+	if strings.ContainsAny(v, " \t\"'\\#") || strings.TrimSpace(v) != v {
 		return `"` + envEscaper.Replace(v) + `"`
 	}
 	return v

@@ -3,6 +3,7 @@ package webhook
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
@@ -82,18 +83,48 @@ func overlap_names(overlaps []calendar.Meeting) []string {
 }
 
 func formatDiscord(p Payload) ([]byte, error) {
-	body := map[string]string{
-		"content": buildMessage(p),
-	}
-	return json.Marshal(body)
+	return discord_body(buildMessage(p))
 }
 
 func formatSlack(p Payload) ([]byte, error) {
-	body := map[string]string{
-		"text": buildMessage(p),
-	}
-	return json.Marshal(body)
+	return slack_body(buildMessage(p))
 }
+
+// The summary, location and join link of a meeting are written by whoever
+// sent the invitation, so a chat message must not let them ping the
+// channel: "@everyone" in a title would notify every member of a Discord
+// server, "<!channel>" every member of a Slack channel.
+
+// discord_body is a Discord webhook body that shows text and pings no one:
+// allowed_mentions with nothing to parse turns off @everyone, @here and
+// <@id> mentions.
+func discord_body(text string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"content":          text,
+		"allowed_mentions": map[string][]string{"parse": {}},
+	})
+}
+
+// slack_body is a Slack webhook body that shows text as written. Slack reads
+// <...> as a link or a mention (<!channel>, <@U123>, or
+// <https://evil.example|Join>, a link that shows other text) and & as the
+// start of an escape, so those three are escaped as Slack asks.
+func slack_body(text string) ([]byte, error) {
+	return json.Marshal(map[string]string{"text": slack_escaper.Replace(text)})
+}
+
+var slack_escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// defang_mentions breaks Discord's and Slack's mention syntax with a
+// zero-width space, for apprise, which passes text on to those services as
+// it is and offers no way to turn mentions off.
+var defang_mentions = strings.NewReplacer(
+	"@everyone", "@\u200beveryone",
+	"@here", "@\u200bhere",
+	"<@", "<@\u200b",
+	"<!", "<!\u200b",
+	"<#", "<#\u200b",
+)
 
 func buildMessage(p Payload) string {
 	if p.is_group() {
@@ -161,11 +192,11 @@ func format_change(format config.WebhookFormat, c calendar.Change, now time.Time
 	text := c.Text(now)
 	switch format {
 	case config.FormatDiscord:
-		return json.Marshal(map[string]string{"content": text})
+		return discord_body(text)
 	case config.FormatSlack:
-		return json.Marshal(map[string]string{"text": text})
+		return slack_body(text)
 	case config.FormatApprise:
-		return json.Marshal(apprise_message{Title: change_title, Body: text})
+		return json.Marshal(apprise_message{Title: change_title, Body: defang_mentions.Replace(text)})
 	case config.FormatNtfy:
 		return json.Marshal(map[string]any{
 			"title":    change_title,

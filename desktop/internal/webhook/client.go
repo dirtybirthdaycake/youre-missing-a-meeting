@@ -242,6 +242,10 @@ func ntfyRequest(topicURL string, payload []byte) (string, []byte, error) {
 	if err = json.Unmarshal(payload, &body); err != nil {
 		return "", nil, fmt.Errorf("ntfy payload: %w", err)
 	}
+	// JSON null decodes to a nil map without an error.
+	if body == nil {
+		return "", nil, errors.New("ntfy payload: not a JSON object")
+	}
 	body["topic"] = topic
 	out, err := json.Marshal(body)
 	if err != nil {
@@ -261,7 +265,7 @@ func SendTest(ctx context.Context, cfg config.WebhookConfig) error {
 	case config.FormatSlack:
 		payload = map[string]string{"text": message}
 	case config.FormatDiscord:
-		payload = map[string]string{"content": message}
+		payload = map[string]any{"content": message, "allowed_mentions": map[string][]string{"parse": {}}}
 	case config.FormatApprise:
 		payload = apprise_message{Title: "You're Missing a Meeting", Body: message}
 	case config.FormatNtfy:

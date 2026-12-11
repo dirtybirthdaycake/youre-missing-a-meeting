@@ -138,7 +138,7 @@ func Run(ctx context.Context, opts Options) error {
 			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
 		}
 		addr = ln.Addr().String()
-		srv = &http.Server{Handler: Handler(eng, eng.Now), ReadHeaderTimeout: 10 * time.Second}
+		srv = new_server(Handler(eng, eng.Now))
 		go func() {
 			if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
 				log.Printf("health server: %v", serve_err)
@@ -250,8 +250,26 @@ func Handler(src Source, now func() time.Time) http.Handler {
 	return mux
 }
 
+// new_server serves h with limits on every phase of a request, so a client
+// that sends or reads slowly, or holds connections open, cannot tie up the
+// daemon: Go's defaults wait forever, and accept a megabyte of headers.
+func new_server(h http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
+}
+
+// write_json answers with v. The answer lists meetings and their join links,
+// so it is not to be cached, nor read by a browser as anything but JSON.
 func write_json(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
