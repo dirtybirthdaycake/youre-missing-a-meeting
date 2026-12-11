@@ -100,6 +100,9 @@ type Popover struct {
 	// engine_fetching follows the engine's own scheduled fetches.
 	fetching        bool
 	engine_fetching bool
+	// paused_drawn is whether the panel was last built as paused, so Tick
+	// notices a timed pause running out.
+	paused_drawn bool
 	// last_sig is the signature of what the panel last showed; see
 	// UpdateIfChanged.
 	last_sig string
@@ -152,9 +155,14 @@ func (p *Popover) Tick() {
 	engine_fetching := st == engine.StatusFetching
 	done_fetching := p.engine_fetching && !engine_fetching
 	p.engine_fetching = engine_fetching
-	if key != p.hero_key || done_fetching || (p.toast != "" && now.After(p.toast_until)) {
+	if key != p.hero_key || p.paused() != p.paused_drawn || (p.toast != "" && now.After(p.toast_until)) {
 		p.Update()
 		return
+	}
+	if done_fetching {
+		// Most fetches bring nothing new; rebuilding after each one would
+		// redraw an open panel every check interval for nothing.
+		p.UpdateIfChanged()
 	}
 	if a.hero != nil && p.count != nil {
 		big, sub := countdown(*a.hero, now)
@@ -222,8 +230,9 @@ func (p *Popover) signature() string {
 	for _, m := range all {
 		fmt.Fprintf(h, "%+v|", m)
 	}
-	st, err := p.opts.Source.Status()
-	fmt.Fprintf(h, "%v|%v|%v|", st, err, p.opts.Source.PausedUntil().UnixNano())
+	// A fetch starting or ending draws nothing but the refresh icon, which
+	// SetBusy keeps current; only a failure's message is part of the panel.
+	fmt.Fprintf(h, "%s|%v|", p.fetch_failure(), p.opts.Source.PausedUntil().UnixNano())
 	if p.opts.UpdateVersion != nil {
 		fmt.Fprintf(h, "%s|", p.opts.UpdateVersion())
 	}
@@ -233,8 +242,17 @@ func (p *Popover) signature() string {
 	for i, c := range p.calendars() {
 		fmt.Fprintf(h, "%s|%v|", c.Name, p.opts.Source.CalendarMuted(i))
 	}
-	fmt.Fprintf(h, "%s|%v|%v|%v|%d|%d", p.toast, p.fetching, p.engine_fetching, p.later_open, p.choice, p.snooze_mins)
+	fmt.Fprintf(h, "%s|%v|%d|%d", p.toast, p.later_open, p.choice, p.snooze_mins)
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// fetch_failure is the message shown when the last fetch failed, or "".
+func (p *Popover) fetch_failure() string {
+	st, err := p.opts.Source.Status()
+	if st == engine.StatusFetchFail && err != nil {
+		return "Couldn't refresh " + err.Error()
+	}
+	return ""
 }
 
 // UpdateIfChanged is Update for the periodic refresh: it leaves the panel
@@ -276,6 +294,10 @@ func (p *Popover) Update() {
 	if a.hero != nil {
 		p.hero_key = a.hero.Key()
 	}
+	p.paused_drawn = p.paused()
+	// A fetch may have started or ended while the panel was hidden.
+	st, _ := p.opts.Source.Status()
+	p.engine_fetching = st == engine.StatusFetching
 
 	parts := []fyne.CanvasObject{
 		w.Inset(p.build_header(), 12, 12, 8, 16),
@@ -303,7 +325,7 @@ func (p *Popover) build_header() fyne.CanvasObject {
 	title := w.NewStyledText("Up next", theme.TextTitle, theme.ColorFg)
 	title.Bold = true
 	p.refresh_btn = w.NewIconButton(theme.IconRefresh, nil)
-	p.refresh_btn.SetBusy(p.fetching)
+	p.refresh_btn.SetBusy(p.fetching || p.engine_fetching)
 	p.refresh_btn.OnTapped = p.refresh
 	gear := w.NewIconButton(theme.IconGear, func() {
 		if p.opts.OnSettings != nil {
@@ -325,7 +347,8 @@ func (p *Popover) refresh() {
 		<-done
 		p.opts.RunOnUI(func() {
 			p.fetching = false
-			p.Update()
+			p.UpdateIfChanged()
+			p.refresh_btn.SetBusy(p.engine_fetching)
 		})
 	}()
 }
@@ -473,9 +496,8 @@ func (p *Popover) agenda_row(m calendar.Meeting, cals []config.CalendarConfig) f
 
 func (p *Popover) build_status() fyne.CanvasObject {
 	var items []fyne.CanvasObject
-	st, err := p.opts.Source.Status()
-	if st == engine.StatusFetchFail && err != nil {
-		t := w.NewStyledText("Couldn't refresh "+err.Error(), theme.TextCaption, theme.ColorAlert)
+	if msg := p.fetch_failure(); msg != "" {
+		t := w.NewStyledText(msg, theme.TextCaption, theme.ColorAlert)
 		t.Ellipsis = true
 		items = append(items, t)
 	}

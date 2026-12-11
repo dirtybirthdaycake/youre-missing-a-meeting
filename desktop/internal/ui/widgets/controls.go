@@ -273,8 +273,12 @@ func NewToggleChip(label string, selected bool, changed func(bool)) *Chip {
 	return c
 }
 
-// SetSelected changes the selected state without calling OnChanged.
+// SetSelected changes the selected state without calling OnChanged. A group
+// of chips sets every one after a tap, so an unchanged chip is not redrawn.
 func (c *Chip) SetSelected(v bool) {
+	if c.Selected == v {
+		return
+	}
 	c.Selected = v
 	c.Refresh()
 }
@@ -348,6 +352,9 @@ func NewSwitch(on bool, changed func(bool)) *Switch {
 
 // SetOn changes the state without calling OnChanged.
 func (s *Switch) SetOn(on bool) {
+	if s.On == on {
+		return
+	}
 	s.On = on
 	s.Refresh()
 }

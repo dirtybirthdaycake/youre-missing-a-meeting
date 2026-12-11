@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +109,148 @@ func TestFormatHeadersText_IsSorted(t *testing.T) {
 		if got := format_headers_text(h); got != want {
 			t.Fatalf("format_headers_text = %q, want %q", got, want)
 		}
+	}
+}
+
+// counting_state opens a real settings window whose saves are counted, with
+// the debounce fired by hand.
+func counting_state(t *testing.T, fail *bool) (s *state, saves *int, settle func()) {
+	t.Helper()
+	timers := sync_seams(t)
+	a := new_themed_app()
+	t.Cleanup(a.Quit)
+	n := 0
+	s = show_settings(a, sample_settings(), func(config.Settings) error {
+		n++
+		if fail != nil && *fail {
+			return errors.New("disk full")
+		}
+		return nil
+	}, Extras{})
+	settle = func() {
+		pending := *timers
+		*timers = nil
+		for _, f := range pending {
+			f()
+		}
+	}
+	return s, &n, settle
+}
+
+// A change that leaves the settings as they were saved (a chip tapped twice,
+// text typed and deleted, typing in a calendar that has no link yet) must
+// not write the settings file again.
+func TestSaver_UnchangedSettingsAreNotWrittenAgain(t *testing.T) {
+	s, saves, settle := counting_state(t, nil)
+
+	s.changed() // nothing differs from what the window opened with
+	settle()
+	if *saves != 0 {
+		t.Fatalf("saves = %d after a change that changed nothing, want 0", *saves)
+	}
+	if s.saver.indicator.State != w.Saved {
+		t.Errorf("indicator = %v, want Saved rather than stuck on Saving", s.saver.indicator.State)
+	}
+
+	s.cfg.Calendars = append(s.cfg.Calendars, config.CalendarConfig{ReminderMinutes: []int{5}})
+	s.cfg.Calendars[2].Name = "Half typed" // no link yet, so it is left out of saves
+	s.changed()
+	settle()
+	if *saves != 0 {
+		t.Fatalf("saves = %d after editing an incomplete calendar, want 0", *saves)
+	}
+
+	s.cfg.Calendars[0].Name = "Renamed"
+	s.changed()
+	settle()
+	if *saves != 1 {
+		t.Fatalf("saves = %d after a real change, want 1", *saves)
+	}
+	s.changed()
+	settle()
+	if *saves != 1 {
+		t.Errorf("saves = %d after repeating a saved change, want 1", *saves)
+	}
+	s.cfg.Calendars[0].Name = "Work"
+	s.changed()
+	settle()
+	if *saves != 2 {
+		t.Errorf("saves = %d after changing back, want 2", *saves)
+	}
+}
+
+// A save that failed is tried again by the next change, even one that leaves
+// the settings the same.
+func TestSaver_FailedSaveIsRetried(t *testing.T) {
+	fail := true
+	s, saves, settle := counting_state(t, &fail)
+	s.cfg.Calendars[0].Name = "Renamed"
+	s.changed()
+	settle()
+	if *saves != 1 || s.saver.indicator.State != w.SaveFailed {
+		t.Fatalf("saves = %d, indicator = %v, want one failed save", *saves, s.saver.indicator.State)
+	}
+	fail = false
+	s.changed()
+	settle()
+	if *saves != 2 || s.saver.indicator.State != w.Saved {
+		t.Errorf("saves = %d, indicator = %v, want the save tried again and Saved", *saves, s.saver.indicator.State)
+	}
+}
+
+// While a save is still being written, a change back to the same settings
+// leaves the indicator for that save to report.
+func TestSaver_UnchangedDuringSaveWaitsForItsOutcome(t *testing.T) {
+	old_async, old_ui, old_after := run_async, run_on_ui, after
+	t.Cleanup(func() { run_async, run_on_ui, after = old_async, old_ui, old_after })
+	var async []func()
+	run_async = func(f func()) { async = append(async, f) }
+	run_on_ui = func(f func()) { f() }
+	after = func(time.Duration, func()) {}
+
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { return errors.New("disk full") })
+	s.cfg.Calendars[0].Name = "One"
+	s.changed()
+	s.saver.flush()
+	s.changed() // same settings, while the save is running
+	s.saver.flush()
+	if len(async) != 1 {
+		t.Fatalf("saves started = %d, want 1", len(async))
+	}
+	if s.saver.indicator.State != w.Saving {
+		t.Errorf("indicator = %v while the save runs, want Saving", s.saver.indicator.State)
+	}
+	async[0]()
+	if s.saver.indicator.State != w.SaveFailed {
+		t.Errorf("indicator = %v, want the running save's failure", s.saver.indicator.State)
+	}
+	if s.saver.reporting != 0 {
+		t.Errorf("reporting = %d once every save has reported, want 0", s.saver.reporting)
+	}
+}
+
+// Every keystroke starts a debounce timer. Only the last one may reach the
+// Fyne goroutine: the others would wake the UI half a second later to find
+// they have nothing to do.
+func TestSaver_OvertakenDebounceDoesNotWakeTheUI(t *testing.T) {
+	timers := sync_seams(t)
+	wakes := 0
+	run_on_ui = func(f func()) { wakes++; f() }
+	saves := 0
+	s := new_test_state(t, sample_settings(), func(config.Settings) error { saves++; return nil })
+	for i := range 10 {
+		s.cfg.Calendars[0].Name = strings.Repeat("x", i+1)
+		s.changed()
+	}
+	wakes = 0
+	for _, f := range *timers {
+		f()
+	}
+	if saves != 1 {
+		t.Fatalf("saves = %d, want 1", saves)
+	}
+	// One wake for the debounce that saves, one for the save's report.
+	if wakes != 2 {
+		t.Errorf("UI wakes = %d for ten keystrokes, want 2", wakes)
 	}
 }
