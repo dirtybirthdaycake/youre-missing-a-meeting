@@ -1,0 +1,49 @@
+@import '@fontsource-variable/inter';
+
+/* Indigo accent, matching the app's tray icon. */
+:root {
+	--sl-font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--sl-color-accent-low: #1e1b4b;
+	--sl-color-accent: #6366f1;
+	--sl-color-accent-high: #c7d2fe;
+	--ymm-glow: rgba(99, 102, 241, 0.35);
+	--ymm-orange: #f97316;
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #e0e7ff;
+	--sl-color-accent: #4f46e5;
+	--sl-color-accent-high: #312e81;
+	--ymm-glow: rgba(79, 70, 229, 0.22);
+}
+
+/* Screenshots in the docs get a soft frame and a sensible size. */
+.sl-markdown-content img {
+	display: block;
+	width: auto;
+	max-width: min(100%, 34rem);
+	height: auto;
+	border-radius: 0.75rem;
+	border: 1px solid var(--sl-color-gray-5);
+	box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.35);
+}
+
+/* Landing page */
+.ymm-section {
+	margin-top: 4.5rem;
+}
+
+.ymm-section > h2 {
+	font-size: clamp(1.5rem, 1rem + 2vw, 2.1rem);
+	letter-spacing: -0.02em;
+	text-align: center;
+	margin-bottom: 0.5rem;
+}
+
+.ymm-section > p.ymm-lede {
+	text-align: center;
+	color: var(--sl-color-gray-2);
+	max-width: 42rem;
+	margin-inline: auto;
+	margin-bottom: 2rem;
+}

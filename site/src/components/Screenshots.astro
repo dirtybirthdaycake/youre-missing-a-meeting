@@ -1,0 +1,55 @@
+---
+import { Image } from 'astro:assets';
+import calendars from '../../../docs/images/settings-calendars.png';
+import alerts from '../../../docs/images/settings-alerts.png';
+import general from '../../../docs/images/settings-general.png';
+import webhooks from '../../../docs/images/settings-webhook-editor.png';
+
+const shots = [
+	{ src: calendars, title: 'Calendars', alt: 'Settings, Calendars pane listing Work, Home and Team availability feeds', text: 'Every feed at a glance, with its own reminder schedule.' },
+	{ src: alerts, title: 'Alerts', alt: 'Settings, Alerts pane with desktop notifications, morning agenda, late reminders and change alerts', text: 'Desktop notifications, morning agenda, late reminders and change alerts.' },
+	{ src: webhooks, title: 'Webhooks', alt: 'Settings, Webhooks pane with a Slack webhook expanded, showing format and calendar routing', text: 'Slack, Discord, ntfy, JSON or Apprise, routed per calendar.' },
+	{ src: general, title: 'General', alt: 'Settings, General pane with start at login, time zone, check interval and import/export', text: 'Start at login, time zone, check interval, import and export.' },
+];
+---
+
+<div class="grid not-content">
+	{
+		shots.map((s) => (
+			<figure>
+				<Image src={s.src} alt={s.alt} widths={[480, 960]} sizes="(max-width: 50rem) 100vw, 480px" />
+				<figcaption>
+					<strong>{s.title}.</strong> {s.text}
+				</figcaption>
+			</figure>
+		))
+	}
+</div>
+
+<style>
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.5rem;
+	}
+	@media (max-width: 40rem) {
+		.grid {
+			grid-template-columns: 1fr;
+		}
+	}
+	figure {
+		margin: 0;
+	}
+	img {
+		width: 100%;
+		height: auto;
+		border-radius: 0.75rem;
+		border: 1px solid var(--sl-color-gray-5);
+		box-shadow: 0 16px 40px -20px rgba(0, 0, 0, 0.5);
+	}
+	figcaption {
+		margin-top: 0.6rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+</style>

@@ -1,0 +1,88 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const modes = [
+	{
+		name: 'Desktop app',
+		cmd: 'ymm',
+		text: 'Tray icon, popover, native notifications and a settings window. The way most people use it.',
+		href: `${base}/getting-started/install/`,
+	},
+	{
+		name: 'Headless service',
+		cmd: 'ymmd',
+		text: 'The same engine with no GUI, for a server, NAS, Raspberry Pi or Docker. Sends reminders through webhooks.',
+		href: `${base}/guides/headless/`,
+	},
+	{
+		name: 'Cloudflare Worker',
+		cmd: 'worker',
+		text: 'Nothing to install anywhere. Deploy to your own free Cloudflare account and get reminders on your phone via ntfy.',
+		href: `${base}/guides/cloudflare-worker/`,
+	},
+];
+---
+
+<div class="modes not-content">
+	{
+		modes.map((m) => (
+			<a class="mode" href={m.href}>
+				<code>{m.cmd}</code>
+				<h3>{m.name}</h3>
+				<p>{m.text}</p>
+				<span class="more">Learn more</span>
+			</a>
+		))
+	}
+</div>
+
+<style>
+	.modes {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+		gap: 1rem;
+	}
+	.mode {
+		display: block;
+		padding: 1.5rem;
+		border-radius: 1rem;
+		border: 1px solid var(--sl-color-gray-5);
+		background: var(--sl-color-black);
+		text-decoration: none;
+		color: inherit;
+		transition: border-color 0.15s ease, transform 0.15s ease;
+	}
+	.mode:hover {
+		border-color: var(--sl-color-accent);
+		transform: translateY(-2px);
+	}
+	code {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-accent-high);
+		background: var(--sl-color-accent-low);
+		padding: 0.15rem 0.5rem;
+		border-radius: 999px;
+	}
+	h3 {
+		margin: 0.9rem 0 0.4rem;
+		font-size: var(--sl-text-xl);
+		color: var(--sl-color-white);
+	}
+	p {
+		margin: 0;
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+		line-height: 1.6;
+	}
+	.more {
+		display: inline-block;
+		margin-top: 1rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-accent);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mode {
+			transition: none;
+		}
+	}
+</style>

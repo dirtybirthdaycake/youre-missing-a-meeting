@@ -1,0 +1,108 @@
+---
+title: Meeting reminders in your system tray
+description: Free, open-source meeting reminder app for Windows, macOS and Linux. Paste your Outlook, Google or iCloud calendar's ICS link and get a countdown, a one-click Join button and alerts before every meeting.
+template: splash
+hero:
+  title: Stop being the person everyone is waiting for.
+pagefind: false
+editUrl: false
+lastUpdated: false
+tableOfContents: false
+head:
+  - tag: title
+    content: "You're Missing a Meeting: free meeting reminders for Windows, macOS and Linux"
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: |
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "You're Missing a Meeting",
+        "alternateName": "ymm",
+        "description": "A tray app that reads your calendar's ICS feed and reminds you before every meeting, with a live countdown, one-click Join, native notifications and webhooks to Slack, Discord and ntfy.",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "downloadUrl": "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest",
+        "codeRepository": "https://github.com/dirtybirthdaycake/youre-missing-a-meeting",
+        "url": "https://dirtybirthdaycake.github.io/youre-missing-a-meeting/"
+      }
+---
+
+import { Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import Screenshots from '../../components/Screenshots.astro';
+import Modes from '../../components/Modes.astro';
+
+<div class="ymm-section">
+
+## Calendar apps store meetings. This makes sure you show up.
+
+<p class="ymm-lede">Reminders get buried under other notifications, only work while one app or browser tab is open, and fall apart when your work calendar won't let you sign in from your own machine. All this app needs is the calendar link that almost every calendar can publish.</p>
+
+<CardGrid>
+	<Card title="Live countdown and Join" icon="rocket">
+		Left-click the tray icon to see the next meeting, a countdown and a **Join** button for Teams,
+		Zoom, Google Meet, Webex and more. The rest of today's agenda sits underneath.
+	</Card>
+	<Card title="Reminders when you want them" icon="information">
+		Remind at any mix of minutes before start, per calendar: 15, 5 and 0 if you like. Snooze from
+		the popover, and catch up on reminders missed while the laptop was asleep.
+	</Card>
+	<Card title="Up to 20 calendars" icon="list-format">
+		Outlook, Google, iCloud, Fastmail, Proton, Nextcloud and anything else with an iCal or WebCal
+		link, including feeds behind a token or password.
+	</Card>
+	<Card title="Know when plans change" icon="warning">
+		Get told when a meeting in the next day is added, moved or cancelled, even if it happened while
+		the app was closed. Overlapping meetings are called out by name.
+	</Card>
+	<Card title="Slack, Discord, ntfy and more" icon="comment">
+		Echo every reminder to Slack, Discord, ntfy (your phone), any JSON endpoint, or 100+ services
+		through Apprise. Route each calendar where you want it.
+	</Card>
+	<Card title="Private by design" icon="seti:lock">
+		No account and no server of ours. Your calendar link stays on your machine, and updates are
+		checked against a signed checksum manifest before they install.
+	</Card>
+</CardGrid>
+
+</div>
+
+<div class="ymm-section">
+
+## One small window for everything
+
+<p class="ymm-lede">Settings save as you type, mistakes are flagged inline, and removals can be undone. Test buttons check your feed, your webhook and your OS notifications in one click.</p>
+
+<Screenshots />
+
+</div>
+
+<div class="ymm-section">
+
+## Run it the way that suits you
+
+<p class="ymm-lede">The same reminder engine runs on your desktop, on a server, or on Cloudflare's free tier.</p>
+
+<Modes />
+
+</div>
+
+<div class="ymm-section">
+
+## Up and running in a minute
+
+<Steps>
+
+1. **Download** the build for your platform from the [latest release](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest). See [Install](/getting-started/install/) for which file to pick.
+
+2. **Run it.** On first launch the Settings window opens straight into a new calendar. On macOS, follow [the one-time Gatekeeper step](/getting-started/first-run/#macos-the-first-launch-is-blocked).
+
+3. **Paste your calendar's ICS link** ([where to find it](/getting-started/calendar-link/)), pick when you want to be reminded, and close the window. That is it.
+
+</Steps>
+
+</div>
