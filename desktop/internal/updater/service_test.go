@@ -501,9 +501,13 @@ func TestService_RemoveLeftovers_KeepsDownloadInProgress(t *testing.T) {
 		Current:      "1.0.0",
 		Dir:          dir,
 		AutoDownload: func() bool { return true },
-		GOOS:         "linux",
-		GOARCH:       "amd64",
-		Fetch:        func(context.Context) (Release, error) { return newer_release(), nil },
+		// The real probe asks whether the test binary could be replaced: on
+		// macOS it is in no .app bundle, so nothing would download and the
+		// test would wait for the download forever.
+		Writable: func() error { return nil },
+		GOOS:     "linux",
+		GOARCH:   "amd64",
+		Fetch:    func(context.Context) (Release, error) { return newer_release(), nil },
 		Download: func(_ context.Context, _ Release, a Asset, d string, _ ProgressFunc) (Downloaded, error) {
 			write_leftover(t, d)
 			close(entered)
