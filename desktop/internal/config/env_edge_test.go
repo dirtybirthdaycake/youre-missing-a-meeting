@@ -131,3 +131,42 @@ func TestSaveSettings_ThroughSymlinkReplacesTarget(t *testing.T) {
 		t.Errorf("the symlink target was not updated: %q", data)
 	}
 }
+
+// A hand-edited .env that sets a key twice loads the last line. Saving used
+// to update only the first, so the stale last line won again on the next
+// load and the edit made in Settings was lost.
+func TestSaveSettings_DuplicateKeyKeepsTheEdit(t *testing.T) {
+	path := t.TempDir() + string(os.PathSeparator) + envFileName
+	body := "OUTLOOK_ALERTS_CALENDAR_URL=https://example.com/cal.ics\n" +
+		"OUTLOOK_ALERTS_CHECK_INTERVAL=60\n" +
+		"# added later by hand\n" +
+		"OUTLOOK_ALERTS_CHECK_INTERVAL=120\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ef, s, err := LoadSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.CheckIntervalSeconds != 120 {
+		t.Fatalf("loaded interval = %d, want the last line's 120", s.CheckIntervalSeconds)
+	}
+	s.CheckIntervalSeconds = 300
+	if err = SaveSettings(ef, s, path); err != nil {
+		t.Fatal(err)
+	}
+	_, reloaded, err := LoadSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.CheckIntervalSeconds != 300 {
+		t.Errorf("interval after save and reload = %d, want 300", reloaded.CheckIntervalSeconds)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "# added later by hand") {
+		t.Errorf("the comment between the duplicates was lost:\n%s", data)
+	}
+}

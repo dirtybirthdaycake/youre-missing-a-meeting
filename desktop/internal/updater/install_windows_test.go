@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // The struct is handed to ShellExecuteExW as raw memory: its size and field
@@ -58,6 +60,25 @@ func TestInstallerResult(t *testing.T) {
 				t.Errorf("want success, got %v", err)
 			}
 		})
+	}
+}
+
+// LazyProc.Call reports GetLastError as a non-nil error even when the call
+// succeeded, so success must be read from the BOOL result. Treating that
+// error as a failure reported every in-app update as failed and started the
+// old version beside the running installer.
+func TestShellExecuteResult(t *testing.T) {
+	if err := shell_execute_result(1, windows.ERROR_SUCCESS); err != nil {
+		t.Errorf("TRUE with ERROR_SUCCESS: want success, got %v", err)
+	}
+	if err := shell_execute_result(1, windows.ERROR_FILE_NOT_FOUND); err != nil {
+		t.Errorf("TRUE with a stale last error: want success, got %v", err)
+	}
+	if err := shell_execute_result(0, windows.ERROR_CANCELLED); !errors.Is(err, windows.ERROR_CANCELLED) {
+		t.Errorf("FALSE with ERROR_CANCELLED: want ERROR_CANCELLED, got %v", err)
+	}
+	if err := shell_execute_result(0, windows.ERROR_SUCCESS); err == nil {
+		t.Error("FALSE with no last error: want an error")
 	}
 }
 
