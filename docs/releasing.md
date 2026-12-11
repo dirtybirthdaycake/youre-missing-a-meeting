@@ -45,6 +45,30 @@ draft release, cannot find its own last release, and proposes wrong versions
 Keep both settings together. If a draft is ever left behind with no assets,
 delete it before the next release.
 
+### One release per tag
+
+Every asset must land on the single draft release that release-please creates
+(named `vX.Y.Z`). Do not set `"skip-github-release"` in
+`release-please-config.json`: with it, release-please creates neither the
+release nor the tag, so nothing is built.
+
+GitHub's "get release by tag" API does not return drafts, so GoReleaser's
+`mode: keep-existing` on its own never finds release-please's draft and
+creates a second release. That is how v0.3.1 to v0.3.3 shipped with only the
+macOS files: GoReleaser's Linux and Windows assets went to a second draft,
+while the macOS, signing and publish jobs used release-please's. GoReleaser
+therefore sets `use_existing_draft: true`, which reuses the draft whose
+**name** equals `name_template`, and `name_template` stays `"{{.Tag}}"` to
+match release-please's name. `.github/scripts/release-config_test.sh` (run by
+`ci-release.yml`) fails if these settings drift, and the `check-release` job in
+`release.yml` stops a release before anything else is uploaded or published if
+the tag has more than one release, or none with GoReleaser's Windows archive.
+
+Because GoReleaser only looks for a *draft*, re-running the Linux + Windows
+job after the release was published creates a second release, which
+`check-release` then rejects. Re-run only failed jobs of a release that is
+still a draft.
+
 ## Release signing
 
 Releases are signed with Sigstore keyless signing, so there is no key or secret
