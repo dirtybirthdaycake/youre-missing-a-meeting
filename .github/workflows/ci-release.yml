@@ -32,6 +32,9 @@ jobs:
       - name: Test release-version.sh
         run: .github/scripts/release-version_test.sh
 
+      - name: Test package-manifests.sh
+        run: .github/scripts/package-manifests_test.sh
+
       # release-please and GoReleaser must fill one release (v0.3.3).
       - name: release-please and GoReleaser share one release
         run: .github/scripts/release-config_test.sh
