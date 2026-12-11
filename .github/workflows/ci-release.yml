@@ -7,13 +7,17 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/ci-release.yml"
       - ".github/scripts/**"
+      - ".github/workflows/release-please.yml"
       - ".goreleaser.yml"
+      - "release-please-config.json"
   pull_request:
     paths:
       - ".github/workflows/release.yml"
       - ".github/workflows/ci-release.yml"
       - ".github/scripts/**"
+      - ".github/workflows/release-please.yml"
       - ".goreleaser.yml"
+      - "release-please-config.json"
 
 permissions:
   contents: read
@@ -28,11 +32,15 @@ jobs:
       - name: Test release-version.sh
         run: .github/scripts/release-version_test.sh
 
+      # release-please and GoReleaser must fill one release (v0.3.3).
+      - name: release-please and GoReleaser share one release
+        run: .github/scripts/release-config_test.sh
+
       - name: Lint release workflow
         run: |
           # Script and release pinned to actionlint v1.7.12.
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) 1.7.12
-          ./actionlint -color .github/workflows/release.yml .github/workflows/ci-release.yml
+          ./actionlint -color .github/workflows/release.yml .github/workflows/ci-release.yml .github/workflows/release-please.yml
 
       - name: Check GoReleaser config
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
