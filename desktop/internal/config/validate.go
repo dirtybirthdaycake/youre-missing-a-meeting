@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -119,6 +120,13 @@ func validateCalendarURL(raw string) error {
 	}
 	u, err := url.ParseRequestURI(normalised)
 	if err != nil {
+		// A *url.Error prints the whole URL. Feed URLs carry a secret token
+		// and this message is logged (ymmd prints it on start-up), so report
+		// only why the URL could not be parsed.
+		var url_err *url.Error
+		if errors.As(err, &url_err) {
+			err = url_err.Err
+		}
 		return fmt.Errorf("not a valid URL: %w", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {

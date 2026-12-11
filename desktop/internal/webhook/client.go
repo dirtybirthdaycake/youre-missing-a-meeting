@@ -81,7 +81,7 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 		}
 
 		var httpErr *httpError
-		if !asHTTPError(err, &httpErr) {
+		if !errors.As(err, &httpErr) {
 			if isTransientNetworkError(err) {
 				continue
 			}
@@ -213,14 +213,6 @@ type httpError struct {
 
 func (e *httpError) Error() string {
 	return fmt.Sprintf("HTTP %d", e.statusCode)
-}
-
-func asHTTPError(err error, out **httpError) bool {
-	if e, ok := err.(*httpError); ok {
-		*out = e
-		return true
-	}
-	return false
 }
 
 // ntfyRequest adapts a JSON payload for ntfy. ntfy only interprets a JSON

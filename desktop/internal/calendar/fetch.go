@@ -65,6 +65,12 @@ func FetchConditional(ctx context.Context, rawURL string, auth *FetchAuth, prev 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalized, nil)
 	if err != nil {
+		// The error for an unparsable URL embeds the URL, which may carry a
+		// secret token, so report only why it could not be parsed.
+		var url_err *url.Error
+		if errors.As(err, &url_err) {
+			return nil, Validators{}, false, fmt.Errorf("build request: %w", url_err.Err)
+		}
 		return nil, Validators{}, false, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("User-Agent", "youre-missing-a-meeting/1.0")
@@ -138,11 +144,4 @@ func isHTMLPage(body []byte) bool {
 	lower := strings.ToLower(string(trimmed[:min(512, len(trimmed))]))
 	return strings.HasPrefix(lower, "<!doctype html") ||
 		strings.HasPrefix(lower, "<html")
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
