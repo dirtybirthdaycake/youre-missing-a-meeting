@@ -247,6 +247,19 @@ func (p *Popover) UpdateIfChanged() {
 	p.Update()
 }
 
+// drawn_in_place runs change, which alters the panel without a rebuild (a
+// section folded, a calendar muted), and takes the new state as drawn.
+// Without this the next UpdateIfChanged would see a changed signature and
+// rebuild a panel that already shows it, resetting hover state. Anything
+// that was already waiting to be drawn stays waiting.
+func (p *Popover) drawn_in_place(change func()) {
+	up_to_date := p.signature() == p.last_sig
+	change()
+	if up_to_date {
+		p.last_sig = p.signature()
+	}
+}
+
 // Update rebuilds the whole panel from the engine's current state.
 func (p *Popover) Update() {
 	p.rebuilds++
@@ -426,7 +439,7 @@ func (p *Popover) build_later(later []calendar.Meeting, cals []config.CalendarCo
 		inset_list.Hide()
 	}
 	toggle.OnToggle = func(open bool) {
-		p.later_open = open
+		p.drawn_in_place(func() { p.later_open = open })
 		if p.opts.Prefs != nil {
 			p.opts.Prefs.SetBool(prefs_later_open, open)
 		}
@@ -526,7 +539,7 @@ func (p *Popover) build_footer(cals []config.CalendarConfig) fyne.CanvasObject {
 			idx := i
 			pills = append(pills, w.NewCalendarPill(calendar_name(cals, i), !p.opts.Source.CalendarMuted(i), func(active bool) {
 				if p.opts.OnMute != nil {
-					p.opts.OnMute(idx, !active)
+					p.drawn_in_place(func() { p.opts.OnMute(idx, !active) })
 				}
 			}))
 		}

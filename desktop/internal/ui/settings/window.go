@@ -226,6 +226,10 @@ func (s *state) show_pane(name string) {
 func (s *state) rebuild_pane() {
 	old_scope := s.pane_scope
 	s.pane_scope = &w.ThemeScope{}
+	// The header hooks reach the rows of the pane being replaced; the
+	// builder registers those of the new one.
+	s.cal_hooks = nil
+	s.hook_hooks = nil
 	content := s.build_in_pane(s.builders[s.pane])
 	gate := w.NewRefreshGate(w.Inset(content, 16, 18, 20, 18))
 	scroll := container.NewVScroll(gate)
@@ -306,7 +310,10 @@ func (s *state) snapshot() config.Settings {
 }
 
 // complete_settings drops calendars and webhooks without a URL, fixing up
-// webhook calendar references to match.
+// webhook calendar references to match. A webhook scoped only to calendars
+// that are left out is left out with them: saved with an empty list it
+// would mean "all calendars" and send alerts from every other calendar
+// while its own is still being typed in.
 func complete_settings(in config.Settings) config.Settings {
 	out := clone_settings(in)
 	out.Calendars = nil
@@ -328,6 +335,9 @@ func complete_settings(in config.Settings) config.Settings {
 			if n, ok := new_index[idx]; ok {
 				cals = append(cals, n)
 			}
+		}
+		if len(wh.Calendars) > 0 && len(cals) == 0 {
+			continue
 		}
 		wh.Calendars = cals
 		out.Webhooks = append(out.Webhooks, wh)
@@ -432,6 +442,11 @@ func (sv *saver) save_now() {
 		on_ui(func() {
 			if sv.pending {
 				return // a newer change is on its way
+			}
+			if sv.blocked != "" {
+				// Changes made since this save started cannot be saved;
+				// "Saved" would hide the message that says why.
+				return
 			}
 			if err != nil {
 				sv.indicator.SetState(w.SaveFailed, friendly_error(err))
