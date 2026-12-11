@@ -1,4 +1,11 @@
 version: 2
+
+# Version updates come weekly, one grouped PR per ecosystem, and only for
+# releases at least three days old, so a bad or hijacked release has time to
+# be pulled first. Security updates ignore the schedule, the cooldown and the
+# groups: Dependabot opens them as soon as an advisory lands (with Dependabot
+# security updates on in the repository settings). dependabot-auto-merge.yml
+# auto-merges patch, minor and security updates once the CI gate passes.
 updates:
   # Third-party actions are pinned to full commit SHAs (with the version in a
   # comment); Dependabot proposes new SHAs and updates the comment.
@@ -10,6 +17,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]
@@ -18,16 +27,31 @@ updates:
     directory: /desktop
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      go:
+        patterns: ["*"]
 
   - package-ecosystem: npm
     directory: /hosted/cloudflare-worker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      worker:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /desktop/deploy
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      docker:
+        patterns: ["*"]
 
   # The ClusterFuzzLite build image, pinned by digest.
   - package-ecosystem: docker
@@ -39,6 +63,8 @@ updates:
     directory: /site
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       site:
         patterns: ["*"]

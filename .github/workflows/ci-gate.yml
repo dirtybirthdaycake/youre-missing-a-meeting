@@ -1,0 +1,58 @@
+name: CI gate
+
+# One check that every pull request gets, whatever paths it touches. The CI
+# workflows filter by path, so none of them can be a required check: a
+# required check that never runs blocks the merge for ever. This job waits
+# for every other workflow run on the PR's head commit and passes only when
+# they all pass, so "CI gate" is the one status check that main requires,
+# and what Dependabot auto-merge (dependabot-auto-merge.yml) waits for.
+#
+# If a run fails and you re-run it, re-run this gate too once it is green.
+
+on:
+  pull_request:
+
+permissions:
+  actions: read
+
+concurrency:
+  group: ci-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: CI gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Wait for the other workflows on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          self_path=.github/workflows/ci-gate.yml
+          # Every workflow run for the event exists before any job starts,
+          # but give a late one time to appear.
+          sleep 30
+          while true; do
+            # The newest run of each workflow, without this gate.
+            runs=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
+              --jq "[.workflow_runs[] | select(.path != \"$self_path\")]
+                    | group_by(.workflow_id) | map(max_by(.run_number))")
+            echo "$runs" | jq -r '.[] | "\(.name): \(.status) \(.conclusion // "")"'
+            pending=$(echo "$runs" | jq '[.[] | select(.status != "completed")] | length')
+            failed=$(echo "$runs" | jq '[.[] | select(.status == "completed"
+              and (.conclusion | IN("success", "skipped", "neutral") | not))] | length')
+            if [ "$failed" -gt 0 ]; then
+              echo "::error::$failed workflow run(s) did not pass"
+              exit 1
+            fi
+            if [ "$pending" -eq 0 ]; then
+              echo "All workflow runs on $SHA passed."
+              exit 0
+            fi
+            echo "Waiting for $pending run(s)..."
+            sleep 30
+          done

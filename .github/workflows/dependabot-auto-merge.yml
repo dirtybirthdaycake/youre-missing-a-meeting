@@ -1,0 +1,72 @@
+name: Dependabot auto-merge
+
+# Turns on GitHub auto-merge for Dependabot PRs that are safe to take once CI
+# passes. Auto-merge then waits for the checks that main requires ("CI gate",
+# see ci-gate.yml), so nothing merges before CI is green.
+#
+#   - Patch and minor version updates: auto-merged.
+#   - Security updates, any size, major included: auto-merged. Needs the
+#     DEPENDABOT_AUTOMERGE_TOKEN Dependabot secret to tell a security update
+#     apart; without it, a major security update stays manual.
+#   - Major version updates: left for a person.
+#
+# DEPENDABOT_AUTOMERGE_TOKEN (optional, Settings > Secrets and variables >
+# Dependabot): a fine-grained token for this repository with Contents and
+# Pull requests read/write and Dependabot alerts read. With it, a merge also
+# starts the workflows that run on a push to main (release-please, the docs
+# site); a merge made with the default token starts none of them.
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read the update
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.DEPENDABOT_AUTOMERGE_TOKEN || github.token }}
+          alert-lookup: ${{ secrets.DEPENDABOT_AUTOMERGE_TOKEN != '' }}
+
+      - name: Enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.DEPENDABOT_AUTOMERGE_TOKEN || github.token }}
+          REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          ALERT_STATE: ${{ steps.meta.outputs.alert-state }}
+          GHSA: ${{ steps.meta.outputs.ghsa-id }}
+        run: |
+          set -euo pipefail
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) why="$UPDATE_TYPE" ;;
+            *)
+              if [ "$ALERT_STATE" = "OPEN" ]; then
+                why="security update $GHSA"
+              else
+                echo "Leaving ${UPDATE_TYPE:-an update of unknown size} for a person to merge."
+                exit 0
+              fi
+              ;;
+          esac
+          # Without a required check, auto-merge would merge at once, before
+          # CI has run. Refuse unless the base branch requires the CI gate.
+          required=$(gh api "repos/$REPO/rules/branches/$BASE" \
+            --jq '[.[] | select(.type == "required_status_checks")
+                   | .parameters.required_status_checks[].context] | index("CI gate") != null')
+          if [ "$required" != "true" ]; then
+            echo "::warning::$BASE does not require the \"CI gate\" check, so auto-merge stays off. Add it to the branch ruleset."
+            exit 0
+          fi
+          echo "Auto-merging: $why"
+          gh pr merge --auto --squash "$PR_URL"
