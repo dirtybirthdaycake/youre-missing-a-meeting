@@ -150,13 +150,11 @@ release:
   github:
     owner: dirtybirthdaycake
     name: youre-missing-a-meeting
-  # release-please already creates the draft release; GoReleaser must upload
-  # into it rather than creating a second one.  "keep-existing" finds the
-  # existing release for the tag and adds the assets there.  Without this,
-  # two drafts exist for the same tag and later jobs (macOS, Windows
-  # installer, signing) operate on the release-please one that has none of
-  # GoReleaser's assets, so the Windows installer download fails (#251).
+  # GoReleaser creates the draft release for each tag.  release-please only
+  # creates the tag (skip-github-release: true), so there is no second
+  # release to collide with.  "keep-existing" is kept as a safety net: if a
+  # release for the tag already exists it uploads into it instead of failing.
   mode: keep-existing
   draft: true
   prerelease: auto
-  name_template: "{{.ProjectName}} {{.Tag}}"
+  name_template: "{{.Tag}}"

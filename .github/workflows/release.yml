@@ -43,8 +43,8 @@ jobs:
             echo "- Container tags: ${{ steps.meta.outputs.container_tags }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Linux + Windows: GoReleaser uploads Linux (native CGo) and Windows
-  # (CGO_ENABLED=0) archives into the draft release release-please created.
+  # Linux + Windows: GoReleaser creates the draft release and uploads Linux
+  # (native CGo) and Windows (CGO_ENABLED=0) archives into it.
   # The job runs in an ubuntu:22.04 container on purpose: the binary must not
   # need a newer glibc than the oldest supported distribution (#187). See
   # the glibc-floor job in ci-release.yml, which enforces that.
