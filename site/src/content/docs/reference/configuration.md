@@ -15,22 +15,22 @@ A `.env` saved by the app loads as is, including values with spaces or quotes. I
 
 ## Calendars
 
-The first calendar uses the keys below. Calendars 2 to 20 use the same keys with a number: `OUTLOOK_ALERTS_CALENDAR_2_URL`, `OUTLOOK_ALERTS_CALENDAR_2_NAME`, `OUTLOOK_ALERTS_CALENDAR_2_REMINDER_MINUTES`, and so on.
+The first calendar uses the keys below. Calendars 2 to 20 use the same keys with their number after `CALENDAR_`: `OUTLOOK_ALERTS_CALENDAR_2_URL`, `OUTLOOK_ALERTS_CALENDAR_2_NAME`, and so on. The three keys that have no `CALENDAR` in their name gain one too: `OUTLOOK_ALERTS_CALENDAR_2_REMINDER_MINUTES`, `OUTLOOK_ALERTS_CALENDAR_2_SKIP_FREE` and `OUTLOOK_ALERTS_CALENDAR_2_SKIP_ALL_DAY`.
 
-| Key (first calendar) | Key (calendar *N*) | Default | Meaning |
-|---|---|---|---|
-| `OUTLOOK_ALERTS_CALENDAR_URL` | `..._CALENDAR_N_URL` | required | ICS feed. `https://`, `http://` or `webcal://`. |
-| `OUTLOOK_ALERTS_CALENDAR_NAME` | `..._CALENDAR_N_NAME` | | Name shown in the tray and in reminders. |
-| `OUTLOOK_ALERTS_REMINDER_MINUTES` | `..._CALENDAR_N_REMINDER_MINUTES` | `5` | Minutes before the start, such as `15,5,0`. |
-| `OUTLOOK_ALERTS_SKIP_FREE` | `..._CALENDAR_N_SKIP_FREE` | `false` | Skip events marked Free. |
-| `OUTLOOK_ALERTS_SKIP_ALL_DAY` | `..._CALENDAR_N_SKIP_ALL_DAY` | `false` | Skip all-day events. |
-| `OUTLOOK_ALERTS_CALENDAR_ONLY_ACCEPTED` | `..._CALENDAR_N_ONLY_ACCEPTED` | `false` | Remind only for meetings you accepted. Declined meetings are never reminded either way. |
-| `OUTLOOK_ALERTS_CALENDAR_MY_EMAIL` | `..._CALENDAR_N_MY_EMAIL` | feed's address | The address whose replies to invitations count. |
-| `OUTLOOK_ALERTS_CALENDAR_MUTED` | `..._CALENDAR_N_MUTED` | `false` | Show meetings but send no alerts. |
-| `OUTLOOK_ALERTS_CALENDAR_CHANGE_ALERTS` | `..._CALENDAR_N_CHANGE_ALERTS` | `true` | Set `false` to turn off [change alerts](/guides/change-alerts/) for this calendar. |
-| `OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN` | `..._CALENDAR_N_BEARER_TOKEN` | | Sent as `Authorization: Bearer <token>`. |
-| `OUTLOOK_ALERTS_CALENDAR_USERNAME` | `..._CALENDAR_N_USERNAME` | | HTTP Basic auth user name. |
-| `OUTLOOK_ALERTS_CALENDAR_PASSWORD` | `..._CALENDAR_N_PASSWORD` | | HTTP Basic auth password. |
+| Key (first calendar) | Default | Meaning |
+|---|---|---|
+| `OUTLOOK_ALERTS_CALENDAR_URL` | required | ICS feed. `https://`, `http://` or `webcal://`. |
+| `OUTLOOK_ALERTS_CALENDAR_NAME` | | Name shown in the tray and in reminders. |
+| `OUTLOOK_ALERTS_REMINDER_MINUTES` | `5` | Minutes before the start, such as `15,5,0`. |
+| `OUTLOOK_ALERTS_SKIP_FREE` | `false` | Skip events marked Free. |
+| `OUTLOOK_ALERTS_SKIP_ALL_DAY` | `false` | Skip all-day events. |
+| `OUTLOOK_ALERTS_CALENDAR_ONLY_ACCEPTED` | `false` | Remind only for meetings you accepted. Declined meetings are never reminded either way. |
+| `OUTLOOK_ALERTS_CALENDAR_MY_EMAIL` | feed's address | The address whose replies to invitations count. |
+| `OUTLOOK_ALERTS_CALENDAR_MUTED` | `false` | Show meetings but send no alerts. |
+| `OUTLOOK_ALERTS_CALENDAR_CHANGE_ALERTS` | `true` | Set `false` to turn off [change alerts](/guides/change-alerts/) for this calendar. |
+| `OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN` | | Sent as `Authorization: Bearer <token>`. |
+| `OUTLOOK_ALERTS_CALENDAR_USERNAME` | | HTTP Basic auth user name. |
+| `OUTLOOK_ALERTS_CALENDAR_PASSWORD` | | HTTP Basic auth password. |
 
 ### Free/busy
 
