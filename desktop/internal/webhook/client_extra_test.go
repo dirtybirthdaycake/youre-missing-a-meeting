@@ -3,6 +3,7 @@ package webhook
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,18 +58,11 @@ func TestSend_RateLimitRetryAfter(t *testing.T) {
 		t.Error("expected error for 429 from doSend")
 	}
 	he := &httpError{}
-	if !asHTTPError(err, &he) {
+	if !errors.As(err, &he) {
 		t.Fatal("expected httpError")
 	}
 	if he.statusCode != 429 {
 		t.Errorf("expected 429, got %d", he.statusCode)
-	}
-}
-
-func TestAsHTTPError_NonHTTP(t *testing.T) {
-	var target *httpError
-	if asHTTPError(context.DeadlineExceeded, &target) {
-		t.Error("non-HTTP error should return false")
 	}
 }
 

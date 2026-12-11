@@ -183,7 +183,7 @@ func (f *EnvFile) saveAtomic(path string) error {
 // key, i.e. whether it looks like a settings file for this app at all.
 func (f *EnvFile) HasSettings() bool {
 	for _, l := range f.lines {
-		if strings.HasPrefix(l.key, "OUTLOOK_ALERTS_") {
+		if strings.HasPrefix(l.key, env_prefix) {
 			return true
 		}
 	}
@@ -443,7 +443,7 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	}
 
 	// Clear numbered entries that no longer exist before writing.
-	for n := 2; n <= 20; n++ {
+	for n := 2; n <= maxListEntries; n++ {
 		wp := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", n)
 		for _, key := range calendar_keys(n).all() {
 			ef.delete(key)

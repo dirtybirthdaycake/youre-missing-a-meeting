@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -47,5 +48,24 @@ func TestRunUpdateRelaunch_RestartErrorSurfaces(t *testing.T) {
 	)
 	if !errors.Is(err, want) {
 		t.Errorf("err = %v, want the restart error", err)
+	}
+}
+
+// The fallback restart keeps the arguments of this run: started with --env,
+// the app must come back reading the same settings file.
+func TestRelaunchCommand_KeepsArguments(t *testing.T) {
+	cmd := relaunch_command("/opt/ymm/ymm", []string{"ymm", "--env", "/home/me/work.env"})
+	want := []string{"/opt/ymm/ymm", "--env", "/home/me/work.env"}
+	if !reflect.DeepEqual(cmd.Args, want) {
+		t.Errorf("args = %q, want %q", cmd.Args, want)
+	}
+}
+
+func TestRelaunchCommand_NoArguments(t *testing.T) {
+	for _, argv := range [][]string{nil, {"ymm"}} {
+		cmd := relaunch_command("/opt/ymm/ymm", argv)
+		if want := []string{"/opt/ymm/ymm"}; !reflect.DeepEqual(cmd.Args, want) {
+			t.Errorf("argv %q: args = %q, want %q", argv, cmd.Args, want)
+		}
 	}
 }
