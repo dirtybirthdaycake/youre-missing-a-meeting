@@ -138,9 +138,7 @@ func (t font_counting_theme) Font(s fyne.TextStyle) fyne.Resource {
 }
 
 // cache_probe tells whether Fyne's text measurement cache was cleared, as
-// a change of the app's theme does (#202). Since Fyne 2.8.4 a theme override
-// caches its faces in a scope of its own and leaves the app's cache alone,
-// so ThemeWalks, not the probe, counts the overrides applied.
+// a theme override does once per widget under it when it is applied (#202).
 type cache_probe struct {
 	fonts *atomic.Int64
 }
@@ -153,17 +151,6 @@ func new_cache_probe(s *state) *cache_probe {
 	p := &cache_probe{fonts: &atomic.Int64{}}
 	s.app.Settings().SetTheme(font_counting_theme{Theme: theme.New(), n: p.fonts})
 	return p
-}
-
-// check fails t unless the probe sees the app's theme change clear the cache,
-// so that a probe that reports nothing has looked.
-func (p *cache_probe) check(t *testing.T, s *state) {
-	t.Helper()
-	p.arm()
-	s.app.Settings().SetTheme(s.app.Settings().Theme())
-	if !p.cleared() {
-		t.Fatal("the cache probe did not see a theme change clear Fyne's text cache")
-	}
 }
 
 // arm measures the probe text so that it is cached.
@@ -194,7 +181,6 @@ func TestRowExpand_RefreshesOnlyThatRow(t *testing.T) {
 	sync_seams(t)
 	s := new_test_state(t, sample_settings(), func(config.Settings) error { return nil })
 	probe := new_cache_probe(s)
-	probe.check(t, s)
 	walks := w.ThemeWalks()
 	root := shown(t, s, pane_calendars)
 	if got := w.ThemeWalks() - walks; got > 2 {
@@ -206,8 +192,13 @@ func TestRowExpand_RefreshesOnlyThatRow(t *testing.T) {
 	}
 
 	walks = w.ThemeWalks()
+	probe.arm()
 	tap_header(t, rows[0])
 	first := w.ThemeWalks() - walks
+	// Making the editor applies its overrides once; the probe sees that.
+	if !probe.cleared() {
+		t.Error("the cache probe did not see the first expand apply themes")
+	}
 	if rows[0].Body == nil || !rows[0].Body.Visible() || !s.open_cals[0] {
 		t.Fatal("the row did not open")
 	}
