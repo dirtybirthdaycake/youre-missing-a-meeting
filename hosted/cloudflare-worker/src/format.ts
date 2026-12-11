@@ -5,6 +5,24 @@ import { clock, minutes_until, rfc3339 } from "./time";
 
 const change_title = "Calendar change";
 
+/**
+ * discord_body: meeting titles come from whoever sent the invitation, so a
+ * title like "@everyone" or "<@&role>" must not ping anyone. allowed_mentions
+ * with no parse types keeps every mention as plain text.
+ */
+function discord_body(text: string): string {
+  return JSON.stringify({ content: text, allowed_mentions: { parse: [] } });
+}
+
+/**
+ * slack_body escapes the three characters Slack reads as control sequences,
+ * so a title cannot ping a channel (<!channel>) or show a link under other
+ * text (<https://evil.example|Join>).
+ */
+function slack_body(text: string): string {
+  return JSON.stringify({ text: text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") });
+}
+
 function build_message(r: Reminder, now: number, tz: string): string {
   const m = r.meeting;
   if (m.free_busy) {
@@ -23,9 +41,9 @@ function build_message(r: Reminder, now: number, tz: string): string {
 export function format_reminder(format: WebhookFormat, r: Reminder, now: number, tz: string): string {
   switch (format) {
     case "discord":
-      return JSON.stringify({ content: build_message(r, now, tz) });
+      return discord_body(build_message(r, now, tz));
     case "slack":
-      return JSON.stringify({ text: build_message(r, now, tz) });
+      return slack_body(build_message(r, now, tz));
     case "ntfy":
       return JSON.stringify({
         title: reminder_title(r, now),
@@ -56,9 +74,9 @@ export function format_change(format: WebhookFormat, c: Change, now: number, tz:
   const message = change_text(c, now, tz);
   switch (format) {
     case "discord":
-      return JSON.stringify({ content: message });
+      return discord_body(message);
     case "slack":
-      return JSON.stringify({ text: message });
+      return slack_body(message);
     case "ntfy":
       return JSON.stringify({ title: change_title, message, priority: 4, tags: ["calendar"] });
   }

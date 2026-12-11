@@ -167,6 +167,52 @@ export function authorization_header(v: string | undefined): string {
   return `Bearer ${s}`;
 }
 
+function host_of(u: string): string {
+  try {
+    return new URL(u).host;
+  } catch {
+    return "";
+  }
+}
+
+function numbered(n: number[]): string {
+  if (n.length === 1) {
+    return `calendar ${n[0]} gets none`;
+  }
+  return `calendars ${n.join(", ")} get none`;
+}
+
+/**
+ * feeds_from reads CALENDAR_URL and CALENDAR_AUTH. CALENDAR_AUTH is one
+ * credential, for the calendar that needs a login, so it goes only to
+ * calendars on the first CALENDAR_URL's host: a second calendar elsewhere
+ * (a public holiday feed, say) never receives it. Warnings name calendars
+ * by number, never by URL.
+ */
+function feeds_from(env: Env, warnings: string[]): Feed[] {
+  const auth = authorization_header(env.CALENDAR_AUTH);
+  const urls = list(env.CALENDAR_URL).map(feed_url);
+  const login_host = host_of(urls[0] ?? "");
+  const without: number[] = [];
+  const feeds = urls.map((url, i) => {
+    if (auth === "") {
+      return { url, authorization: "" };
+    }
+    if (login_host === "" || host_of(url) !== login_host) {
+      without.push(i + 1);
+      return { url, authorization: "" };
+    }
+    if (url.toLowerCase().startsWith("http:")) {
+      warnings.push(`calendar ${i + 1}: CALENDAR_AUTH is sent unencrypted over http://; use https://`);
+    }
+    return { url, authorization: auth };
+  });
+  if (without.length > 0) {
+    warnings.push(`CALENDAR_AUTH goes only to calendars on the first CALENDAR_URL's host; ${numbered(without)}`);
+  }
+  return feeds;
+}
+
 /** shown quotes a bad value for a warning, shortened and on one line. */
 function shown(v: string): string {
   const t = v.replace(/\s+/g, " ").trim();
@@ -180,7 +226,7 @@ function shown(v: string): string {
  */
 export function load_settings(env: Env): Settings {
   const warnings: string[] = [];
-  const auth = authorization_header(env.CALENDAR_AUTH);
+  const feeds = feeds_from(env, warnings);
   let format = (env.WEBHOOK_FORMAT ?? "ntfy").trim().toLowerCase() as WebhookFormat;
   if (!["ntfy", "slack", "discord", "json"].includes(format)) {
     warnings.push(`WEBHOOK_FORMAT ${shown(env.WEBHOOK_FORMAT ?? "")} is not ntfy, slack, discord or json; using ntfy`);
@@ -217,7 +263,7 @@ export function load_settings(env: Env): Settings {
     fb = "auto";
   }
   return {
-    feeds: list(env.CALENDAR_URL).map((url) => ({ url: feed_url(url), authorization: auth })),
+    feeds,
     webhooks: list(env.WEBHOOK_URL).map((url) => ({ url, format })),
     reminder_minutes: minutes,
     timezone: tz,
