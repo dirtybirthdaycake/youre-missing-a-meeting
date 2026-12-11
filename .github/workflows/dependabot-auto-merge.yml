@@ -5,6 +5,9 @@ name: Dependabot auto-merge
 # see ci-gate.yml), so nothing merges before CI is green.
 #
 #   - Patch and minor version updates: auto-merged.
+#   - Digest-only updates (an image or ref pinned by digest, no version
+#     change, such as the ClusterFuzzLite builder image): auto-merged.
+#     Dependabot reports no update type for these.
 #   - Security updates, any size, major included: auto-merged. Needs the
 #     DEPENDABOT_AUTOMERGE_TOKEN Dependabot secret to tell a security update
 #     apart; without it, a major security update stays manual.
@@ -46,12 +49,20 @@ jobs:
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           ALERT_STATE: ${{ steps.meta.outputs.alert-state }}
           GHSA: ${{ steps.meta.outputs.ghsa-id }}
+          PREVIOUS_VERSION: ${{ steps.meta.outputs.previous-version }}
+          NEW_VERSION: ${{ steps.meta.outputs.new-version }}
         run: |
           set -euo pipefail
           case "$UPDATE_TYPE" in
             version-update:semver-patch|version-update:semver-minor) why="$UPDATE_TYPE" ;;
             *)
-              if [ "$ALERT_STATE" = "OPEN" ]; then
+              # A digest-only bump has no update type; its versions are a
+              # 64-hex image digest or a 40-hex commit SHA, never a version.
+              digest_re='^([0-9a-f]{40}|[0-9a-f]{64})$'
+              if [ -z "$UPDATE_TYPE" ] && [[ "$NEW_VERSION" =~ $digest_re ]] \
+                && { [ -z "$PREVIOUS_VERSION" ] || [[ "$PREVIOUS_VERSION" =~ $digest_re ]]; }; then
+                why="digest update to $NEW_VERSION"
+              elif [ "$ALERT_STATE" = "OPEN" ]; then
                 why="security update $GHSA"
               else
                 echo "Leaving ${UPDATE_TYPE:-an update of unknown size} for a person to merge."
