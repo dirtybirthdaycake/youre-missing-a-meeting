@@ -503,7 +503,10 @@ func TestService_RemoveLeftovers_KeepsDownloadInProgress(t *testing.T) {
 		AutoDownload: func() bool { return true },
 		GOOS:         "linux",
 		GOARCH:       "amd64",
-		Fetch:        func(context.Context) (Release, error) { return newer_release(), nil },
+		// The default check says the app can't be replaced on macOS, which
+		// skipped the download and left the test waiting forever.
+		Writable: func() error { return nil },
+		Fetch:    func(context.Context) (Release, error) { return newer_release(), nil },
 		Download: func(_ context.Context, _ Release, a Asset, d string, _ ProgressFunc) (Downloaded, error) {
 			write_leftover(t, d)
 			close(entered)
@@ -513,7 +516,11 @@ func TestService_RemoveLeftovers_KeepsDownloadInProgress(t *testing.T) {
 	})
 	done := make(chan struct{})
 	go func() { s.Check(context.Background()); close(done) }()
-	<-entered
+	select {
+	case <-entered:
+	case <-done:
+		t.Fatal("Check returned without starting the download")
+	}
 	if err := s.RemoveLeftovers(); err != nil {
 		t.Fatal(err)
 	}
