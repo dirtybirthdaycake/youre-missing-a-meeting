@@ -93,14 +93,22 @@ func (f *EnvFile) get(key string) string {
 // with a single space (a \r\n pair counts as one break): a value is one
 // line, and an embedded newline would write extra keys into the file
 // (imported or programmatic input can hold them).
+//
+// A hand-edited file can set a key more than once, and get reads the last
+// one, so every line with the key is updated: changing only the first left
+// the stale later line to win on the next load, losing the edit.
 func (f *EnvFile) set(key, value string) {
 	value = envLineBreaks.Replace(value)
+	found := false
 	for i := range f.lines {
 		if f.lines[i].key == key {
 			f.lines[i].value = value
 			f.lines[i].raw = key + "=" + quoteEnvValue(value)
-			return
+			found = true
 		}
+	}
+	if found {
+		return
 	}
 	f.lines = append(f.lines, envLine{
 		raw:   key + "=" + quoteEnvValue(value),

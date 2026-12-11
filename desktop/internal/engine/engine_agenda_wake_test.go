@@ -171,3 +171,46 @@ func TestDailyAgenda_WakeOnLaterDaySendsThatDay(t *testing.T) {
 	default:
 	}
 }
+
+// Waking on a later day but before that day's agenda time must wait for the
+// agenda time, not send the agenda early: an early send also marked the day
+// as done, so the agenda never came at the time the user chose.
+func TestDailyAgenda_WakeBeforeLaterDaysTimeWaits(t *testing.T) {
+	base := time.Date(2026, time.December, 3, 7, 0, 0, 0, time.Local) // a Thursday
+	fire := base.Add(30 * time.Minute)
+	friday_noon := time.Date(2026, time.December, 4, 12, 0, 0, 0, time.Local)
+
+	cal_srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(ics_meetings_on([]string{"Friday Review"}, []time.Time{friday_noon})))
+	}))
+	defer cal_srv.Close()
+
+	clock := &wake_clock{now: base}
+	notified := make(chan string, 1)
+	e := wake_engine(t, wake_settings(t, cal_srv, fire.Format("15:04")), clock, notified)
+	// Thursday's agenda has gone out; the machine sleeps until Friday 07:15,
+	// a quarter of an hour before Friday's agenda time.
+	e.agendaSentDay = base.YearDay()
+	e.Start()
+	defer e.Stop()
+	wait_for_feed(t, e)
+
+	time.Sleep(50 * time.Millisecond)
+	clock.advance(24*time.Hour + 15*time.Minute)
+
+	select {
+	case body := <-notified:
+		t.Fatalf("agenda sent before Friday's agenda time: %q", body)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	clock.advance(20 * time.Minute) // Friday 07:35
+	select {
+	case body := <-notified:
+		if !strings.Contains(body, "Friday Review") {
+			t.Errorf("agenda body %q is not Friday's", body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no agenda sent once Friday's agenda time passed")
+	}
+}

@@ -888,6 +888,12 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 		// Fire for the current day, never for the stale fire_at: the machine
 		// may have slept through several days since the wait was armed.
 		now := e.Now()
+		// Waking on a later day before that day's agenda time is not the
+		// time to send it: wait for today's time instead of firing early and
+		// then skipping it as already sent.
+		if today := next_agenda_fire(now, e.settings.DailyAgendaTime); same_day(today, now) {
+			continue
+		}
 		// Guard against double-fire within the same day.
 		if e.agendaSentDay == now.YearDay() {
 			continue
@@ -953,6 +959,13 @@ func next_agenda_fire(now time.Time, hhmm string) time.Time {
 		candidate = time.Date(now.Year(), now.Month(), now.Day()+1, h, m, 0, 0, now.Location())
 	}
 	return candidate
+}
+
+// same_day reports whether a and b fall on the same calendar date in a's zone.
+func same_day(a, b time.Time) bool {
+	ay, am, ad := a.Date()
+	by, bm, bd := b.In(a.Location()).Date()
+	return ay == by && am == bm && ad == bd
 }
 
 // meetings_for_day returns meetings that start on the same calendar day as ref.

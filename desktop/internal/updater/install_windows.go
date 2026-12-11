@@ -95,12 +95,8 @@ func run_installer(path string) error {
 
 	shell_err := shellExecuteExW.Find()
 	if shell_err == nil {
-		_, _, shell_err = shellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
-		if shell_err != nil {
-			// A syscall failure carries the HRESULT; the user declining the
-			// UAC prompt arrives here as ERROR_CANCELLED.
-			shell_err = fmt.Errorf("ShellExecuteExW: %w", shell_err)
-		}
+		ok, _, last_err := shellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
+		shell_err = shell_execute_result(ok, last_err)
 	}
 	wait_err := error(nil)
 	var exit_code uint32
@@ -108,7 +104,7 @@ func run_installer(path string) error {
 		if info.hProcess == 0 {
 			return errors.New("the installer did not start")
 		}
-		defer windows.CloseHandle(info.hProcess)
+		defer func() { _ = windows.CloseHandle(info.hProcess) }()
 		if _, wait_err = windows.WaitForSingleObject(info.hProcess, windows.INFINITE); wait_err != nil {
 			wait_err = fmt.Errorf("wait for installer: %w", wait_err)
 		} else if err = windows.GetExitCodeProcess(info.hProcess, &exit_code); err != nil {
@@ -116,6 +112,21 @@ func run_installer(path string) error {
 		}
 	}
 	return installer_result(shell_err, exit_code, wait_err)
+}
+
+// shell_execute_result turns what ShellExecuteExW returned into an error.
+// LazyProc.Call always returns a non-nil error built from GetLastError, even
+// on success, so only the BOOL result says whether the call failed; the last
+// error is consulted only then. The user declining the UAC prompt arrives as
+// a FALSE result with ERROR_CANCELLED.
+func shell_execute_result(ok uintptr, last_err error) error {
+	if ok != 0 {
+		return nil
+	}
+	if last_err == nil || errors.Is(last_err, windows.ERROR_SUCCESS) {
+		return errors.New("ShellExecuteExW failed")
+	}
+	return fmt.Errorf("ShellExecuteExW: %w", last_err)
 }
 
 // installer_result decides whether the silent install happened: an error
