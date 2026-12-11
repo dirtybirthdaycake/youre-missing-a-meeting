@@ -52,6 +52,20 @@ func open_and_close(t *testing.T, a fyne.App) weak.Pointer[state] {
 	return ref
 }
 
+// heap_mb returns the live heap after a full collection, in MiB.
+func heap_mb() uint64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc >> 20
+}
+
+// max_heap_growth_mb is how far the live heap may grow over the open and
+// close cycles after the first. Fyne 2.8.3 grows it by a few MiB in all;
+// Fyne 2.8.4 parsed the fonts again for every theme override and grew it by
+// about 60 MiB a cycle, which ran Windows CI out of memory.
+const max_heap_growth_mb = 64
+
 // Fyne keeps every non-widget object under a theme override in a global map
 // for the life of the process, and each entry reached the pane through its
 // override and an Entry's callbacks. Closing Settings must let go of it, so
@@ -62,8 +76,17 @@ func TestSettings_OpenClose50TimesKeepsMemoryStable(t *testing.T) {
 	a := new_themed_app()
 	defer a.Quit()
 	var refs []weak.Pointer[state]
-	for range 50 {
+	refs = append(refs, open_and_close(t, a))
+	base := heap_mb()
+	for i := 1; i < 50; i++ {
 		refs = append(refs, open_and_close(t, a))
+		if i%10 != 0 {
+			continue
+		}
+		// Stop early, before a leak exhausts the runner's memory.
+		if now := heap_mb(); now > base+max_heap_growth_mb {
+			t.Fatalf("the heap grew from %d to %d MiB over %d open and close cycles", base, now, i)
+		}
 	}
 	runtime.GC()
 	runtime.GC()
