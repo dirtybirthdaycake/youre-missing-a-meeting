@@ -1,0 +1,65 @@
+name: ClusterFuzzLite PR fuzzing
+
+# Builds every native Go fuzz target under desktop/ (see
+# .clusterfuzzlite/build.sh) with libFuzzer and AddressSanitizer, and fuzzes
+# the targets the pull request's changes reach for a few minutes. A crash
+# fails the run and is reported with a reproducer. Skipped while the
+# repository has no fuzz targets.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".clusterfuzzlite/**"
+      - ".github/workflows/cflite-pr.yml"
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.sanitizer }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.sanitizer }}-${{ github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      security-events: write # upload crashes as code-scanning results
+    strategy:
+      fail-fast: false
+      matrix:
+        # Go supports only AddressSanitizer here.
+        sanitizer: [address]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for fuzz targets
+        id: targets
+        run: |
+          if grep -rqE --include='*_test.go' '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' desktop; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No fuzz targets yet; nothing to fuzz." >> "$GITHUB_STEP_SUMMARY"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build fuzzers
+        if: steps.targets.outputs.found == 'true'
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: go
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          sanitizer: ${{ matrix.sanitizer }}
+
+      - name: Run fuzzers
+        if: steps.targets.outputs.found == 'true'
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: 300
+          mode: code-change
+          sanitizer: ${{ matrix.sanitizer }}
+          output-sarif: true
