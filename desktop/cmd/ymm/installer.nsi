@@ -10,12 +10,6 @@
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 !define RUN_VALUE "YoureMissingAMeeting"
 
-; Releases v0.1.1 to v0.1.10 installed under a name with a zero-width space
-; (U+200B) after the "M". The installer moves such installs to the plain name.
-!define LEGACY_DIR_NAME "YoureM${U+200B}issingAMeeting"
-!define LEGACY_APP_REG_KEY "Software\${LEGACY_DIR_NAME}"
-!define LEGACY_UNINSTALL_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_DIR_NAME}"
-
 Name "${APP_NAME}"
 OutFile "ymm_installer.exe"
 InstallDir "$PROGRAMFILES64\${APP_DIR_NAME}"
@@ -30,15 +24,6 @@ SetCompressor /SOLID lzma
 !define SYNCHRONIZE 0x00100000
 
 Function .onInit
-  ; An upgrade from a legacy install keeps a folder the user chose, but moves
-  ; one at the legacy default location to the new default.
-  ReadRegStr $0 HKLM "${APP_REG_KEY}" "InstallPath"
-  StrCmp $0 "" 0 done
-  ReadRegStr $0 HKLM "${LEGACY_APP_REG_KEY}" "InstallPath"
-  StrCmp $0 "" done
-  StrCmp $0 "$PROGRAMFILES64\${LEGACY_DIR_NAME}" done
-  StrCpy $INSTDIR $0
-done:
   Call wait_for_app_to_quit
 FunctionEnd
 
@@ -94,41 +79,6 @@ FunctionEnd
 !insertmacro app_running_funcs "" "updated"
 !insertmacro app_running_funcs "un." "uninstalled"
 
-; Runs after the new files are in place.
-Function migrate_legacy_install
-  ReadRegStr $0 HKLM "${LEGACY_APP_REG_KEY}" "InstallPath"
-  StrCmp $0 "" done
-
-  ; Point start-at-login at the new executable if it targets the old one.
-  ReadRegStr $1 HKCU "${RUN_KEY}" "${RUN_VALUE}"
-  StrCmp $1 '"$0\${APP_EXE}"' 0 run_done
-  WriteRegStr HKCU "${RUN_KEY}" "${RUN_VALUE}" '"$INSTDIR\${APP_EXE}"'
-run_done:
-
-  StrCmp $0 $INSTDIR keys
-
-  ; Carry over a .env kept next to the old executable by putting a copy next
-  ; to the new one. Do not copy it to $APPDATA: the installer runs elevated,
-  ; possibly as a different (admin) account, so $APPDATA may be the wrong
-  ; user's profile. On first run the app finds this read-only copy and copies
-  ; it to the settings folder of the user actually running it (see
-  ; writableEnvFile in internal/config/find.go). The original is left in
-  ; place, which also keeps the old folder from being removed.
-  IfFileExists "$0\.env" 0 env_done
-  IfFileExists "$INSTDIR\.env" env_done
-  CopyFiles /SILENT "$0\.env" "$INSTDIR"
-env_done:
-
-  Delete /REBOOTOK "$0\${APP_EXE}"
-  Delete /REBOOTOK "$0\uninstall.exe"
-  RMDir /REBOOTOK "$0"
-
-keys:
-  DeleteRegKey HKLM "${LEGACY_UNINSTALL_REG_KEY}"
-  DeleteRegKey HKLM "${LEGACY_APP_REG_KEY}"
-done:
-FunctionEnd
-
 Page directory
 Page instfiles
 
@@ -152,8 +102,6 @@ Section "Install"
   ; Write uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  Call migrate_legacy_install
-
   ; Start the app when the install finishes. An in-app update runs this
   ; script silently (/S), and starting the app here is what brings the new
   ; version back after the updater quit the old one (#188). The installer
@@ -170,13 +118,11 @@ FunctionEnd
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\uninstall.exe"
-  ; A .env here is either one migrate_legacy_install copied from a portable
-  ; install or one the user put next to ymm.exe. It may hold feed and webhook
-  ; credentials, so do not leave it behind. Once the app has run, it has
-  ; copied it to the per-user settings folder (writableEnvFile in
-  ; internal/config/find.go), and that copy is kept. Only these named files
-  ; are deleted and RMDir is not recursive, so the folder stays if anything
-  ; else is in it.
+  ; A .env here may hold feed and webhook credentials, so do not leave it
+  ; behind. Once the app has run, it has copied it to the per-user settings
+  ; folder (writableEnvFile in internal/config/find.go), and that copy is kept.
+  ; Only these named files are deleted and RMDir is not recursive, so the
+  ; folder stays if anything else is in it.
   Delete "$INSTDIR\.env"
   RMDir "$INSTDIR"
 
