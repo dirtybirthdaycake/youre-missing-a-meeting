@@ -5,9 +5,9 @@ merging its release PR on `main` tags `vX.Y.Z`, updates `CHANGELOG.md` and
 `.release-please-manifest.json`, and starts `.github/workflows/release.yml`.
 
 The release PR is pushed with `GITHUB_TOKEN`, so no pull request workflows run
-on it. `release-please.yml` starts the required `CI gate` check on the release
-branch by hand, and the gate passes only when the PR changes nothing but
-`CHANGELOG.md` and `.release-please-manifest.json`.
+on it. On each push to `main`, `release-please.yml` reports the required
+`CI gate` check on every open release PR itself: it passes only when the PR
+changes nothing but `CHANGELOG.md` and `.release-please-manifest.json`.
 
 Release candidates (`vX.Y.Z-rc.N`) are cut by hand, because release-please is
 not set up for pre-releases. This page covers both.
