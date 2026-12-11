@@ -292,6 +292,9 @@ func main() {
 
 	a.Run()
 
+	// A settings change still waiting out its delay must not start the
+	// engine again once it has been stopped.
+	restart.stop()
 	eng.Stop()
 	stop_updates()
 	if pending_relaunch != nil {

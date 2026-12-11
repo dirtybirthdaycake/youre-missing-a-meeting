@@ -1,49 +1,433 @@
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/source-serif-4/opsz.css';
+@import '@fontsource-variable/source-serif-4/opsz-italic.css';
 
-/* Indigo accent, matching the app's tray icon. */
+/*
+ * Editorial theme. Long-form text is set in a serif at a comfortable size and
+ * measure, like a news feature; navigation, tables, code and labels stay in a
+ * sans. Colours are warm "paper and ink" neutrals with the app's indigo used
+ * sparingly for links and labels.
+ */
+
 :root {
 	--sl-font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-	--sl-color-accent-low: #1e1b4b;
-	--sl-color-accent: #6366f1;
+	--ymm-serif: 'Source Serif 4 Variable', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+
+	/* Line length for running text: about 68 characters. */
+	--ymm-measure: 40rem;
+	--sl-content-width: 46rem;
+
+	/* Dark: warm charcoal and off-white ink. */
+	--sl-color-white: #f6f3ec;
+	--sl-color-gray-1: #e8e4dc;
+	--sl-color-gray-2: #d3cec4;
+	--sl-color-gray-3: #9b968c;
+	--sl-color-gray-4: #5f5b54;
+	--sl-color-gray-5: #34322e;
+	--sl-color-gray-6: #201f1c;
+	--sl-color-black: #161513;
+
+	--sl-color-accent-low: #25224a;
+	--sl-color-accent: #818cf8;
 	--sl-color-accent-high: #c7d2fe;
-	--ymm-glow: rgba(99, 102, 241, 0.35);
-	--ymm-orange: #f97316;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: #a5b4fc;
+	--sl-color-bg-nav: var(--sl-color-black);
+	--sl-color-bg-sidebar: var(--sl-color-black);
+	--sl-color-hairline: var(--sl-color-gray-5);
+	--sl-color-hairline-light: var(--sl-color-gray-5);
+	--sl-color-hairline-shade: var(--sl-color-gray-5);
+
+	--ymm-rule: var(--sl-color-gray-5);
+	--ymm-link: #a5b4fc;
+	--ymm-link-underline: rgba(165, 180, 252, 0.45);
+	--ymm-glow: rgba(129, 140, 248, 0.28);
 }
 
 :root[data-theme='light'] {
-	--sl-color-accent-low: #e0e7ff;
+	/* Light: off-white paper and near-black ink. */
+	--sl-color-white: #161513;
+	--sl-color-gray-1: #26241f;
+	--sl-color-gray-2: #34312b;
+	--sl-color-gray-3: #66615a;
+	--sl-color-gray-4: #98928a;
+	--sl-color-gray-5: #ddd8ce;
+	--sl-color-gray-6: #f1eee7;
+	--sl-color-gray-7: #f6f4ee;
+	--sl-color-black: #fcfbf8;
+
+	--sl-color-accent-low: #e3e5fb;
 	--sl-color-accent: #4f46e5;
 	--sl-color-accent-high: #312e81;
-	--ymm-glow: rgba(79, 70, 229, 0.22);
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-text-accent: #4338ca;
+	--sl-color-bg-nav: var(--sl-color-black);
+	--sl-color-bg-sidebar: var(--sl-color-black);
+	--sl-color-hairline: var(--sl-color-gray-5);
+	--sl-color-hairline-light: var(--sl-color-gray-5);
+	--sl-color-hairline-shade: var(--sl-color-gray-5);
+
+	--ymm-rule: var(--sl-color-gray-5);
+	--ymm-link: #3730a3;
+	--ymm-link-underline: rgba(67, 56, 202, 0.4);
+	--ymm-glow: rgba(79, 70, 229, 0.16);
 }
 
-/* Screenshots in the docs get a soft frame and a sensible size. */
+/* ---------- Page chrome ---------- */
+
+.site-title {
+	font-family: var(--ymm-serif);
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	color: var(--sl-color-white);
+}
+
+/* Sidebar: quiet, small sans with uppercase group labels. */
+.sidebar-pane {
+	border-inline-end: 1px solid var(--ymm-rule);
+}
+.sidebar-content .large {
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+}
+.sidebar-content a {
+	font-size: 0.9rem;
+	line-height: 1.45;
+	padding-block: 0.3rem;
+}
+.sidebar-content a[aria-current='page'] {
+	background: transparent;
+	color: var(--sl-color-white);
+	font-weight: 650;
+	box-shadow: inset 2px 0 0 var(--sl-color-accent);
+	border-radius: 0;
+}
+
+/* "On this page": a small sans list under a ruled label. */
+.right-sidebar-panel h2 {
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+	padding-bottom: 0.6rem;
+	border-bottom: 1px solid var(--ymm-rule);
+}
+.right-sidebar-panel a {
+	font-size: 0.85rem;
+	line-height: 1.45;
+}
+
+/* ---------- Article body ---------- */
+
+.main-pane .content-panel {
+	padding-block: 2rem;
+}
+.main-pane .content-panel + .content-panel {
+	border-top: 0;
+}
+
+.sl-markdown-content {
+	font-family: var(--ymm-serif);
+	font-size: 1.1875rem;
+	line-height: 1.7;
+	color: var(--sl-color-gray-1);
+	font-optical-sizing: auto;
+	font-kerning: normal;
+	hanging-punctuation: first;
+}
+@media (max-width: 50rem) {
+	.sl-markdown-content {
+		font-size: 1.0625rem;
+		line-height: 1.65;
+	}
+}
+
+/* Keep running text to a readable line length; tables, code and figures may
+   use the full column. */
+.sl-markdown-content > :is(p, ul, ol, blockquote, dl) {
+	max-width: var(--ymm-measure);
+}
+
+.sl-markdown-content p {
+	text-wrap: pretty;
+}
+
+/* Vertical rhythm: generous space between blocks, more before a new section. */
+.sl-markdown-content {
+	--sl-content-gap-y: 1.35em;
+}
+
+.sl-markdown-content strong {
+	font-weight: 650;
+	color: var(--sl-color-white);
+}
+
+/* Headings: sans, bold and tight, with a ruled line over each section.
+   Starlight wraps each heading in .sl-heading-wrapper with its anchor link,
+   so spacing and rules go on the wrapper. */
+.sl-markdown-content :is(h2, h3, h4) {
+	font-family: var(--sl-font);
+	color: var(--sl-color-white);
+	letter-spacing: -0.015em;
+	text-wrap: balance;
+}
+.sl-markdown-content .sl-heading-wrapper {
+	max-width: var(--ymm-measure);
+}
+.sl-markdown-content :is(.sl-heading-wrapper.level-h2, h2) {
+	font-size: clamp(1.45rem, 1.25rem + 0.8vw, 1.75rem);
+	line-height: 1.2;
+}
+.sl-markdown-content h2 {
+	font-weight: 750;
+}
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+	margin-top: 3.25rem;
+	padding-top: 1.6rem;
+	border-top: 1px solid var(--ymm-rule);
+}
+.sl-markdown-content > .sl-heading-wrapper.level-h2:first-child {
+	margin-top: 1rem;
+}
+.sl-markdown-content :is(.sl-heading-wrapper.level-h3, h3) {
+	font-size: 1.2rem;
+	line-height: 1.3;
+}
+.sl-markdown-content h3 {
+	font-weight: 700;
+}
+.sl-markdown-content .sl-heading-wrapper.level-h3 {
+	margin-top: 2.25rem;
+}
+.sl-markdown-content :is(.sl-heading-wrapper.level-h4, h4) {
+	font-size: 1rem;
+	font-weight: 700;
+}
+.sl-markdown-content .sl-heading-wrapper + * {
+	margin-top: 0.7rem;
+}
+
+/* Links: ink-coloured text with a thin indigo underline that firms up on hover. */
+.sl-markdown-content a:not(:where(.not-content *)) {
+	color: var(--ymm-link);
+	text-decoration-line: underline;
+	text-decoration-thickness: 1px;
+	text-decoration-color: var(--ymm-link-underline);
+	text-underline-offset: 0.2em;
+	transition: text-decoration-color 0.15s ease;
+}
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+	text-decoration-color: currentColor;
+	text-decoration-thickness: 2px;
+}
+
+/* Lists */
+.sl-markdown-content :is(ul, ol):not(:where(.not-content *)) {
+	padding-inline-start: 1.4em;
+}
+.sl-markdown-content li + li:not(:where(.not-content *)) {
+	margin-top: 0.45em;
+}
+.sl-markdown-content li::marker {
+	color: var(--sl-color-gray-3);
+}
+.sl-markdown-content ol > li::marker {
+	font-family: var(--sl-font);
+	font-size: 0.85em;
+	font-weight: 700;
+}
+
+/* Pull-quote style blockquotes */
+.sl-markdown-content blockquote {
+	border-inline-start: 3px solid var(--sl-color-accent);
+	padding: 0.1em 0 0.1em 1.25em;
+	font-style: italic;
+	font-size: 1.1em;
+	color: var(--sl-color-gray-2);
+}
+
+/* Inline code */
+.sl-markdown-content :not(pre) > code {
+	font-size: 0.82em;
+	padding: 0.12em 0.38em;
+	border-radius: 4px;
+	background: var(--sl-color-gray-6);
+	border: 1px solid var(--ymm-rule);
+	color: var(--sl-color-white);
+	overflow-wrap: anywhere;
+}
+
+/* Code blocks keep a sans-sized UI, not the body size. */
+.sl-markdown-content .expressive-code {
+	font-size: 0.95rem;
+}
+
+/* Tables: newspaper data tables. No boxes; a heavy rule under the header,
+   hairlines between rows, sans type. */
+.sl-markdown-content table {
+	display: table;
+	width: 100%;
+	border-collapse: collapse;
+	font-family: var(--sl-font);
+	font-size: 0.9rem;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+}
+@media (max-width: 50rem) {
+	.sl-markdown-content table {
+		display: block;
+		overflow-x: auto;
+	}
+}
+.sl-markdown-content :is(th, td) {
+	border: 0;
+	border-bottom: 1px solid var(--ymm-rule);
+	padding: 0.7rem 1rem 0.7rem 0;
+	vertical-align: top;
+	background: transparent;
+}
+.sl-markdown-content :is(th, td):last-child {
+	padding-inline-end: 0;
+}
+.sl-markdown-content th {
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--sl-color-gray-3);
+	border-bottom: 2px solid var(--sl-color-white);
+	text-align: start;
+}
+.sl-markdown-content td {
+	color: var(--sl-color-gray-2);
+}
+.sl-markdown-content tr:nth-child(2n) {
+	background: transparent;
+}
+
+/* Asides (notes, cautions): a ruled box with a small sans label. */
+.sl-markdown-content .starlight-aside {
+	font-size: 1.02rem;
+	line-height: 1.6;
+	border: 0;
+	border-top: 3px solid var(--sl-color-asides-border);
+	background: var(--sl-color-gray-6);
+	padding: 1.1rem 1.25rem 1.2rem;
+	max-width: var(--ymm-measure);
+}
+.sl-markdown-content .starlight-aside__title {
+	font-family: var(--sl-font);
+	font-size: 0.75rem;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+/* Screenshots: framed, at a sensible size, never wider than the column. */
 .sl-markdown-content img {
 	display: block;
 	width: auto;
 	max-width: min(100%, 34rem);
 	height: auto;
-	border-radius: 0.75rem;
-	border: 1px solid var(--sl-color-gray-5);
-	box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.35);
+	margin-block: 2rem;
+	border-radius: 10px;
+	border: 1px solid var(--ymm-rule);
+	box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.45);
 }
 
-/* Landing page */
+/* Steps component numbers in the sans. */
+.sl-markdown-content .sl-steps > li::before {
+	font-family: var(--sl-font);
+}
+
+/* Prev / next links and footer in the sans. */
+.pagination-links a {
+	font-family: var(--sl-font);
+	border-color: var(--ymm-rule);
+	box-shadow: none;
+}
+.pagination-links a:hover {
+	border-color: var(--sl-color-accent);
+}
+
+/* ---------- Landing page sections ---------- */
+
 .ymm-section {
-	margin-top: 4.5rem;
+	margin-top: 5rem;
+	padding-top: 2.5rem;
+	border-top: 1px solid var(--ymm-rule);
 }
 
-.ymm-section > h2 {
-	font-size: clamp(1.5rem, 1rem + 2vw, 2.1rem);
-	letter-spacing: -0.02em;
-	text-align: center;
-	margin-bottom: 0.5rem;
+.ymm-section .kicker {
+	font: 700 0.75rem / 1 var(--sl-font);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--sl-color-text-accent);
+	margin: 0 0 0.9rem;
 }
 
-.ymm-section > p.ymm-lede {
-	text-align: center;
+.sl-markdown-content .ymm-section .sl-heading-wrapper.level-h2 {
+	border-top: 0;
+	padding-top: 0;
+	margin-top: 0;
+	max-width: 32ch;
+	font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
+}
+.sl-markdown-content .ymm-section .sl-heading-wrapper h2 {
+	font-family: var(--ymm-serif);
+	font-size: inherit;
+	line-height: 1.12;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+}
+
+.ymm-section p.ymm-lede {
+	font-family: var(--ymm-serif);
+	font-size: clamp(1.1rem, 1rem + 0.4vw, 1.3rem);
+	line-height: 1.6;
 	color: var(--sl-color-gray-2);
-	max-width: 42rem;
-	margin-inline: auto;
-	margin-bottom: 2rem;
+	max-width: var(--ymm-measure);
+	margin: 1rem 0 2.5rem;
+}
+
+/* The splash page uses the full width; keep its body type editorial too. */
+[data-has-hero] .sl-markdown-content > .ymm-section {
+	max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sl-markdown-content a:not(:where(.not-content *)) {
+		transition: none;
+	}
+}
+
+/* The title and the article sit in two panels; keep them close, like a
+   standfirst followed by the text. */
+.main-pane .content-panel:first-child {
+	padding-bottom: 0.5rem;
+}
+.main-pane .content-panel:first-child + .content-panel {
+	padding-top: 1.25rem;
+}
+
+/* Setting names in tables stay on one line; the table scrolls on phones. */
+.sl-markdown-content td:first-child > code {
+	white-space: nowrap;
+	overflow-wrap: normal;
+}
+.sl-markdown-content td code {
+	font-size: 0.85em;
+}
+
+@media (max-width: 50rem) {
+	.site-title {
+		font-size: 1.05rem;
+	}
+	.site-title img {
+		height: 1.9rem;
+		width: auto;
+	}
 }

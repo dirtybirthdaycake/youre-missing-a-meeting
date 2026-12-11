@@ -11,7 +11,7 @@ require (
 	github.com/theupdateframework/go-tuf/v2 v2.6.0
 	github.com/unraid/apprise-go v0.4.1
 	golang.org/x/mod v0.43.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (

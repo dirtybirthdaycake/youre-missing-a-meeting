@@ -32,46 +32,26 @@ head:
       }
 ---
 
-import { Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
+import Features from '../../components/Features.astro';
 import Screenshots from '../../components/Screenshots.astro';
 import Modes from '../../components/Modes.astro';
 
 <div class="ymm-section">
 
+<p class="kicker">Why it exists</p>
+
 ## Calendar apps store meetings. This makes sure you show up.
 
 <p class="ymm-lede">Reminders get buried under other notifications, only work while one app or browser tab is open, and fall apart when your work calendar won't let you sign in from your own machine. All this app needs is the calendar link that almost every calendar can publish.</p>
 
-<CardGrid>
-	<Card title="Live countdown and Join" icon="rocket">
-		Left-click the tray icon to see the next meeting, a countdown and a **Join** button for Teams,
-		Zoom, Google Meet, Webex and more. The rest of today's agenda sits underneath.
-	</Card>
-	<Card title="Reminders when you want them" icon="information">
-		Remind at any mix of minutes before start, per calendar: 15, 5 and 0 if you like. Snooze from
-		the popover, and catch up on reminders missed while the laptop was asleep.
-	</Card>
-	<Card title="Up to 20 calendars" icon="list-format">
-		Outlook, Google, iCloud, Fastmail, Proton, Nextcloud and anything else with an iCal or WebCal
-		link, including feeds behind a token or password.
-	</Card>
-	<Card title="Know when plans change" icon="warning">
-		Get told when a meeting in the next day is added, moved or cancelled, even if it happened while
-		the app was closed. Overlapping meetings are called out by name.
-	</Card>
-	<Card title="Slack, Discord, ntfy and more" icon="comment">
-		Echo every reminder to Slack, Discord, ntfy (your phone), any JSON endpoint, or 100+ services
-		through Apprise. Route each calendar where you want it.
-	</Card>
-	<Card title="Private by design" icon="seti:lock">
-		No account and no server of ours. Your calendar link stays on your machine, and updates are
-		checked against a signed checksum manifest before they install.
-	</Card>
-</CardGrid>
+<Features />
 
 </div>
 
 <div class="ymm-section">
+
+<p class="kicker">Settings</p>
 
 ## One small window for everything
 
@@ -83,6 +63,8 @@ import Modes from '../../components/Modes.astro';
 
 <div class="ymm-section">
 
+<p class="kicker">Three ways to run</p>
+
 ## Run it the way that suits you
 
 <p class="ymm-lede">The same reminder engine runs on your desktop, on a server, or on Cloudflare's free tier.</p>
@@ -92,6 +74,8 @@ import Modes from '../../components/Modes.astro';
 </div>
 
 <div class="ymm-section">
+
+<p class="kicker">Quick start</p>
 
 ## Up and running in a minute
 

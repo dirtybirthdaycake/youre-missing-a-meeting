@@ -30,7 +30,11 @@ export default defineConfig({
 			lastUpdated: true,
 			customCss: ['./src/styles/custom.css'],
 			// The landing page's hero is our own; docs pages never set `hero`.
-			components: { Hero: './src/components/LandingHero.astro' },
+			components: {
+				Hero: './src/components/LandingHero.astro',
+				PageTitle: './src/components/PageTitle.astro',
+				ThemeSelect: './src/components/ThemeToggle.astro',
+			},
 			head: [
 				{ tag: 'meta', attrs: { property: 'og:image', content: og_image } },
 				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },

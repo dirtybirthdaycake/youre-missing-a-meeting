@@ -194,7 +194,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertyOrganizer); p != nil {
-		re.organizer = strings.TrimPrefix(p.Value, "mailto:")
+		re.organizer = strip_mailto(p.Value)
 	}
 
 	re.status = parseStatus(ev)
@@ -390,13 +390,20 @@ func is_address(s string) bool {
 	return at > 0 && at < len(s)-1 && !strings.ContainsAny(s, " \t")
 }
 
-// mail_address strips "mailto:" from an ORGANIZER or ATTENDEE value.
-func mail_address(v string) string {
+// strip_mailto removes a leading "mailto:" in any case: RFC 5545 writes the
+// scheme in lower case but Exchange publishes "MAILTO:".
+func strip_mailto(v string) string {
 	v = strings.TrimSpace(v)
 	if len(v) >= 7 && strings.EqualFold(v[:7], "mailto:") {
 		v = v[7:]
 	}
-	return strings.ToLower(strings.TrimSpace(v))
+	return strings.TrimSpace(v)
+}
+
+// mail_address strips "mailto:" from an ORGANIZER or ATTENDEE value and
+// lowers its case, for comparing addresses.
+func mail_address(v string) string {
+	return strings.ToLower(strip_mailto(v))
 }
 
 // owner_response finds the owner's ATTENDEE line and reads its PARTSTAT.

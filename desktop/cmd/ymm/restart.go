@@ -23,19 +23,59 @@ func engine_settings_changed(old, next config.Settings) bool {
 	return !reflect.DeepEqual(old, next)
 }
 
-// coalescer runs run once, delay after the last trigger.
+// coalescer runs run once, delay after the last trigger. Runs never overlap:
+// a trigger that comes due while run is still going waits for it to finish.
+// The engine restart is a Stop, UpdateSettings, Start sequence, and Stop can
+// take seconds (it lets queued webhooks go out); two sequences interleaved
+// left the engine running with the older settings, because the newer
+// UpdateSettings arrived after the older Start and was ignored.
 type coalescer struct {
-	mu    sync.Mutex
-	delay time.Duration
-	run   func()
-	timer *time.Timer
+	mu      sync.Mutex
+	delay   time.Duration
+	run     func()
+	timer   *time.Timer
+	stopped bool
+
+	run_mu sync.Mutex // held for the length of one run
 }
 
 func (c *coalescer) trigger() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		return
+	}
 	if c.timer != nil {
 		c.timer.Stop()
 	}
-	c.timer = time.AfterFunc(c.delay, c.run)
+	c.timer = time.AfterFunc(c.delay, c.fire)
+}
+
+// fire runs run unless the coalescer was stopped while this call waited.
+func (c *coalescer) fire() {
+	c.run_mu.Lock()
+	defer c.run_mu.Unlock()
+	c.mu.Lock()
+	stopped := c.stopped
+	c.mu.Unlock()
+	if stopped {
+		return
+	}
+	c.run()
+}
+
+// stop cancels a pending run, turns later triggers into no-ops and waits for
+// a run in progress. The app calls it on the way out, so a restart that was
+// still waiting cannot start the engine again after it has been stopped.
+func (c *coalescer) stop() {
+	// Taking run_mu first waits for a run in progress; a run that was
+	// waiting for it then finds the coalescer stopped.
+	c.run_mu.Lock()
+	defer c.run_mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopped = true
+	if c.timer != nil {
+		c.timer.Stop()
+	}
 }
