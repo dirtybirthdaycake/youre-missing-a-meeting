@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -113,5 +114,25 @@ func TestService_InstallLetsGoWhenInstallFails(t *testing.T) {
 	}
 	if h.held != 1 || h.released != 1 {
 		t.Errorf("held %d, released %d; want 1 and 1", h.held, h.released)
+	}
+}
+
+// The real hold, on every platform: a held file still reads, and once let
+// go it can be removed (on Windows the hold blocks removal until then).
+func TestHoldFile_LetsGo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "setup.exe")
+	if err := os.WriteFile(path, []byte("installer"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release, err := hold_file(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "installer" {
+		t.Errorf("read while held: %q, %v", got, err)
+	}
+	release()
+	if err = os.Remove(path); err != nil {
+		t.Errorf("remove after release: %v", err)
 	}
 }

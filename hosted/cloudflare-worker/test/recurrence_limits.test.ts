@@ -38,7 +38,8 @@ describe("recurrence rules that never match", () => {
     ["FREQ=WEEKLY;BYDAY=MO;BYMONTH=2;BYHOUR=1,2,3,4,5;BYMINUTE=1,2,3,4,5,6,7,8,9,10", "00010101T090000Z"],
   ];
   for (const [rule, start] of cases) {
-    it(`${rule} from ${start.slice(0, 4)} stops and leaves the feed working`, () => {
+    // The time limit is past the bound asserted inside, so a slow run fails on the bound.
+    it(`${rule} from ${start.slice(0, 4)} stops and leaves the feed working`, { timeout: 20_000 }, () => {
       const { value, ms } = timed(() => uids(ics([series("bad", start, rule), standup])));
       expect(value).toEqual(["standup", "standup", "standup"]);
       // It used to spin for good. Bounded work stays well under a second;
@@ -84,9 +85,12 @@ describe("costly rules", () => {
   });
 
   it("fails a feed of many costly series, and the Worker keeps its cached schedule", async () => {
+    // Each series asks for more steps than it may spend, so each takes its
+    // whole allowance from the feed at once: the feed runs out without the
+    // seconds of real work that rules never matching would take.
     const events: string[] = [];
-    for (let i = 0; i < 20; i++) {
-      events.push(series(`bad${i}`, "00010101T090000Z", "FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30"));
+    for (let i = 0; i < 10; i++) {
+      events.push(series(`costly${i}`, "20261210T120000Z", "FREQ=DAILY;INTERVAL=99999999999999999999999"));
     }
     const feed = ics([...events, standup]);
     expect(() => parse_feed(feed, window)).toThrow(FeedTooComplex);
