@@ -10,7 +10,10 @@ import (
 
 // Local\ scopes the mutex to the login session, so two users on one machine
 // can each run their own copy.
-const mutex_name = `Local\com.dirtybirthdaycake.ymm.instance`
+const instance_mutex_name = `Local\com.dirtybirthdaycake.ymm.instance`
+
+// mutex_name is the mutex Acquire uses; tests give it a name of their own.
+var mutex_name = instance_mutex_name
 
 func acquire(_ string) (func(), error) {
 	name, err := windows.UTF16PtrFromString(mutex_name)

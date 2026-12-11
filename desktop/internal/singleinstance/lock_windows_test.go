@@ -15,7 +15,7 @@ func TestInstallerUsesInstanceMutex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `!define INSTANCE_MUTEX "` + mutex_name + `"`
+	want := `!define INSTANCE_MUTEX "` + instance_mutex_name + `"`
 	if !strings.Contains(string(script), want) {
 		t.Errorf("installer.nsi should contain %s", want)
 	}
