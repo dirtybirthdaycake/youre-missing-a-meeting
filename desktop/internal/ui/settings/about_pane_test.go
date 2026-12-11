@@ -155,6 +155,17 @@ func TestAboutPane_UpdateStates(t *testing.T) {
 	}
 	button(root, "Open releases").Tapped(nil)
 
+	// Installed with a package manager: no download, the command to run.
+	fake.set(updater.Snapshot{State: updater.StateAvailable, Latest: "v1.1.0", ReleaseURL: "https://example.com/r",
+		ManagedBy: "Scoop", UpdateCommand: "scoop update youre-missing-a-meeting"})
+	if !strings.Contains(texts(root), "Version 1.1.0 is available|Installed with Scoop: update it there|") ||
+		!strings.Contains(texts(root), "To update, run: scoop update youre-missing-a-meeting") {
+		t.Errorf("package manager: %s", texts(root))
+	}
+	if button(root, "Download") != nil || button(root, "Open releases") != nil {
+		t.Errorf("package manager install offers a download: %s", texts(root))
+	}
+
 	fake.set(updater.Snapshot{State: updater.StateDownloading, Latest: "v1.1.0", Progress: 0.42})
 	if !strings.Contains(texts(root), "Downloading 1.1.0|42%|") {
 		t.Errorf("downloading: %s", texts(root))

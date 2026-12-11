@@ -121,6 +121,12 @@ published to package managers. The job runs after `publish-release`, not in
 GoReleaser, because the package managers download from public release URLs,
 which a draft does not have, and GoReleaser does not build the macOS app.
 
+A copy installed with Homebrew or Scoop does not update itself: the app
+detects it (`desktop/internal/updater/package_manager.go`) and shows the
+`brew upgrade` or `scoop update` command instead of a download. winget runs
+the same NSIS installer as the in-app update, so a winget install keeps
+updating in the app and winget reads the new version from Windows.
+
 If a macOS build failed, the checksum manifest has no macOS archive and the job
 fails: re-run the macOS job, then `sign-release`, then this job.
 
