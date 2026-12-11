@@ -360,6 +360,8 @@ func write_tar_gz(t *testing.T, write func(*tar.Writer) error) string {
 func TestExtract_RefusesEscapes(t *testing.T) {
 	for _, entries := range []map[string]string{
 		{"../evil": "x"},
+		// ".." is refused even where it would resolve inside dest.
+		{"a/../b": "x"},
 		{"link": "->/etc/passwd"},
 		{"link": `->\Windows\System32`},
 		{"link": "->../../outside"},

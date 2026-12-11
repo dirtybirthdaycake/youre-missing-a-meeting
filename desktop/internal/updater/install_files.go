@@ -58,6 +58,11 @@ func extract_tar_gz(archive, dest string) error {
 		if err != nil {
 			return err
 		}
+		// Release archives never name a parent folder, so any ".." is
+		// refused outright, before inside checks where the entry lands.
+		if strings.Contains(hdr.Name, "..") {
+			return fmt.Errorf("update archive entry %q names a parent folder", hdr.Name)
+		}
 		target, err := inside(root, hdr.Name)
 		if err != nil {
 			return err
