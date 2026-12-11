@@ -20,6 +20,8 @@
 <p align="center">
   <a href="https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"><strong>Download the latest release</strong></a>
   &nbsp;·&nbsp;
+  <a href="https://dirtybirthdaycake.github.io/youre-missing-a-meeting/"><strong>Documentation</strong></a>
+  &nbsp;·&nbsp;
   <a href="#quick-start">Quick start</a>
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
