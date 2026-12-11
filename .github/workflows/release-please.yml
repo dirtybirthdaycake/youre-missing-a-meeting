@@ -21,6 +21,9 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
+      # release_created is only set when release-please creates the draft
+      # release (and with it the tag), so "skip-github-release" must stay
+      # unset in release-please-config.json or this step never runs.
       # A tag created with GITHUB_TOKEN does not trigger release.yml's push
       # trigger, but a workflow_dispatch does, so start the build explicitly.
       - name: Build and upload release assets

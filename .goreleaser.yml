@@ -150,11 +150,19 @@ release:
   github:
     owner: dirtybirthdaycake
     name: youre-missing-a-meeting
-  # GoReleaser creates the draft release for each tag.  release-please only
-  # creates the tag (skip-github-release: true), so there is no second
-  # release to collide with.  "keep-existing" is kept as a safety net: if a
-  # release for the tag already exists it uploads into it instead of failing.
+  # release-please creates the draft release for each tag (named "vX.Y.Z",
+  # with its changelog) and the tag itself. GoReleaser must upload into that
+  # draft, never create a second release for the same tag (#251, v0.3.3).
+  #
+  # GitHub's "get release by tag" API does not return drafts, so
+  # "mode: keep-existing" alone cannot find release-please's draft and
+  # GoReleaser silently creates its own. "use_existing_draft" makes
+  # GoReleaser list the drafts and reuse the one whose NAME equals
+  # name_template, so name_template must stay "{{.Tag}}" to match
+  # release-please's release name. ci-release.yml checks both settings.
+  # "keep-existing" keeps release-please's notes instead of overwriting them.
   mode: keep-existing
+  use_existing_draft: true
   draft: true
   prerelease: auto
   name_template: "{{.Tag}}"
