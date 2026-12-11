@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write  # start the release build
+  actions: write  # start the release build and the release PR's CI gate
 
 jobs:
   release-please:
@@ -20,6 +20,27 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # The release PR is pushed with GITHUB_TOKEN, which starts no
+      # pull_request workflows, so main's required "CI gate" check would never
+      # report on it. Start the gate by hand on every open release PR's
+      # branch. This runs on each push to main, not only when release-please
+      # changed the PR, so a PR left over from before this step (or one whose
+      # gate run was lost) still gets its check.
+      - name: Run the CI gate on open release PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          branches=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(any(.labels[]; .name == "autorelease: pending"))
+                      | select(.head.repo.full_name == "'"$REPO"'")
+                      | .head.ref')
+          for branch in $branches; do
+            echo "Starting the CI gate on $branch"
+            gh workflow run ci-gate.yml --repo "$REPO" --ref "$branch"
+          done
 
       # release_created is only set when release-please creates the draft
       # release (and with it the tag), so "skip-github-release" must stay
