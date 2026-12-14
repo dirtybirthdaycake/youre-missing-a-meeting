@@ -41,6 +41,19 @@ describe("settings", () => {
     expect(s.warnings.join()).not.toContain("secret");
   });
 
+  it("names, by number only, feed and webhook links that are not web addresses", () => {
+    const s = settings({
+      CALENDAR_URL: "webcal://a.example/s3cret.ics ftp://b.example/s3cret.ics",
+      WEBHOOK_URL: "ntfy.sh/s3cret https://ntfy.sh/ok mailto:s3cret@example.com",
+    });
+    expect(s.warnings).toEqual([
+      "CALENDAR_URL entry 2 is not an http(s) link; it fails on every run",
+      "WEBHOOK_URL entries 1, 3 are not http(s) links; they fail on every run",
+    ]);
+    expect(s.webhooks).toHaveLength(3);
+    expect(s.warnings.join()).not.toContain("s3cret");
+  });
+
   it("warns when no reminder minute is usable and shortens long values", () => {
     const s = settings({ REMINDER_MINUTES: "x", TIMEZONE: "A".repeat(100) });
     expect(s.reminder_minutes).toEqual([5]);
@@ -122,6 +135,9 @@ describe("settings", () => {
     expect(authorization_header("token xyz")).toBe("token xyz");
     expect(authorization_header("abc")).toBe("Bearer abc");
     expect(authorization_header("a:b")).toBe(`Basic ${btoa("a:b")}`);
+    // UTF-8, like Go's SetBasicAuth; btoa alone threw on these.
+    expect(authorization_header("user:密码")).toBe("Basic dXNlcjrlr4bnoIE=");
+    expect(authorization_header("user:pässwörd")).toBe("Basic dXNlcjpww6Rzc3fDtnJk");
   });
 
   it("keys meetings like the desktop app", () => {

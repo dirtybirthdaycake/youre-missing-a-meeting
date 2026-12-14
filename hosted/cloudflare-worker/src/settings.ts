@@ -168,9 +168,22 @@ export function authorization_header(v: string | undefined): string {
     return s;
   }
   if (s.includes(":")) {
-    return `Basic ${btoa(s)}`;
+    return `Basic ${base64_utf8(s)}`;
   }
   return `Bearer ${s}`;
+}
+
+/**
+ * base64_utf8 encodes s as UTF-8 and then base64, as RFC 7617 and the
+ * desktop app's SetBasicAuth do. btoa alone throws on any character past
+ * U+00FF (which stopped every run) and sends Latin-1 for the rest.
+ */
+function base64_utf8(s: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(s)) {
+    bin += String.fromCharCode(b);
+  }
+  return btoa(bin);
 }
 
 function host_of(u: string): string {
@@ -178,6 +191,34 @@ function host_of(u: string): string {
     return new URL(u).host;
   } catch {
     return "";
+  }
+}
+
+/** is_web_url: whether u parses as an http or https URL with a host. */
+function is_web_url(u: string): boolean {
+  try {
+    const p = new URL(u);
+    return (p.protocol === "https:" || p.protocol === "http:") && p.host !== "";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * url_warnings names, by number only, the entries of a URL list that are not
+ * web addresses: each would fail on every run, while the status page said ok.
+ */
+function url_warnings(name: string, urls: string[], warnings: string[]): void {
+  const bad: number[] = [];
+  urls.forEach((u, i) => {
+    if (!is_web_url(u)) {
+      bad.push(i + 1);
+    }
+  });
+  if (bad.length === 1) {
+    warnings.push(`${name} entry ${bad[0]} is not an http(s) link; it fails on every run`);
+  } else if (bad.length > 1) {
+    warnings.push(`${name} entries ${bad.join(", ")} are not http(s) links; they fail on every run`);
   }
 }
 
@@ -198,6 +239,7 @@ function numbered(n: number[]): string {
 function feeds_from(env: Env, warnings: string[]): Feed[] {
   const auth = authorization_header(env.CALENDAR_AUTH);
   const urls = list(env.CALENDAR_URL).map(feed_url);
+  url_warnings("CALENDAR_URL", urls, warnings);
   const login_host = host_of(urls[0] ?? "");
   const without: number[] = [];
   const feeds = urls.map((url, i) => {
@@ -270,9 +312,11 @@ export function load_settings(env: Env): Settings {
     warnings.push(`FREEBUSY ${shown(env.FREEBUSY ?? "")} is not auto, on or off; using auto`);
     fb = "auto";
   }
+  const hook_urls = list(env.WEBHOOK_URL);
+  url_warnings("WEBHOOK_URL", hook_urls, warnings);
   return {
     feeds,
-    webhooks: list(env.WEBHOOK_URL).map((url) => ({ url, format })),
+    webhooks: hook_urls.map((url) => ({ url, format })),
     reminder_minutes: minutes,
     timezone: tz,
     skip_free: flag(env.SKIP_FREE, true),
