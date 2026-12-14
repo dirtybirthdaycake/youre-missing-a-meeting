@@ -31,7 +31,7 @@ Cloudflare dashboard under Workers > ymm-reminders > Settings > Variables:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `REMINDER_MINUTES` | `5` | Minutes before the start, comma separated (`10,1`). |
+| `REMINDER_MINUTES` | `5` | Minutes before the start, comma separated (`10,1`); at most 40320 (four weeks). |
 | `TIMEZONE` | `UTC` | Your IANA zone, e.g. `Europe/Berlin`. Used for times in messages, all-day and floating events. |
 | `WEBHOOK_FORMAT` | `ntfy` | `ntfy`, `slack`, `discord` or `json`, with the same payloads as the desktop app. |
 | `SKIP_FREE`, `SKIP_ALL_DAY` | `true` | Skip meetings marked free (invitations you have not answered are kept), and all-day events. Meetings you declined are always skipped when the feed is named after your address, as Google's is. |

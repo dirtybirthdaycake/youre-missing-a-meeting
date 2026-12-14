@@ -22,6 +22,18 @@ export interface RunResult {
   warnings: string[];
 }
 
+/**
+ * sent_ttl is how long a sent mark must live: until the meeting can no
+ * longer be due (its start plus the late window) and a day more, and never
+ * less than sent_ttl_seconds. A fixed three days let a mark for a reminder
+ * set further ahead (REMINDER_MINUTES=10080, a week) expire while the
+ * reminder was still due, so it went out again every three days.
+ */
+export function sent_ttl(m: Meeting, now: number, s: Settings): number {
+  const due_until = m.start + Math.max(1, s.late_window_minutes) * MINUTE + 24 * 60 * MINUTE;
+  return Math.max(sent_ttl_seconds, Math.ceil((due_until - now) / 1000));
+}
+
 function sent_key(key: string, minutes: number): string {
   return `sent:${key}:${minutes}`;
 }
@@ -87,8 +99,9 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
     // Claim before sending so an overlapping run skips it; release the
     // claim if no webhook took the reminder, so the next run retries.
     const keys = [r.minutes_before, ...r.superseded].map((mins) => sent_key(meeting_key(r.meeting), mins));
+    const ttl = sent_ttl(r.meeting, now, s);
     for (const k of keys) {
-      await env.STATE.put(k, "1", { expirationTtl: sent_ttl_seconds });
+      await env.STATE.put(k, "1", { expirationTtl: ttl });
     }
     const ok = await deliver(fetcher, s, (format) => format_reminder(format, r, now, s.timezone), result.errors);
     if (ok) {

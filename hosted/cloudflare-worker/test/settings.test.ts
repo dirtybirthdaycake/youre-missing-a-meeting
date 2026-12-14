@@ -26,7 +26,7 @@ describe("settings", () => {
     const s = settings({
       TIMEZONE: "Mars/Olympus",
       WEBHOOK_FORMAT: "teams",
-      REMINDER_MINUTES: "15, abc, -3, 5",
+      REMINDER_MINUTES: "15, abc, -3, 5, 5x, 40321",
       FREEBUSY: "maybe",
       WEBHOOK_URL: "https://secret.example/hook?token=s3cret",
     });
@@ -34,7 +34,7 @@ describe("settings", () => {
     expect(s.reminder_minutes).toEqual([15, 5]);
     expect(s.warnings).toEqual([
       'WEBHOOK_FORMAT "teams" is not ntfy, slack, discord or json; using ntfy',
-      'REMINDER_MINUTES entries ignored: "abc", "-3"',
+      'REMINDER_MINUTES entries ignored: "abc", "-3", "5x", "40321"',
       'TIMEZONE "Mars/Olympus" is not a known time zone; using UTC',
       'FREEBUSY "maybe" is not auto, on or off; using auto',
     ]);

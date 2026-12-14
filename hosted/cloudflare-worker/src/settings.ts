@@ -137,6 +137,9 @@ function flag(v: string | undefined, fallback: boolean): boolean {
   return ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
 }
 
+/** max_reminder_minutes is the earliest reminder allowed: four weeks. */
+export const max_reminder_minutes = 4 * 7 * 24 * 60;
+
 function int(v: string | undefined, fallback: number): number {
   if (v === undefined || v.trim() === "") {
     return fallback;
@@ -236,8 +239,10 @@ export function load_settings(env: Env): Settings {
   let minutes: number[] = [];
   const dropped: string[] = [];
   for (const e of entries) {
-    const n = Number.parseInt(e, 10);
-    if (Number.isInteger(n) && n >= 0) {
+    // At most four weeks ahead, as MaxReminderMinutes in validate.go: the
+    // schedule is expanded as far ahead as the earliest reminder.
+    const n = /^\d+$/.test(e) ? Number(e) : Number.NaN;
+    if (Number.isInteger(n) && n <= max_reminder_minutes) {
       minutes.push(n);
     } else {
       dropped.push(e);

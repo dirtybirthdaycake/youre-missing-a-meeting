@@ -27,9 +27,14 @@ export async function hash(s: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** horizon_ms is how far ahead the schedule is expanded. */
+/**
+ * horizon_ms is how far ahead the schedule is expanded: far enough for the
+ * change window and for the earliest reminder, or a reminder set further
+ * ahead than two days would only go out once the meeting came that close.
+ */
 export function horizon_ms(s: Settings): number {
-  return Math.max(2 * DAY, s.change_window_hours * HOUR + DAY);
+  const earliest = Math.max(0, ...s.reminder_minutes) * MINUTE;
+  return Math.max(2 * DAY, s.change_window_hours * HOUR + DAY, earliest + DAY);
 }
 
 /** FeedTooLarge marks a body over max_feed_bytes. */

@@ -21,7 +21,7 @@ The first calendar uses the keys below. Calendars 2 to 20 use the same keys with
 |---|---|---|
 | `OUTLOOK_ALERTS_CALENDAR_URL` | required | ICS feed. `https://`, `http://` or `webcal://`. |
 | `OUTLOOK_ALERTS_CALENDAR_NAME` | | Name shown in the tray and in reminders. |
-| `OUTLOOK_ALERTS_REMINDER_MINUTES` | `5` | Minutes before the start, such as `15,5,0`. |
+| `OUTLOOK_ALERTS_REMINDER_MINUTES` | `5` | Minutes before the start, such as `15,5,0`; at most 40320 (four weeks). |
 | `OUTLOOK_ALERTS_SKIP_FREE` | `false` | Skip events marked Free. |
 | `OUTLOOK_ALERTS_SKIP_ALL_DAY` | `false` | Skip all-day events. |
 | `OUTLOOK_ALERTS_CALENDAR_ONLY_ACCEPTED` | `false` | Remind only for meetings you accepted. Declined meetings are never reminded either way. |

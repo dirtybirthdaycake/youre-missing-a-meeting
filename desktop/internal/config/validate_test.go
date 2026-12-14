@@ -273,3 +273,18 @@ func TestValidateAppriseURL(t *testing.T) {
 		}
 	}
 }
+
+// A reminder earlier than four weeks could not fire on time (the engine
+// holds 45 days of meetings), and a huge one overflowed its fire time.
+func TestValidate_ReminderMinutesUpperBound(t *testing.T) {
+	s := valid_settings()
+	s.Calendars[0].ReminderMinutes = []int{MaxReminderMinutes}
+	if errs := Validate(s); len(errs) != 0 {
+		t.Errorf("four weeks: %v, want valid", errs)
+	}
+	s.Calendars[0].ReminderMinutes = []int{5, MaxReminderMinutes + 1}
+	errs := Validate(s)
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "at most") {
+		t.Errorf("past four weeks: %v, want one error", errs)
+	}
+}

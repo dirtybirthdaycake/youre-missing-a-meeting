@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { run_once } from "../src/run";
-import { MINUTE, ics, make_env, vevent } from "./helpers";
+import { horizon_ms } from "../src/feed";
+import { run_once, sent_ttl } from "../src/run";
+import { MINUTE, ics, make_env, meeting, settings, vevent } from "./helpers";
 
 const start = Date.UTC(2026, 2, 2, 10);
 
@@ -132,5 +133,33 @@ describe("run_once", () => {
     other.STATE.data = env.STATE.data;
     const r = await run_once(other, start - 3 * 60 * MINUTE + MINUTE, h.fetcher);
     expect(r.changes).toBe(0);
+  });
+});
+
+describe("sent marks", () => {
+  // A mark that expired while its reminder was still due sent it again: a
+  // week-ahead reminder went out at 7, 4 and 1 days before the meeting.
+  it("live until the meeting can no longer be due", async () => {
+    const env = make_env({ ...vars, REMINDER_MINUTES: "10080" });
+    const h = harness(feed_with([standup]));
+    const now = start - 7 * 24 * 60 * MINUTE;
+    const r = await run_once(env, now, h.fetcher);
+    expect(r.reminders).toBe(1);
+    const ttl = [...env.STATE.ttls.entries()].find(([k]) => k.startsWith("sent:"))?.[1] ?? 0;
+    // Through the start, the late window (10 minutes) and a day of margin.
+    expect(now + ttl * 1000).toBeGreaterThanOrEqual(start + 10 * MINUTE + 24 * 60 * MINUTE);
+  });
+
+  it("keep at least three days for reminders close to the start", () => {
+    const s = settings(vars);
+    const m = meeting({ start });
+    expect(sent_ttl(m, start - 5 * MINUTE, s)).toBe(3 * 24 * 60 * 60);
+  });
+});
+
+describe("horizon", () => {
+  it("reaches the earliest reminder", () => {
+    expect(horizon_ms(settings({ ...vars, REMINDER_MINUTES: "10080" }))).toBe(8 * 24 * 60 * MINUTE);
+    expect(horizon_ms(settings(vars))).toBe(2 * 24 * 60 * MINUTE);
   });
 });

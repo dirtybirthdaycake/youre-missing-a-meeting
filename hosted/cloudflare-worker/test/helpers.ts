@@ -21,9 +21,12 @@ export class FakeKV {
     }
     return v;
   }
-  async put(key: string, value: string): Promise<void> {
+  /** ttls holds the expirationTtl each key was last put with. */
+  ttls = new Map<string, number | undefined>();
+  async put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> {
     this.puts++;
     this.data.set(key, value);
+    this.ttls.set(key, opts?.expirationTtl);
   }
   async delete(key: string): Promise<void> {
     this.data.delete(key);
