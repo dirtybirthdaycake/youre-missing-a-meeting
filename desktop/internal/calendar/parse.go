@@ -177,12 +177,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 			re.end = re.start
 		}
 	} else if dur := ev.GetProperty(propDuration); dur != nil {
-		d, err2 := time.ParseDuration(durationToGo(dur.Value))
-		if err2 == nil {
-			re.end = re.start.Add(d)
-		} else {
-			re.end = re.start
-		}
+		re.end = add_ics_duration(re.start, dur.Value)
 	} else if re.isAllDay {
 		// RFC 5545 3.6.1: an all-day event with neither DTEND nor DURATION
 		// lasts one day. With no end it counted as over at midnight for the
@@ -192,12 +187,20 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 		re.end = re.start
 	}
 
+	// A DTEND before DTSTART is malformed (RFC 5545 3.8.2.2); a meeting that
+	// ends before it starts would count as over before it began.
+	if re.end.Before(re.start) {
+		re.end = re.start
+	}
+
 	if p := ev.GetProperty(ics.ComponentPropertyLocation); p != nil {
 		re.location = p.Value
 		re.joinURL = extractURL(p.Value)
 	}
 	if p := ev.GetProperty(ics.ComponentPropertyUrl); p != nil && re.joinURL == "" {
-		re.joinURL = p.Value
+		// Only an http(s) link: the join link goes into webhook messages
+		// and onto a button.
+		re.joinURL = extractURL(p.Value)
 	}
 	if p := ev.GetProperty(ics.ComponentPropertyDescription); p != nil {
 		re.description = p.Value
@@ -306,7 +309,7 @@ func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *t
 func isDateValue(p *ics.IANAProperty) bool {
 	if vals, ok := p.ICalParameters["VALUE"]; ok {
 		for _, v := range vals {
-			if v == "DATE" {
+			if strings.EqualFold(v, "DATE") { // parameter values ignore case
 				return true
 			}
 		}
@@ -436,7 +439,7 @@ func owner_response(ev *ics.VEvent, owner string) Response {
 		if len(vals) == 0 {
 			return ResponseNeedsAction // RFC 5545's default
 		}
-		return parse_partstat(vals[0])
+		return parse_partstat(strings.Trim(vals[0], `"`))
 	}
 	return ResponseUnknown
 }
@@ -495,8 +498,9 @@ func extractConferenceURL(text string) string {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			continue
 		}
+		hostname := strings.ToLower(u.Hostname()) // host names ignore case
 		for _, host := range conference_hosts {
-			if u.Hostname() == host || strings.HasSuffix(u.Hostname(), "."+host) {
+			if hostname == host || strings.HasSuffix(hostname, "."+host) {
 				return word
 			}
 		}
@@ -504,39 +508,49 @@ func extractConferenceURL(text string) string {
 	return extractURL(text)
 }
 
-// durationToGo converts an iCal DURATION string like P1DT2H30M to a Go
-// duration string.  It is intentionally simple — it handles the common cases
-// Outlook produces. A negative DURATION ("-PT15M") is not supported and
-// yields "0s", so the event ends when it starts. RFC 5545 only allows a
-// negative duration in VALARM triggers, never on a VEVENT.
-func durationToGo(s string) string {
-	// iCal: P[n]DT[n]H[n]M[n]S → Go: [n*24]h[n]h[n]m[n]s
-	s = strings.TrimPrefix(s, "P")
-	var days, hours, mins, secs int
-	tPart := false
+// ics_duration reads an iCal DURATION such as P1DT2H30M or P2W into its
+// days (weeks count as 7) and its clock part. Days are kept apart because
+// RFC 5545 makes them nominal: an event of P1D ends at the same wall-clock
+// time on the next day, which is 23 or 25 hours away across a DST change.
+// A leading "+" is allowed. A negative DURATION ("-PT15M") is not supported
+// and reads as zero, so the event ends when it starts: RFC 5545 only allows
+// one in VALARM triggers, never on a VEVENT. Each number is capped so that
+// no feed can overflow the result.
+func ics_duration(s string) (days int, clock time.Duration) {
+	const max_part = 1_000_000
+	s = strings.TrimPrefix(s, "+")
+	if !strings.HasPrefix(s, "P") {
+		return 0, 0
+	}
+	s = s[1:]
+	var hours, mins, secs int
+	t_part := false
 	i := 0
 	for i < len(s) {
 		if s[i] == 'T' {
-			tPart = true
+			t_part = true
 			i++
 			continue
 		}
 		j := i
+		n := 0
 		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			if n < max_part {
+				n = n*10 + int(s[j]-'0')
+			}
 			j++
 		}
 		if j == i || j >= len(s) {
 			break
 		}
-		n := 0
-		_, _ = fmt.Sscanf(s[i:j], "%d", &n)
+		n = min(n, max_part)
 		switch s[j] {
 		case 'D':
 			days = n
 		case 'H':
 			hours = n
 		case 'M':
-			if tPart {
+			if t_part {
 				mins = n
 			}
 		case 'S':
@@ -546,9 +560,13 @@ func durationToGo(s string) string {
 		}
 		i = j + 1
 	}
-	total := time.Duration(days)*24*time.Hour +
-		time.Duration(hours)*time.Hour +
-		time.Duration(mins)*time.Minute +
-		time.Duration(secs)*time.Second
-	return total.String()
+	clock = time.Duration(hours)*time.Hour + time.Duration(mins)*time.Minute + time.Duration(secs)*time.Second
+	return days, clock
+}
+
+// add_ics_duration returns start moved on by the iCal DURATION s: whole
+// days on the calendar in start's zone, then the clock part.
+func add_ics_duration(start time.Time, s string) time.Time {
+	days, clock := ics_duration(s)
+	return start.AddDate(0, 0, days).Add(clock)
 }

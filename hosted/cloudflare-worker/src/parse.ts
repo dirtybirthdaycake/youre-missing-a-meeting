@@ -609,7 +609,8 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZon
   const description = text(c, "DESCRIPTION");
   let join_url = extract_url(location);
   if (join_url === "") {
-    join_url = text(c, "URL");
+    // Only an http(s) link, as in parse.go: it goes into webhook messages.
+    join_url = extract_url(text(c, "URL"));
   }
   if (join_url === "") {
     join_url = extract_conference_url(description);

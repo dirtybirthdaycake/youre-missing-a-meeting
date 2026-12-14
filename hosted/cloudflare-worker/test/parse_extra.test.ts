@@ -111,3 +111,15 @@ function offset_hours(t: ICAL.Time): number {
   }
   return 6;
 }
+
+describe("URL property", () => {
+  it("is a join link only when it is an http(s) link", () => {
+    const feed = ics([
+      vevent(["UID:js", "SUMMARY:Script", "DTSTART:20240301T100000Z", "URL:javascript:alert(1)"]),
+      vevent(["UID:web", "SUMMARY:Web", "DTSTART:20240302T100000Z", "URL:https://example.com/join"]),
+    ]);
+    const by_uid = new Map(parse_feed(feed, wide).map((m) => [m.uid, m]));
+    expect(by_uid.get("js")?.join_url).toBe("");
+    expect(by_uid.get("web")?.join_url).toBe("https://example.com/join");
+  });
+});

@@ -116,37 +116,64 @@ func TestParseStatus_Tentative(t *testing.T) {
 	}
 }
 
-// ---- durationToGo ----
+// ---- ics_duration ----
 
-func TestDurationToGo(t *testing.T) {
+func TestICSDuration(t *testing.T) {
 	cases := []struct {
-		ical string
-		want time.Duration
+		ical  string
+		days  int
+		clock time.Duration
 	}{
-		{"P1D", 24 * time.Hour},
-		{"PT1H", time.Hour},
-		{"PT30M", 30 * time.Minute},
-		{"P1DT2H30M", 24*time.Hour + 2*time.Hour + 30*time.Minute},
-		{"PT90S", 90 * time.Second},
-		{"P1W", 7 * 24 * time.Hour},
-		{"", 0},
-		{"P5", 0},     // trailing number with no unit → ignored
-		{"PT", 0},     // T with no following number → ignored
-		{"-PT15M", 0}, // negative durations are unsupported and read as zero
+		{"P1D", 1, 0},
+		{"+P1D", 1, 0},
+		{"PT1H", 0, time.Hour},
+		{"PT30M", 0, 30 * time.Minute},
+		{"P1DT2H30M", 1, 2*time.Hour + 30*time.Minute},
+		{"PT90S", 0, 90 * time.Second},
+		{"P1W", 7, 0},
+		{"", 0, 0},
+		{"1H", 0, 0},  // no P
+		{"P5", 0, 0},  // trailing number with no unit: ignored
+		{"PT", 0, 0},  // T with no following number: ignored
+		{"P1M", 0, 0}, // M before T would be months, which DURATION has not
+		{"-PT15M", 0, 0},
+		{"P99999999999999999999D", 1_000_000, 0}, // capped, no overflow
+		{"PT99999999999999999999H", 0, 1_000_000 * time.Hour},
 	}
 	for _, c := range cases {
-		got_str := durationToGo(c.ical)
-		var got time.Duration
-		if got_str != "" {
-			var err error
-			got, err = time.ParseDuration(got_str)
-			if err != nil {
-				t.Errorf("durationToGo(%q) = %q: not parseable: %v", c.ical, got_str, err)
-				continue
-			}
+		days, clock := ics_duration(c.ical)
+		if days != c.days || clock != c.clock {
+			t.Errorf("ics_duration(%q) = %d days %v, want %d days %v", c.ical, days, clock, c.days, c.clock)
 		}
-		if got != c.want {
-			t.Errorf("durationToGo(%q) = %v, want %v", c.ical, got, c.want)
+	}
+}
+
+// A day in a DURATION is a calendar day (RFC 5545 3.3.6): across the spring
+// DST change an all-day event of P1D ends at midnight, not at 1 AM the next
+// day, and a timed one keeps its wall-clock time.
+func TestDuration_DaysAreNominalAcrossDST(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip(err)
+	}
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:allday@test\r\nSUMMARY:All day\r\n" +
+		"DTSTART;VALUE=DATE:20270314\r\nDURATION:P1D\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:timed@test\r\nSUMMARY:Offsite\r\n" +
+		"DTSTART;TZID=America/New_York:20270313T090000\r\nDURATION:P1DT1H\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	from := time.Date(2027, 3, 1, 0, 0, 0, 0, loc)
+	meetings, err := ParseWindow([]byte(feed), 0, loc, from, from.AddDate(0, 1, 0))
+	if err != nil || len(meetings) != 2 {
+		t.Fatalf("parse: %v, %d meetings", err, len(meetings))
+	}
+	want := map[string]time.Time{
+		"allday@test": time.Date(2027, 3, 15, 0, 0, 0, 0, loc),
+		"timed@test":  time.Date(2027, 3, 14, 10, 0, 0, 0, loc),
+	}
+	for _, m := range meetings {
+		if !m.End.Equal(want[m.UID]) {
+			t.Errorf("%s ends %v, want %v", m.UID, m.End, want[m.UID])
 		}
 	}
 }
@@ -292,5 +319,67 @@ func TestParse_DescriptionURL(t *testing.T) {
 	}
 	if meetings[0].JoinURL == "" {
 		t.Error("expected JoinURL from description")
+	}
+}
+
+// A DTEND before DTSTART reads as a meeting that ends when it starts, and
+// VALUE=date is a date whatever its case.
+func TestParse_MalformedEndAndDateCase(t *testing.T) {
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:back@test\r\nSUMMARY:Backwards\r\n" +
+		"DTSTART:20270310T150000Z\r\nDTEND:20270310T140000Z\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:date@test\r\nSUMMARY:Lower case\r\n" +
+		"DTSTART;VALUE=date:20270311\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	from := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	meetings, err := ParseWindow([]byte(feed), 0, time.UTC, from, from.AddDate(0, 1, 0))
+	if err != nil || len(meetings) != 2 {
+		t.Fatalf("parse: %v, %d meetings", err, len(meetings))
+	}
+	for _, m := range meetings {
+		switch m.UID {
+		case "back@test":
+			if !m.End.Equal(m.Start) {
+				t.Errorf("backwards event: start %v, end %v; want end = start", m.Start, m.End)
+			}
+		case "date@test":
+			if !m.IsAllDay {
+				t.Error("VALUE=date event is not all day")
+			}
+		}
+	}
+}
+
+// The URL property becomes the join link only when it is an http(s) link; a
+// conference host in capitals is still recognised; a quoted PARTSTAT on the
+// owner's ATTENDEE line still counts.
+func TestParse_JoinLinkAndQuotedPartstat(t *testing.T) {
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:me@example.com\r\n" +
+		"BEGIN:VEVENT\r\nUID:js@test\r\nSUMMARY:Script\r\n" +
+		"DTSTART:20270310T150000Z\r\nURL:javascript:alert(1)\r\nEND:VEVENT\r\n" +
+		"BEGIN:VEVENT\r\nUID:caps@test\r\nSUMMARY:Caps\r\n" +
+		"DTSTART:20270311T150000Z\r\n" +
+		"DESCRIPTION:Help: https://aka.ms/help Join: https://Teams.Microsoft.com/l/meetup-join/1\r\n" +
+		"ATTENDEE;PARTSTAT=\"DECLINED\":mailto:me@example.com\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	from := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	meetings, err := ParseWindow([]byte(feed), 0, time.UTC, from, from.AddDate(0, 1, 0))
+	if err != nil || len(meetings) != 2 {
+		t.Fatalf("parse: %v, %d meetings", err, len(meetings))
+	}
+	for _, m := range meetings {
+		switch m.UID {
+		case "js@test":
+			if m.JoinURL != "" {
+				t.Errorf("join link %q from a javascript: URL, want none", m.JoinURL)
+			}
+		case "caps@test":
+			if m.JoinURL != "https://Teams.Microsoft.com/l/meetup-join/1" {
+				t.Errorf("join link %q, want the Teams link", m.JoinURL)
+			}
+			if m.Response != ResponseDeclined {
+				t.Errorf("response %v, want declined", m.Response)
+			}
+		}
 	}
 }

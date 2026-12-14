@@ -104,14 +104,15 @@ func FuzzExtractConferenceURL(f *testing.F) {
 	})
 }
 
-// A DURATION reads without a panic, as a length Go can parse.
-func FuzzDurationToGo(f *testing.F) {
-	for _, seed := range []string{"P1DT2H30M", "PT15M", "-PT15M", "P2W", "PT", "P99999999999999999999D", "P1D1D"} {
+// A DURATION reads without a panic, as a length no feed can overflow.
+func FuzzICSDuration(f *testing.F) {
+	for _, seed := range []string{"P1DT2H30M", "PT15M", "-PT15M", "+P1D", "P2W", "PT", "P99999999999999999999D", "P1D1D"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if _, err := time.ParseDuration(durationToGo(s)); err != nil && !strings.Contains(err.Error(), "invalid duration") {
-			t.Fatalf("%q: %v", s, err)
+		days, clock := ics_duration(s)
+		if days < 0 || clock < 0 {
+			t.Fatalf("%q: %d days %v", s, days, clock)
 		}
 	})
 }
