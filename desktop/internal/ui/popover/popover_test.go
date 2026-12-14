@@ -315,6 +315,29 @@ func TestPopover_PauseFlow(t *testing.T) {
 	}
 }
 
+// The pause switch survives the rebuild its own tap causes, so its knob
+// slides instead of the panel swapping in a switch already in the new state.
+func TestPopover_PauseSwitchKeptAcrossRebuilds(t *testing.T) {
+	h := new_harness(t, sample_meetings(), two_cals)
+	sw := find[*w.Switch](h)[0]
+	before := h.p.rebuilds
+	sw.Tapped(nil)
+	if h.p.rebuilds == before {
+		t.Fatal("pausing should rebuild the panel")
+	}
+	if got := find[*w.Switch](h)[0]; got != sw {
+		t.Error("rebuild replaced the pause switch")
+	}
+	if !sw.On {
+		t.Error("switch should stay on while paused")
+	}
+	h.src.until = time.Time{}
+	h.p.Update()
+	if sw.On {
+		t.Error("a pause that ended should turn the kept switch off")
+	}
+}
+
 func TestPopover_MutePills(t *testing.T) {
 	h := new_harness(t, sample_meetings(), two_cals)
 	h.src.muted[1] = true
