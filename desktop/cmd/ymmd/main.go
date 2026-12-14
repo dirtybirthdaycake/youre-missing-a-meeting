@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -43,6 +44,16 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	listen := fs.String("listen", "", "serve /healthz and /next on this address, e.g. 127.0.0.1:8080 (off by default). The endpoints have no authentication and /next returns meeting titles and join links: do not expose them beyond a trusted network, or put them behind a reverse proxy with auth")
 	show_version := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
+		// -h and --help are a request, not a mistake.
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	// "ymmd settings.env" would otherwise run with no settings file and
+	// fail later with a confusing validation error.
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "ymmd: unexpected argument %q (use --config to name a settings file)\n", fs.Arg(0))
 		return 2
 	}
 	if *show_version {

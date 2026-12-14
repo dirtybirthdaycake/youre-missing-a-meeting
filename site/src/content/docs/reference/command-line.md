@@ -23,4 +23,4 @@ The [headless service](/guides/headless/).
 | `--listen <addr>` | Serve `/healthz` and `/next` on this address, such as `127.0.0.1:8080`. Off by default. The endpoints have no authentication. |
 | `--version` | Print the version and exit. |
 
-`ymmd` stops cleanly on `SIGINT` and `SIGTERM`. It exits with status 2 for bad flags and 1 for any other error, such as settings that fail validation.
+`ymmd` stops cleanly on `SIGINT` and `SIGTERM`. It exits with status 2 for a bad flag or a stray argument (name a settings file with `--config`), 0 for `--help`, and 1 for any other error, such as settings that fail validation.
