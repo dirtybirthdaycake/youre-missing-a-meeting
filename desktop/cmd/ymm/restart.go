@@ -14,10 +14,13 @@ import (
 const engine_restart_delay = 2 * time.Second
 
 // engine_settings_changed reports whether old and next differ in anything
-// the engine uses. Start at login is applied by the app, not the engine.
+// the engine uses. Start at login and reopen if closed are applied by the
+// app, not the engine.
 func engine_settings_changed(old, next config.Settings) bool {
 	old.StartAtLogin = false
 	next.StartAtLogin = false
+	old.ReopenIfClosed = false
+	next.ReopenIfClosed = false
 	old.AutoDownloadUpdates = false
 	next.AutoDownloadUpdates = false
 	return !reflect.DeepEqual(old, next)

@@ -12,11 +12,22 @@ import (
 // can each run their own copy.
 const instance_mutex_name = `Local\com.dirtybirthdaycake.ymm.instance`
 
-// mutex_name is the mutex Acquire uses; tests give it a name of their own.
-var mutex_name = instance_mutex_name
+const supervisor_mutex_name_default = `Local\com.dirtybirthdaycake.ymm.supervisor`
 
-func acquire(_ string) (func(), error) {
-	name, err := windows.UTF16PtrFromString(mutex_name)
+// mutex_name is the mutex Acquire uses and supervisor_mutex_name the one
+// AcquireSupervisor uses; tests give them names of their own.
+var mutex_name = instance_mutex_name
+var supervisor_mutex_name = supervisor_mutex_name_default
+
+func mutex_for(kind lock_kind) string {
+	if kind == supervisor_lock {
+		return supervisor_mutex_name
+	}
+	return mutex_name
+}
+
+func acquire(_ string, kind lock_kind) (func(), error) {
+	name, err := windows.UTF16PtrFromString(mutex_for(kind))
 	if err != nil {
 		return nil, err
 	}

@@ -457,6 +457,10 @@ func TestGeneralPane(t *testing.T) {
 	if !s.cfg.StartAtLogin {
 		t.Error("login switch")
 	}
+	switch_after(root, "Reopen if closed").Tapped(nil)
+	if !s.cfg.ReopenIfClosed {
+		t.Error("reopen switch")
+	}
 
 	tz := of_type[*widget.SelectEntry](root)[0]
 	tz.SetText("Mars/Olympus")
