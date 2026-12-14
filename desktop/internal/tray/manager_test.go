@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -318,12 +319,38 @@ func TestManager_IconFollowsState(t *testing.T) {
 	}
 }
 
+// url_recorder is an app that records the links it is asked to open.
+type url_recorder struct {
+	fyne.App
+	opened chan string
+}
+
+func (a *url_recorder) OpenURL(u *url.URL) error {
+	a.opened <- u.String()
+	return nil
+}
+
+// Only http(s) links from a feed reach the OS; others are dropped.
 func TestOpenURL_RejectsOtherSchemes(t *testing.T) {
-	a := test.NewApp()
+	a := &url_recorder{App: test.NewApp(), opened: make(chan string, 4)}
 	defer a.Quit()
 	open_url(a, "file:///etc/passwd")
 	open_url(a, "://bad")
+	open_url(a, "javascript:alert(1)")
 	open_url(a, "https://example.com")
+	select {
+	case got := <-a.opened:
+		if got != "https://example.com" {
+			t.Errorf("opened %q, want only https://example.com", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the https link was not opened")
+	}
+	select {
+	case got := <-a.opened:
+		t.Errorf("also opened %q", got)
+	case <-time.After(50 * time.Millisecond):
+	}
 }
 
 func TestManager_MenuRebuiltOnlyWhenPauseChanges(t *testing.T) {
