@@ -90,3 +90,24 @@ func TestWebhookEditor_WarnsCredentialsOverHTTP(t *testing.T) {
 		t.Error("the warning blocked saving")
 	}
 }
+
+// TestWebhookEditor_ShowsBadHeader checks a header the HTTP client would
+// refuse is named under the URL as it is typed, and cleared once fixed.
+func TestWebhookEditor_ShowsBadHeader(t *testing.T) {
+	sync_seams(t)
+	cfg := sample_settings()
+	cfg.Webhooks[0].Headers = map[string]string{"X-Team": "core"}
+	s := new_test_state(t, cfg, func(config.Settings) error { return nil })
+	s.open_hooks[0] = true
+	root := shown(t, s, pane_webhooks)
+
+	headers := entry_placeholder(root, "X-Team: platform")
+	headers.SetText("X Team: core")
+	if !strings.Contains(texts(root), `Header name "X Team"`) {
+		t.Errorf("bad header name not shown: %s", texts(root))
+	}
+	headers.SetText("X-Team: core")
+	if strings.Contains(texts(root), "Header name") {
+		t.Errorf("fixed header still flagged: %s", texts(root))
+	}
+}

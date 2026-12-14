@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -77,4 +78,49 @@ func plainHTTP(raw string) (*url.URL, bool) {
 		return nil, false
 	}
 	return u, true
+}
+
+// WebhookHeaderProblem describes the first custom header, in name order, that
+// Go's HTTP client refuses to send ("invalid header field name"), or returns
+// "". Such a header fails every reminder to that webhook, so the settings
+// window shows it as soon as it is typed. It is not a Validate error: one
+// webhook's header should not stop reminders from everything else.
+func WebhookHeaderProblem(h map[string]string) string {
+	names := make([]string, 0, len(h))
+	for name := range h {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if !is_header_token(name) {
+			return fmt.Sprintf("Header name %q can only use letters, digits and - (no spaces).", name)
+		}
+		if strings.ContainsFunc(h[name], is_header_ctl) {
+			return fmt.Sprintf("The value of header %q contains a control character.", name)
+		}
+	}
+	return ""
+}
+
+// is_header_token reports whether s is an RFC 9110 token, the only form of
+// header name the HTTP client sends.
+func is_header_token(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("!#$%&'*+-.^_`|~", r):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// is_header_ctl reports the control characters a header value cannot hold;
+// a horizontal tab is allowed.
+func is_header_ctl(r rune) bool {
+	return (r < 0x20 && r != '\t') || r == 0x7f
 }
