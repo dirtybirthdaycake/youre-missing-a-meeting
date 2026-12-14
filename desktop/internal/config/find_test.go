@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -357,4 +358,44 @@ func hasSuffix(s, suffix string) bool {
 		return false
 	}
 	return s[len(s)-len(suffix):] == suffix
+}
+
+// Each platform keeps its settings where its conventions put them, and a
+// missing home directory is an error rather than a folder in the working
+// directory.
+func TestSettingsDirFor(t *testing.T) {
+	env := func(vars map[string]string) func(string) string {
+		return func(k string) string { return vars[k] }
+	}
+	home := func() (string, error) { return filepath.Join("h", "me"), nil }
+	no_home := func() (string, error) { return "", errors.New("no home") }
+
+	cases := []struct {
+		name   string
+		goos   string
+		vars   map[string]string
+		home   func() (string, error)
+		want   string
+		failed bool
+	}{
+		{"windows appdata", "windows", map[string]string{"APPDATA": "ad"}, home, filepath.Join("ad", appName), false},
+		{"windows no appdata", "windows", nil, home, filepath.Join("h", "me", appName), false},
+		{"darwin", "darwin", nil, home, filepath.Join("h", "me", "Library", "Application Support", appName), false},
+		{"darwin no home", "darwin", nil, no_home, "", true},
+		{"linux xdg", "linux", map[string]string{"XDG_CONFIG_HOME": "x"}, no_home, filepath.Join("x", appName), false},
+		{"linux home", "linux", nil, home, filepath.Join("h", "me", ".config", appName), false},
+		{"linux no home", "freebsd", nil, no_home, "", true},
+	}
+	for _, c := range cases {
+		got, err := settings_dir_for(c.goos, env(c.vars), c.home)
+		if c.failed {
+			if err == nil {
+				t.Errorf("%s: got %q, want an error", c.name, got)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Errorf("%s: got %q, %v; want %q", c.name, got, err, c.want)
+		}
+	}
 }

@@ -3,20 +3,31 @@
 package singleinstance
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
 // Local\ scopes the mutex to the login session, so two users on one machine
 // can each run their own copy.
 const instance_mutex_name = `Local\com.dirtybirthdaycake.ymm.instance`
 
-// mutex_name is the mutex Acquire uses; tests give it a name of their own.
+// mutex_name is the mutex for the default state directory, the one the
+// installer looks for; tests give it a name of their own.
 var mutex_name = instance_mutex_name
 
-func acquire(_ string) (func(), error) {
-	name, err := windows.UTF16PtrFromString(mutex_name)
+// default_state_dir is the state directory the desktop app always uses. A
+// variable so tests can point it elsewhere.
+var default_state_dir = config.StateDir
+
+func acquire(dir string) (func(), error) {
+	name, err := windows.UTF16PtrFromString(mutex_name_for(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -32,4 +43,36 @@ func acquire(_ string) (func(), error) {
 		return nil, err
 	}
 	return func() { _ = windows.CloseHandle(handle) }, nil
+}
+
+// mutex_name_for names the mutex that guards dir. The default state
+// directory keeps the plain name the installer checks for. Any other
+// directory, such as ymmd's --state-dir, gets a name of its own, so a
+// headless instance with its own state does not stop the tray app from
+// starting, nor the other way round, while two instances that share a
+// directory (and would each send every reminder) still exclude each other.
+func mutex_name_for(dir string) string {
+	key := dir_key(dir)
+	if key == "" {
+		return mutex_name
+	}
+	if def, err := default_state_dir(); err == nil && dir_key(def) == key {
+		return mutex_name
+	}
+	sum := sha256.Sum256([]byte(key))
+	// A mutex name may not hold a backslash past the Local\ prefix, so the
+	// directory goes in as a hash.
+	return mutex_name + "." + hex.EncodeToString(sum[:8])
+}
+
+// dir_key is dir in the form two spellings of the same folder share:
+// absolute, cleaned and, as Windows paths ignore case, lower case.
+func dir_key(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return strings.ToLower(filepath.Clean(dir))
 }

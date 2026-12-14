@@ -329,3 +329,27 @@ func TestSend_CallersDeadlineIsReportedAsSuch(t *testing.T) {
 		t.Errorf("err = %v, want the caller's deadline without Send's giving-up message", err)
 	}
 }
+
+// Retry-After may be seconds or an HTTP date (RFC 9110); only the seconds
+// form used to be read, so a server that sent a date got the plain backoff.
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		in   string
+		want time.Duration
+	}{
+		{"", 0},
+		{"0", 0},
+		{" 7 ", 7 * time.Second},
+		{"-3", 0},
+		{"soon", 0},
+		{now.Add(20 * time.Second).Format(http.TimeFormat), 20 * time.Second},
+		{now.Add(-time.Minute).Format(http.TimeFormat), 0},
+		{now.Add(90 * time.Second).Format(time.RFC850), 90 * time.Second},
+	}
+	for _, c := range cases {
+		if got := parse_retry_after(c.in, now); got != c.want {
+			t.Errorf("parse_retry_after(%q) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
