@@ -2,10 +2,15 @@ package webhook
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -351,5 +356,65 @@ func TestParseRetryAfter(t *testing.T) {
 		if got := parse_retry_after(c.in, now); got != c.want {
 			t.Errorf("parse_retry_after(%q) = %v, want %v", c.in, got, c.want)
 		}
+	}
+}
+
+// Transport failures that can pass (a closed or refused connection, a
+// timeout) are retried; a cancelled send and errors that are not network
+// failures are not.
+func TestIsTransientNetworkError(t *testing.T) {
+	timeout := &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"url error around nil", &url.Error{Op: "Post", URL: "u", Err: nil}, false},
+		{"cancelled", context.Canceled, false},
+		{"cancelled in url error", &url.Error{Op: "Post", URL: "u", Err: context.Canceled}, false},
+		{"eof", io.EOF, true},
+		{"unexpected eof", fmt.Errorf("read: %w", io.ErrUnexpectedEOF), true},
+		{"idle close", errors.New("http: server closed idle connection"), true},
+		{"net error", timeout, true},
+		{"net error in url error", &url.Error{Op: "Post", URL: "u", Err: timeout}, true},
+		{"plain error", errors.New("unsupported protocol scheme"), false},
+	}
+	for _, c := range cases {
+		if got := isTransientNetworkError(c.err); got != c.want {
+			t.Errorf("%s: isTransientNetworkError = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// The test message for each format is a body that format's service accepts.
+func TestSendTest_ShapesEachFormat(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		bodies = append(bodies, m)
+	}))
+	defer srv.Close()
+	for _, f := range []config.WebhookFormat{config.FormatSlack, config.FormatNtfy, config.FormatJSON} {
+		u := srv.URL
+		if f == config.FormatNtfy {
+			u += "/topic"
+		}
+		if err := SendTest(context.Background(), config.WebhookConfig{URL: u, Format: f}); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+	}
+	if len(bodies) != 3 {
+		t.Fatalf("got %d bodies, want 3", len(bodies))
+	}
+	if bodies[0]["text"] == nil {
+		t.Errorf("slack body %v has no text", bodies[0])
+	}
+	if bodies[1]["topic"] != "topic" || bodies[1]["message"] == nil {
+		t.Errorf("ntfy body %v lacks topic or message", bodies[1])
+	}
+	if bodies[2]["test"] != true {
+		t.Errorf("json body %v is not marked as a test", bodies[2])
 	}
 }
