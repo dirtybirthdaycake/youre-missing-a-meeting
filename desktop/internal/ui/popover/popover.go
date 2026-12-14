@@ -103,6 +103,9 @@ type Popover struct {
 	// paused_drawn is whether the panel was last built as paused, so Tick
 	// notices a timed pause running out.
 	paused_drawn bool
+	// pause_switch is kept across rebuilds, so a tap on it slides the knob
+	// instead of swapping in a new switch already in the new state.
+	pause_switch *w.Switch
 	// last_sig is the signature of what the panel last showed; see
 	// UpdateIfChanged.
 	last_sig string
@@ -522,16 +525,19 @@ func (p *Popover) build_status() fyne.CanvasObject {
 
 func (p *Popover) build_footer(cals []config.CalendarConfig) fyne.CanvasObject {
 	paused := p.paused()
-	sw := w.NewSwitch(paused, nil)
-	sw.Alert = true
-	sw.OnChanged = func(on bool) {
-		if on {
-			p.apply_pause(p.choice)
-		} else {
-			p.opts.Source.Resume()
-		}
-		p.Update()
+	if p.pause_switch == nil {
+		p.pause_switch = w.NewSwitch(paused, func(on bool) {
+			if on {
+				p.apply_pause(p.choice)
+			} else {
+				p.opts.Source.Resume()
+			}
+			p.Update()
+		})
+		p.pause_switch.Alert = true
 	}
+	sw := p.pause_switch
+	sw.SetOn(paused)
 	title := w.NewText("Pause alerts")
 	sub := w.NewStyledText("Desktop and webhooks", theme.TextCaption, theme.ColorFg3)
 	pause_row := w.NewHStack(10, w.Grow(w.NewVStack(0, title, sub)), sw)
