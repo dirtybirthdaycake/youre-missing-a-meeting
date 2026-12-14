@@ -208,7 +208,9 @@ func webhook_url_problem(raw string) string {
 	if raw == "" {
 		return "Paste the URL the service gave you."
 	}
-	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
+	// Schemes ignore case, as in config.Validate.
+	lower := strings.ToLower(raw)
+	if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") {
 		return "Webhook URLs start with https://."
 	}
 	if u, err := url.Parse(raw); err != nil || u.Host == "" {

@@ -664,7 +664,8 @@ func TestWebhooksPane(t *testing.T) {
 	}
 	of_type[*w.ExpandableRow](s.pane_host)[0].OnToggle(false)
 	if webhook_url_problem("") == "" || webhook_url_problem("https://x") != "" ||
-		webhook_url_problem("https://") == "" || webhook_url_problem("https:///path") == "" {
+		webhook_url_problem("https://") == "" || webhook_url_problem("https:///path") == "" ||
+		webhook_url_problem("HTTPS://hooks.example/x") != "" {
 		t.Error("webhook_url_problem")
 	}
 }
