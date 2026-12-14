@@ -141,20 +141,33 @@ func join_label(raw string) string {
 		return "Join"
 	}
 	host := strings.ToLower(u.Hostname())
+	// The link comes from an invitation anyone can send: only the service's
+	// own domains earn its name, not lookalikes such as evilzoom.us or
+	// teams.microsoft.example.com.
 	switch {
-	case strings.HasSuffix(host, "zoom.us") || strings.HasSuffix(host, "zoom.com"):
+	case on_domain(host, "zoom.us", "zoom.com"):
 		return "Join Zoom"
-	case strings.Contains(host, "teams.microsoft") || strings.Contains(host, "teams.live"):
+	case on_domain(host, "teams.microsoft.com", "teams.live.com", "teams.microsoft.us"):
 		return "Join Teams"
 	case host == "meet.google.com":
 		return "Join Meet"
-	case strings.HasSuffix(host, "webex.com"):
+	case on_domain(host, "webex.com"):
 		return "Join Webex"
 	}
 	return "Join"
 }
 
 // pause_text is the paused banner text.
+// on_domain reports whether host is one of domains or a subdomain of one.
+func on_domain(host string, domains ...string) bool {
+	for _, d := range domains {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
 func pause_text(until time.Time, forever bool, now time.Time) string {
 	if forever {
 		return "Alerts paused until you resume"

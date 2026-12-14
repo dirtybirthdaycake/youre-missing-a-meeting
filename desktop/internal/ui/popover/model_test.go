@@ -136,6 +136,13 @@ func TestJoinLabel(t *testing.T) {
 		"https://acme.webex.com/meet/x":               "Join Webex",
 		"https://example.com/room":                    "Join",
 		"::bad":                                       "Join",
+		"https://teams.live.com/meet/1":               "Join Teams",
+		"https://ZOOM.US/j/1":                         "Join Zoom",
+		// Lookalike domains from an invitation do not get a service's name.
+		"https://evilzoom.us/j/1":                 "Join",
+		"https://teams.microsoft.example.com/l/x": "Join",
+		"https://meet.google.com.example.net/abc": "Join",
+		"https://notwebex.com/meet/x":             "Join",
 	}
 	for in, want := range cases {
 		if got := join_label(in); got != want {
