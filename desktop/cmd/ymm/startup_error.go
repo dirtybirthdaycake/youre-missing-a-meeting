@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/assets"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/supervisor"
 	uitheme "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 )
 
@@ -71,16 +72,17 @@ func (f startup_failure) log_line() string {
 	return fmt.Sprintf("start-up failed: could not %s %s: %v", f.what, f.path, f.err)
 }
 
-// fail_startup logs f, shows it in a window and exits with status 1. The
-// Windows build has no console, so without the window the app would just
-// never appear. release runs before exiting, since os.Exit skips defers.
+// fail_startup logs f, shows it in a window and exits with
+// supervisor.ExitDoNotRestart: the user has seen why, and starting again
+// would only show the same window. The Windows build has no console, so
+// without the window the app would just never appear. release runs before exiting, since os.Exit skips defers.
 func fail_startup(f startup_failure, release func()) {
 	log.Print(f.log_line())
 	show_startup_failure(f, startup_error_timeout())
 	if release != nil {
 		release()
 	}
-	os.Exit(1)
+	os.Exit(supervisor.ExitDoNotRestart)
 }
 
 // startup_error_timeout reads startup_error_timeout_env; zero means wait for

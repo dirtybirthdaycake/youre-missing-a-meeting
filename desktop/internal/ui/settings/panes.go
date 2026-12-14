@@ -135,6 +135,13 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 		s.cfg.StartAtLogin = v
 		s.changed()
 	}))
+	// The app reads this once, as it starts, to decide whether to run under
+	// a supervisor; the subtitle says so.
+	reopen := w.NewListRow("Reopen if closed", "If it crashes or is ended from outside. Applies on next start",
+		w.NewSwitch(s.cfg.ReopenIfClosed, func(v bool) {
+			s.cfg.ReopenIfClosed = v
+			s.changed()
+		}))
 
 	tz_error := w.NewCaption(theme.ColorAlert)
 	tz := widget.NewSelectEntry(append([]string{system_zone_label}, common_zones...))
@@ -182,7 +189,7 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 		parts = append(parts, bar)
 	}
 	parts = append(parts,
-		w.NewListGroup(login, zone, interval),
+		w.NewListGroup(login, reopen, zone, interval),
 		tz_error, interval_error,
 		w.NewListGroup(file),
 	)

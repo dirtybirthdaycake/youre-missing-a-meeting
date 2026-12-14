@@ -10,13 +10,21 @@ import (
 )
 
 const lock_file_name = "ymm.lock"
+const supervisor_lock_file_name = "ymm-supervisor.lock"
 
-func acquire(dir string) (func(), error) {
+func lock_file(kind lock_kind) string {
+	if kind == supervisor_lock {
+		return supervisor_lock_file_name
+	}
+	return lock_file_name
+}
+
+func acquire(dir string, kind lock_kind) (func(), error) {
 	if dir == "" {
 		return nil, errors.New("no lock directory")
 	}
 	// O_NOFOLLOW: never open (or create) through a symlink planted at the path.
-	f, err := os.OpenFile(filepath.Join(dir, lock_file_name), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(filepath.Join(dir, lock_file(kind)), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

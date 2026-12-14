@@ -416,6 +416,7 @@ func settingsFromEnv(ef *EnvFile) Settings {
 		s.AutoCheckUpdates = parseBool(v)
 	}
 	s.AutoDownloadUpdates = parseBool(ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD"))
+	s.ReopenIfClosed = parseBool(ef.get("OUTLOOK_ALERTS_REOPEN_IF_CLOSED"))
 	return s
 }
 
@@ -526,6 +527,7 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	}
 	setOrDelete("OUTLOOK_ALERTS_UPDATE_CHECK", update_check)
 	setOrDelete("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD", format_optional_bool(s.AutoDownloadUpdates))
+	setOrDelete("OUTLOOK_ALERTS_REOPEN_IF_CLOSED", format_optional_bool(s.ReopenIfClosed))
 }
 
 // ---- parse helpers ----
