@@ -18,16 +18,29 @@ import (
 // can each run their own copy.
 const instance_mutex_name = `Local\com.dirtybirthdaycake.ymm.instance`
 
-// mutex_name is the mutex for the default state directory, the one the
-// installer looks for; tests give it a name of their own.
+const supervisor_mutex_name_default = `Local\com.dirtybirthdaycake.ymm.supervisor`
+
+// mutex_name is the instance mutex for the default state directory, the one
+// the installer looks for, and supervisor_mutex_name the one
+// AcquireSupervisor uses; tests give them names of their own.
 var mutex_name = instance_mutex_name
+var supervisor_mutex_name = supervisor_mutex_name_default
 
 // default_state_dir is the state directory the desktop app always uses. A
 // variable so tests can point it elsewhere.
 var default_state_dir = config.StateDir
 
-func acquire(dir string) (func(), error) {
-	name, err := windows.UTF16PtrFromString(mutex_name_for(dir))
+// mutex_for is the mutex a lock of kind takes for dir. The instance lock
+// follows the state directory; the supervisor lock is one per session.
+func mutex_for(dir string, kind lock_kind) string {
+	if kind == supervisor_lock {
+		return supervisor_mutex_name
+	}
+	return mutex_name_for(dir)
+}
+
+func acquire(dir string, kind lock_kind) (func(), error) {
+	name, err := windows.UTF16PtrFromString(mutex_for(dir, kind))
 	if err != nil {
 		return nil, err
 	}

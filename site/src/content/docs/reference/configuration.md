@@ -74,6 +74,7 @@ See [Webhooks](/guides/webhooks/).
 | `OUTLOOK_ALERTS_TIMEZONE` | system zone | IANA zone name, such as `America/New_York`, for display and for all-day and floating events. |
 | `OUTLOOK_ALERTS_CHECK_INTERVAL` | `60` | Seconds between feed fetches, 10 to 3600. |
 | `OUTLOOK_ALERTS_START_AT_LOGIN` | `false` | Start the app when you log in. |
+| `OUTLOOK_ALERTS_REOPEN_IF_CLOSED` | `false` | Start the app again if it crashes or is ended from Task Manager or Activity Monitor. Quit from the tray is respected. Takes effect the next time the app starts. Ignored by `ymmd`. |
 | `OUTLOOK_ALERTS_UPDATE_CHECK` | `true` | Check for updates daily. Only `false` is written. |
 | `OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD` | `false` | Download updates in the background. Installing still asks. |
 

@@ -26,6 +26,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/logfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/notify_text"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/supervisor"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/tray"
 	uisettings "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/settings"
 	uitheme "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
@@ -45,6 +46,12 @@ func main() {
 		return
 	}
 
+	// With "Reopen if closed" on, this process watches the app and starts
+	// it again after a crash; the app runs as its child.
+	if maybe_supervise(default_supervise_env(*env_flag)) {
+		return
+	}
+
 	state_dir, err := config.StateDir()
 	if err != nil {
 		fail_startup(startup_failure{what: "find the settings folder", err: err}, nil)
@@ -61,7 +68,8 @@ func main() {
 	switch {
 	case errors.Is(err, singleinstance.ErrAlreadyRunning):
 		log.Print("another instance is already running; exiting")
-		os.Exit(1)
+		// A supervisor must not start this copy again and again.
+		os.Exit(supervisor.ExitDoNotRestart)
 	case err != nil:
 		// A broken lock must not keep the app from starting.
 		log.Printf("single-instance lock unavailable: %v", err)

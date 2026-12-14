@@ -86,6 +86,10 @@ type Settings struct {
 	// AutoDownloadUpdates downloads a found update in the background and
 	// then asks before installing it; default off.
 	AutoDownloadUpdates bool
+	// ReopenIfClosed starts the app again when it crashes or is ended from
+	// outside (Task Manager, Activity Monitor, kill). Quit from the tray is
+	// respected. Applied by the app at start-up, not the engine.
+	ReopenIfClosed bool
 }
 
 // DefaultChangeWindowHours is used when ChangeWindowHours is not set.

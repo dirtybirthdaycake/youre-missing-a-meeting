@@ -14,11 +14,14 @@ import (
 const engine_restart_delay = 2 * time.Second
 
 // engine_settings_changed reports whether old and next differ in anything
-// the engine uses. Start at login and the update settings are applied by
-// the app, not the engine; a restart for them would refetch every feed.
+// the engine uses. Start at login, reopen if closed and the update settings
+// are applied by the app, not the engine; a restart for them would refetch
+// every feed.
 func engine_settings_changed(old, next config.Settings) bool {
 	old.StartAtLogin = false
 	next.StartAtLogin = false
+	old.ReopenIfClosed = false
+	next.ReopenIfClosed = false
 	old.AutoCheckUpdates = false
 	next.AutoCheckUpdates = false
 	old.AutoDownloadUpdates = false

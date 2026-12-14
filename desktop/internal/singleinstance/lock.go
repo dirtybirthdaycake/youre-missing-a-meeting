@@ -22,5 +22,21 @@ var ErrAlreadyRunning = errors.New("ymm is already running")
 // localhost TCP port instead, which wrongly reported "already running" on
 // machines where that port was reserved or taken by unrelated software.
 func Acquire(dir string) (func(), error) {
-	return acquire(dir)
+	return acquire(dir, instance_lock)
 }
+
+// AcquireSupervisor takes the per-user lock of the process that reopens the
+// app after it closes unexpectedly, so that two such processes never start
+// two copies. It works like Acquire, with a lock of its own: the app itself
+// still takes the instance lock.
+func AcquireSupervisor(dir string) (func(), error) {
+	return acquire(dir, supervisor_lock)
+}
+
+// lock_kind names one of the locks this package takes.
+type lock_kind int
+
+const (
+	instance_lock lock_kind = iota
+	supervisor_lock
+)
