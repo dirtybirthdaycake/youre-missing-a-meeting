@@ -33,7 +33,7 @@ The plain variables are in `wrangler.toml`. Change them in the Cloudflare dashbo
 | `SKIP_FREE`, `SKIP_ALL_DAY` | `true` | Skip meetings marked free (unanswered invitations are kept), and all-day events. Declined meetings are always skipped when the feed is named after your address, as Google's is. |
 | `FREEBUSY` | `auto` | Free/busy-only feeds become "Busy block on ..." reminders (`on`, `off`). |
 | `CHANGE_ALERTS` | `false` | Alert when meetings in the next `CHANGE_WINDOW_HOURS` are added, moved or cancelled. |
-| `CHANGE_WINDOW_HOURS` | `24` | How far ahead change alerts look. |
+| `CHANGE_WINDOW_HOURS` | `24` | How far ahead change alerts look, at most 672 (four weeks). |
 | `FETCH_INTERVAL_MINUTES` | `5` | How often the feed is fetched when no reminder is near. |
 
 ## Deploy from the command line

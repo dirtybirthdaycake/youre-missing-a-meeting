@@ -40,7 +40,9 @@ func (e *Engine) change_window() time.Duration {
 	if hours <= 0 {
 		hours = config.DefaultChangeWindowHours
 	}
-	return time.Duration(hours) * time.Hour
+	// The engine holds keep_ahead of meetings, so a wider window sees no
+	// more; capping it also keeps a huge setting from overflowing.
+	return time.Duration(min(hours, int(keep_ahead/time.Hour))) * time.Hour
 }
 
 // compare_calendar updates calendar idx's snapshot from a successful fetch

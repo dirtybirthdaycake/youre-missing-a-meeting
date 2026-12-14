@@ -131,3 +131,11 @@ describe("settings", () => {
     expect(match_id({ ...m, occurrence: "20260101T000000Z" })).toBe("u|20260101T000000Z");
   });
 });
+
+describe("CHANGE_WINDOW_HOURS", () => {
+  it("is capped at four weeks, which bounds how far ahead feeds are expanded", () => {
+    expect(settings({ CHANGE_WINDOW_HOURS: "100000" }).change_window_hours).toBe(672);
+    expect(settings({ CHANGE_WINDOW_HOURS: "48" }).change_window_hours).toBe(48);
+    expect(settings({ CHANGE_WINDOW_HOURS: "0" }).change_window_hours).toBe(1);
+  });
+});

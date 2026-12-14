@@ -137,6 +137,9 @@ function flag(v: string | undefined, fallback: boolean): boolean {
   return ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
 }
 
+/** max_change_window_hours caps CHANGE_WINDOW_HOURS: four weeks. */
+export const max_change_window_hours = 4 * 7 * 24;
+
 /** max_reminder_minutes is the earliest reminder allowed: four weeks. */
 export const max_reminder_minutes = 4 * 7 * 24 * 60;
 
@@ -281,7 +284,9 @@ export function load_settings(env: Env): Settings {
     free_busy_first_only: flag(env.FREEBUSY_FIRST_ONLY, false),
     calendar_name: (env.CALENDAR_NAME ?? "").trim(),
     change_alerts: flag(env.CHANGE_ALERTS, false),
-    change_window_hours: Math.max(1, int(env.CHANGE_WINDOW_HOURS, 24)),
+    // At most four weeks: the schedule is expanded this far ahead on every
+    // fetch, and a year would cost far more CPU than a Worker gets.
+    change_window_hours: Math.min(max_change_window_hours, Math.max(1, int(env.CHANGE_WINDOW_HOURS, 24))),
     change_alert_details: flag(env.CHANGE_ALERT_DETAILS, false),
     warnings,
   };

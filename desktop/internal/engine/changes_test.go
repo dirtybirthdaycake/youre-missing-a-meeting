@@ -271,3 +271,20 @@ func TestSnapshots_UnwritableDirLogsOnly(t *testing.T) {
 		t.Error("a failed write must not be remembered as saved")
 	}
 }
+
+// The change window defaults to a day and never reaches past the meetings
+// the engine holds; a huge setting used to overflow.
+func TestChangeWindow_Bounds(t *testing.T) {
+	cases := map[int]time.Duration{
+		0:       24 * time.Hour,
+		48:      48 * time.Hour,
+		100000:  keep_ahead,
+		1 << 40: keep_ahead,
+	}
+	for hours, want := range cases {
+		e := &Engine{settings: config.Settings{ChangeWindowHours: hours}}
+		if got := e.change_window(); got != want {
+			t.Errorf("ChangeWindowHours %d: window %v, want %v", hours, got, want)
+		}
+	}
+}
