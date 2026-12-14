@@ -121,6 +121,7 @@ func TestSnooze_PersistsToFile(t *testing.T) {
 	snooze_file := filepath.Join(dir, "snooze.json")
 	e := New(test_settings(), test_state(t), nil, snooze_file)
 	e.Snooze("uid-persist", 10*time.Minute)
+	e.wait_for_saves()
 
 	// Verify file exists and has the entry.
 	data, err := os.ReadFile(snooze_file)
@@ -144,6 +145,7 @@ func TestSnooze_ExpiredEntryRemovedWhenFired(t *testing.T) {
 
 	e.Snooze("uid-fresh", 5*time.Minute)
 	e.fire_expired_snoozes(context.Background(), nil, time.Now())
+	e.wait_for_saves()
 
 	data, err := os.ReadFile(snooze_file)
 	if err != nil {

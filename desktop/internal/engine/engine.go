@@ -98,11 +98,16 @@ type Engine struct {
 	pause_mu       sync.Mutex
 	pause_until    time.Time  // zero = not paused; PausedIndefinitely = until resumed
 	pause_file     string     // path for persistent pause state; "" = no persistence
+	pause_save_mu  sync.Mutex // orders pause file writes
 	snooze_save_mu sync.Mutex // orders snooze file writes
-	snoozeMu       sync.Mutex
-	snoozed        map[string]time.Time // Meeting.Key() → remind again at
-	snooze_file    string               // path for persistent snooze state; "" = no persistence
-	agendaSentDay  int                  // day-of-year when daily agenda was last sent
+	// pause_saves and snooze_saves write the files for PauseUntil and
+	// Snooze, which the UI goroutine calls, in the background.
+	pause_saves   background_save
+	snooze_saves  background_save
+	snoozeMu      sync.Mutex
+	snoozed       map[string]time.Time // Meeting.Key() → remind again at
+	snooze_file   string               // path for persistent snooze state; "" = no persistence
+	agendaSentDay int                  // day-of-year when daily agenda was last sent
 	// now_fn is the wall clock the engine reasons with; tests replace it to
 	// make the clock jump the way a machine waking from sleep does.
 	now_fn func() time.Time
@@ -184,6 +189,8 @@ func (e *Engine) Start() {
 // an engine that was never started, and to call more than once. Webhook
 // alerts that were queued get a short grace period to go out (#193).
 func (e *Engine) Stop() {
+	// A pause or snooze made just before this is still written.
+	e.wait_for_saves()
 	e.runMu.Lock()
 	defer e.runMu.Unlock()
 	if e.cancel == nil {
@@ -308,8 +315,15 @@ func (e *Engine) Snooze(key string, d time.Duration) {
 	e.snoozeMu.Lock()
 	e.snoozed[key] = time.Now().Add(d)
 	e.snoozeMu.Unlock()
-	e.save_snooze()
+	e.snooze_saves.request(e.save_snooze)
 	e.poke()
+}
+
+// wait_for_saves returns once the pause and snooze writes that PauseUntil
+// and Snooze started have reached the disk.
+func (e *Engine) wait_for_saves() {
+	e.pause_saves.wait()
+	e.snooze_saves.wait()
 }
 
 func (e *Engine) poke() {
