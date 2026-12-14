@@ -23,6 +23,13 @@ describe("format_reminder", () => {
     });
   });
 
+  it("discord shows a masked link from a title as plain text", () => {
+    const masked = { ...r, meeting: { ...m, summary: "[Join here](https://evil.example)" } };
+    const content: string = JSON.parse(format_reminder("discord", masked, now, "UTC")).content;
+    expect(content).not.toContain("](https://");
+    expect(content).toContain("https://evil.example");
+  });
+
   it("slack and discord carry the message", () => {
     expect(JSON.parse(format_reminder("slack", r, now, "UTC"))).toEqual({
       text: "Meeting in 5 min: **Standup** at 10:00 AM\nhttps://meet.example/x",

@@ -11,7 +11,10 @@ const change_title = "Calendar change";
  * with no parse types keeps every mention as plain text.
  */
 function discord_body(text: string): string {
-  return JSON.stringify({ content: text, allowed_mentions: { parse: [] } });
+  // Discord renders [text](url) as a link showing only its text; a title
+  // such as "[Join](https://evil.example)" would disguise a link. A
+  // zero-width space between "]" and "(" keeps it plain, as in format.go.
+  return JSON.stringify({ content: text.replaceAll("](", "]\u200b("), allowed_mentions: { parse: [] } });
 }
 
 /**
