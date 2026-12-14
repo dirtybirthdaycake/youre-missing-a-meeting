@@ -20,6 +20,28 @@ type fn_renderer struct {
 	layout  func(fyne.Size)
 	min     func() fyne.Size
 	refresh func()
+	// drawn is what each icon image was last refreshed with; see Refresh.
+	drawn map[*canvas.Image]image_drawing
+}
+
+// image_drawing is what an image's pixels depend on: its icon (in one color)
+// and the scale of the screen it was drawn for.
+type image_drawing struct {
+	res   fyne.Resource
+	scale float32
+}
+
+// canvas_scale is the scale of the canvas showing obj, or 0 when it is not
+// on one.
+func canvas_scale(obj fyne.CanvasObject) float32 {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return 0
+	}
+	if c := a.Driver().CanvasForObject(obj); c != nil {
+		return c.Scale()
+	}
+	return 0
 }
 
 func (r *fn_renderer) Destroy() {}
@@ -39,11 +61,29 @@ func (r *fn_renderer) MinSize() fyne.Size {
 
 func (r *fn_renderer) Objects() []fyne.CanvasObject { return r.objects }
 
+// Refresh updates the drawing and refreshes its objects.
+//
+// An image is refreshed only when its resource or its screen's scale has
+// changed. Refreshing a canvas.Image parses its SVG again on the UI
+// goroutine, and hovering a button, row or sidebar item refreshes it,
+// usually with the same icon in the same color. A resize redraws the image
+// on its own, and a theme change gives it a new resource (the color is part
+// of it).
 func (r *fn_renderer) Refresh() {
 	if r.refresh != nil {
 		r.refresh()
 	}
 	for _, o := range r.objects {
+		if img, ok := o.(*canvas.Image); ok && img.Resource != nil {
+			now := image_drawing{res: img.Resource, scale: canvas_scale(img)}
+			if r.drawn[img] == now {
+				continue
+			}
+			if r.drawn == nil {
+				r.drawn = map[*canvas.Image]image_drawing{}
+			}
+			r.drawn[img] = now
+		}
 		o.Refresh()
 	}
 }

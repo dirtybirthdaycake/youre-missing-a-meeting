@@ -411,3 +411,83 @@ func TestSettingsStore_CalendarsReturnsACopy(t *testing.T) {
 		t.Errorf("a change to the copy reached the store: %+v", c)
 	}
 }
+
+// Reading or muting must not wait for a write in progress: the popover
+// reads the calendars every second and the Calendars pane asks whether a
+// feed is muted on every keystroke, both on the UI goroutine, while an
+// autosave can be syncing the file to a slow disk.
+func TestSettingsStore_ReadsDoNotWaitForAWrite(t *testing.T) {
+	for _, writer := range []string{"save", "persist"} {
+		t.Run(writer, func(t *testing.T) {
+			st := new_test_store(t)
+			edited := edited_settings(st)
+			entered, release := stall_first_write(t, st)
+			write_done := make(chan error, 1)
+			go func() {
+				if writer == "save" {
+					_, _, err := st.save(edited)
+					write_done <- err
+					return
+				}
+				write_done <- st.persist()
+			}()
+			await(t, entered, "the write to start")
+
+			reads_done := make(chan struct{})
+			go func() {
+				defer close(reads_done)
+				_ = st.settings()
+				_ = st.calendars()
+				_ = st.is_muted(work_url)
+				_ = st.mute(1, true)
+			}()
+			select {
+			case <-reads_done:
+			case <-time.After(2 * time.Second):
+				release()
+				t.Fatal("reading the settings waited for the write to finish")
+			}
+			release()
+			if err := await(t, write_done, "the write"); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+			// The mute made during the write is installed with it.
+			if got := muted_flags(st.settings().Calendars); !got[1] {
+				t.Errorf("muted %v after a mute during the write, want Home muted", got)
+			}
+		})
+	}
+}
+
+// A mute from the popover is installed at once and written in the
+// background; wait_for_writes returns once it is on disk.
+func TestSettingsStore_PersistInBackground(t *testing.T) {
+	st := new_test_store(t)
+	entered, release := stall_first_write(t, st)
+	if !st.mute(0, true) {
+		t.Fatal("mute(0) reported no change")
+	}
+	st.persist_in_background()
+	await(t, entered, "the background write to start")
+	if !st.is_muted(work_url) {
+		t.Error("the mute is not installed while its write runs")
+	}
+	waited := make(chan struct{})
+	go func() {
+		st.wait_for_writes()
+		close(waited)
+	}()
+	select {
+	case <-waited:
+		t.Fatal("wait_for_writes returned before the write finished")
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	await(t, waited, "wait_for_writes")
+	if got := muted_flags(on_disk(t, st.path).Calendars); !got[0] || got[1] {
+		t.Errorf("on disk: muted %v, want [true false]", got)
+	}
+	if st.mute(5, true) {
+		t.Error("mute reported a change for an out-of-range calendar")
+	}
+}

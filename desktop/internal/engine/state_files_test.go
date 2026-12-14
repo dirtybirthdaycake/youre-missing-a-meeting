@@ -121,6 +121,7 @@ func TestSaveSnooze_NoTempFilesLeftBehind(t *testing.T) {
 	e := New(test_settings(), test_state(t), nil, filepath.Join(dir, "snooze.json"))
 	e.Snooze("a", time.Minute)
 	e.Snooze("b", time.Minute)
+	e.wait_for_saves()
 	entries, _ := os.ReadDir(dir)
 	for _, ent := range entries {
 		if strings.Contains(ent.Name(), ".tmp.") {

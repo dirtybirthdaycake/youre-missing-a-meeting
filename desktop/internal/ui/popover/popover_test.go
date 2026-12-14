@@ -361,10 +361,12 @@ func TestPopover_LaterTodayToggleRemembered(t *testing.T) {
 	h := new_harness(t, sample_meetings(), two_cals)
 	toggle := find[*w.SectionToggle](h)[0]
 	toggle.Tapped(nil)
+	h.p.later_open_pref.wait()
 	if h.p.later_open || h.prefs.Bool(prefs_later_open) {
 		t.Error("collapsing is remembered")
 	}
 	toggle.Tapped(nil)
+	h.p.later_open_pref.wait()
 	if !h.p.later_open || !h.prefs.Bool(prefs_later_open) {
 		t.Error("expanding is remembered")
 	}
