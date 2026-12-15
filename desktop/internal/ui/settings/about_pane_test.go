@@ -101,6 +101,21 @@ func TestAboutPane_UpdateSwitchesSave(t *testing.T) {
 	if s.cfg.AutoCheckUpdates {
 		t.Error("auto check switch should turn checks off")
 	}
+	// Installing on its own is the default, and downloads too: the
+	// download switch only shows once it is off.
+	if !s.cfg.AutoInstallUpdates {
+		t.Fatal("automatic install should be on by default")
+	}
+	if strings.Contains(texts(root), "Download updates automatically|") {
+		t.Error("the download switch should be hidden while automatic install is on")
+	}
+	if !strings.Contains(texts(root), "Downloads, installs and restarts the app|") {
+		t.Error("automatic install must say it restarts the app")
+	}
+	switch_after(root, "Install updates automatically").Tapped(nil)
+	if s.cfg.AutoInstallUpdates {
+		t.Error("auto install switch should turn automatic install off")
+	}
 	switch_after(root, "Download updates automatically").Tapped(nil)
 	if !s.cfg.AutoDownloadUpdates {
 		t.Error("auto download switch should turn downloads on")
@@ -270,7 +285,7 @@ func TestShow_AboutWithUpdatesAndNavigator(t *testing.T) {
 	}
 
 	// A change still waiting to save is saved on close, then OnClosed runs.
-	switch_after(content, "Download updates automatically").Tapped(nil)
+	switch_after(content, "Install updates automatically").Tapped(nil)
 	win.Close()
 	if !closed {
 		t.Error("OnClosed should run")
@@ -278,7 +293,7 @@ func TestShow_AboutWithUpdatesAndNavigator(t *testing.T) {
 	if !fake.stopped {
 		t.Error("closing should stop update notifications")
 	}
-	if len(saved) == 0 || !saved[len(saved)-1].AutoDownloadUpdates {
+	if len(saved) == 0 || saved[len(saved)-1].AutoInstallUpdates {
 		t.Error("pending change should be saved on close")
 	}
 	nav.ShowAbout() // no window: does nothing

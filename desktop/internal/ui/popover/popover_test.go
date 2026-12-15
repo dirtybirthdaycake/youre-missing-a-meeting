@@ -373,6 +373,20 @@ func TestPopover_StatusAndUpdate(t *testing.T) {
 	if h.extras.update != 2 {
 		t.Error("ready link")
 	}
+	updated_clicks := 0
+	h.p.opts.UpdatedVersion = func() string { return "v9.9.8" }
+	h.p.Update()
+	h.button("Updated to v9.9.8. See what's new").Tapped(nil)
+	h.p.opts.OnUpdatedNotice = func() { updated_clicks++ }
+	h.button("Updated to v9.9.8. See what's new").Tapped(nil)
+	if updated_clicks != 1 {
+		t.Error("updated notice link")
+	}
+	h.p.opts.UpdatedVersion = func() string { return "" }
+	h.p.Update()
+	if strings.Contains(h.texts(), "Updated to") {
+		t.Error("no notice once acknowledged")
+	}
 	settings := find[*w.IconButton](h)[1]
 	settings.Tapped(nil)
 	if h.extras.settings != 1 {

@@ -86,6 +86,10 @@ type Settings struct {
 	// AutoDownloadUpdates downloads a found update in the background and
 	// then asks before installing it; default off.
 	AutoDownloadUpdates bool
+	// AutoInstallUpdates downloads a found update, installs it and restarts
+	// the app without asking, then tells the user it was updated; default
+	// on. It implies AutoDownloadUpdates.
+	AutoInstallUpdates bool
 	// ReopenIfClosed starts the app again when it crashes or is ended from
 	// outside (Task Manager, Activity Monitor, kill). Quit from the tray is
 	// respected. Applied by the app at start-up, not the engine.
@@ -104,5 +108,6 @@ func DefaultSettings() Settings {
 		DailyAgendaTime:      "08:00",
 		ChangeWindowHours:    DefaultChangeWindowHours,
 		AutoCheckUpdates:     true,
+		AutoInstallUpdates:   true,
 	}
 }

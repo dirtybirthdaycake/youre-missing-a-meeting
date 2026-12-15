@@ -48,6 +48,10 @@ type Options struct {
 	// OnUpdate handles a click on the popover's update link; nil opens the
 	// releases page.
 	OnUpdate func()
+	// OnUpdatedNotice is told of a click on the "Updated to" notice, which
+	// SetUpdatedNotice shows, after its page has opened; it should
+	// acknowledge the notice.
+	OnUpdatedNotice func()
 }
 
 // Manager owns the system-tray icon, its right-click menu and the popover
@@ -64,11 +68,14 @@ type Manager struct {
 	icon_shown     icon_state // which icon the tray currently shows
 	update_version string     // non-empty when a newer release is available
 	update_ready   bool       // the newer release is downloaded
+	updated_to     string     // the version just installed, until acknowledged
+	updated_url    string     // that release's "What's new" page
 
 	// menu_paused is the pause state the native menu was built for; the menu
 	// is only rebuilt when it changes. Touched only on the Fyne goroutine.
-	menu_built  bool
-	menu_paused bool
+	menu_built   bool
+	menu_paused  bool
+	menu_updated string
 
 	// Popover state; touched only on the Fyne goroutine.
 	pop         *popover.Popover
@@ -169,6 +176,11 @@ func (m *Manager) popover_options() popover.Options {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			return m.update_ready
+		},
+		UpdatedVersion: m.updated_version,
+		OnUpdatedNotice: func() {
+			m.hide_popover()
+			m.updated_notice_clicked()
 		},
 		OnUpdate: func() {
 			m.hide_popover()
@@ -323,6 +335,41 @@ func (m *Manager) SetUpdate(version string, ready bool) {
 	}
 }
 
+// SetUpdatedNotice shows a notice that the app was updated to version, in
+// the popover and the tray menu, until the user clicks it; a click opens
+// release_url. "" removes it.
+func (m *Manager) SetUpdatedNotice(version, release_url string) {
+	m.mu.Lock()
+	changed := m.updated_to != version
+	m.updated_to = version
+	m.updated_url = release_url
+	m.mu.Unlock()
+	if changed {
+		m.refresh()
+	}
+}
+
+func (m *Manager) updated_version() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.updated_to
+}
+
+// updated_notice_clicked opens the release's page, hides the notice and
+// hands the click on.
+func (m *Manager) updated_notice_clicked() {
+	m.mu.Lock()
+	page := m.updated_url
+	m.mu.Unlock()
+	if page != "" {
+		open_url(m.fyneApp, page)
+	}
+	m.SetUpdatedNotice("", "")
+	if m.opts.OnUpdatedNotice != nil {
+		m.opts.OnUpdatedNotice()
+	}
+}
+
 // refresh rebuilds the icon, menu and popover. It is called from the engine,
 // ticker and updater goroutines, and Fyne requires UI calls to be marshalled
 // onto its main goroutine. fyne.Do is asynchronous, so this never blocks the
@@ -345,25 +392,34 @@ func (m *Manager) refresh() {
 func (m *Manager) rebuild() {
 	m.mu.Lock()
 	is_alerted := time.Since(m.last_alert_at) < alert_duration
+	updated := m.updated_to
 	m.mu.Unlock()
 	is_paused := m.eng.Paused()
 
 	m.set_icon(tray_icon(is_paused, is_alerted))
 
 	// Rebuilding the native menu replaces every OS menu item, so it is only
-	// done when the one item that can change (Pause or Resume) changes.
-	if m.menu_built && m.menu_paused == is_paused {
+	// done when an item that can change (Pause or Resume, the "Updated to"
+	// notice) changes.
+	if m.menu_built && m.menu_paused == is_paused && m.menu_updated == updated {
 		return
 	}
 	m.menu_built = true
 	m.menu_paused = is_paused
-	items := []*fyne.MenuItem{
+	m.menu_updated = updated
+	var items []*fyne.MenuItem
+	if updated != "" {
+		items = append(items,
+			fyne.NewMenuItem("Updated to "+updated+". See what's new", m.updated_notice_clicked),
+			fyne.NewMenuItemSeparator())
+	}
+	items = append(items,
 		fyne.NewMenuItem("Open", m.show_popover),
 		fyne.NewMenuItem("Settings…", m.open_settings),
 		m.pause_item(is_paused),
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem("Quit", m.fyneApp.Quit),
-	}
+	)
 	m.deskApp.SetSystemTrayMenu(fyne.NewMenu("", items...))
 }
 

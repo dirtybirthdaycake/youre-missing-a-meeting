@@ -75,3 +75,47 @@ func TestUninstallerRemovesInstallFolderEnv(t *testing.T) {
 		}
 	}
 }
+
+// An in-app update starts the installer with /UPDATE while the app's
+// process, and its supervisor, still run ymm.exe. The installer must not
+// wait for ymm.exe to be free then (it never is, and the silent installer
+// gave up without installing): it moves the running file aside instead.
+func TestInstallerUpdateModeDoesNotWaitForTheApp(t *testing.T) {
+	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(script)
+	_, on_init, found := strings.Cut(text, "Function .onInit")
+	if !found {
+		t.Fatal("installer.nsi has no .onInit")
+	}
+	on_init, _, _ = strings.Cut(on_init, "FunctionEnd")
+	update := strings.Index(on_init, `${GetOptions} $R0 "/UPDATE" $R1`)
+	wait := strings.Index(on_init, "Call wait_for_app_to_quit")
+	not_update := strings.Index(on_init, "not_update:")
+	if update < 0 || wait < 0 || not_update < 0 {
+		t.Fatalf(".onInit must read /UPDATE and wait only without it:\n%s", on_init)
+	}
+	if wait < not_update || update > not_update {
+		t.Errorf(".onInit waits for the app before it checks for /UPDATE:\n%s", on_init)
+	}
+
+	_, install, _ := strings.Cut(text, `Section "Install"`)
+	install, _, _ = strings.Cut(install, "SectionEnd")
+	rename := strings.Index(install, `Rename "$INSTDIR\${APP_EXE}" "$R4"`)
+	copy_new := strings.Index(install, `File /nonfatal "${APP_EXE}"`)
+	if rename < 0 || copy_new < 0 || rename > copy_new {
+		t.Errorf("update mode must move the running ymm.exe aside before copying the new one:\n%s", install)
+	}
+	if !strings.Contains(install, `Rename "$R4" "$INSTDIR\${APP_EXE}"`) {
+		t.Error("a failed copy must put the old ymm.exe back")
+	}
+
+	_, uninstall, _ := strings.Cut(text, `Section "Uninstall"`)
+	for _, name := range []string{`Delete "$INSTDIR\${APP_EXE}.old"`, `Delete "$INSTDIR\${APP_EXE}.old2"`} {
+		if !strings.Contains(uninstall, name) {
+			t.Errorf("uninstall section is missing %s", name)
+		}
+	}
+}
