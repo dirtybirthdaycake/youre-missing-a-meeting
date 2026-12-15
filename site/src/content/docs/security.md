@@ -41,7 +41,7 @@ Anything else is refused. You can run the same check by hand: see [Verify a down
 
 ## Headless endpoints
 
-`ymmd --listen` serves `/healthz` and `/next` without authentication, and `/next` includes meeting titles and join links. Bind it to `127.0.0.1` and put a reverse proxy with authentication in front if anything else needs it. See [Headless mode](/guides/headless/#http-endpoints).
+`ymmd --listen` serves `/healthz` and `/next` without authentication, and `/next` includes meeting titles and join links. Bind it to `127.0.0.1` and put a reverse proxy with authentication in front if anything else needs it. On a loopback address it answers only requests addressed to `localhost` or a loopback IP, so a web page cannot read `/next` through DNS rebinding. See [Headless mode](/guides/headless/#http-endpoints).
 
 ## Reporting a vulnerability
 

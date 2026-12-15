@@ -394,6 +394,20 @@ func TestRunTimezone(t *testing.T) {
 	if !strings.Contains(string(body), "+14:00") {
 		t.Errorf("/next not in %s: %s", zone, body)
 	}
+	// A rebinding page reaches 127.0.0.1 under its own host name.
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/next", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "attacker.example:8080"
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusMisdirectedRequest {
+		t.Errorf("/next for a foreign Host = %d, want 421", resp.StatusCode)
+	}
 	if time.Local != local_before {
 		t.Error("Run changed time.Local")
 	}

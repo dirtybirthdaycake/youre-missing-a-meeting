@@ -78,3 +78,31 @@ func TestHandler_AnswersAreNotCachedOrSniffed(t *testing.T) {
 		}
 	}
 }
+
+// A web page that rebinds its own name to 127.0.0.1 must not read /next.
+func TestLoopbackHostsOnly(t *testing.T) {
+	h := loopback_hosts_only(Handler(fake_source{status: engine.StatusOK, last: time.Now()}, time.Now))
+	cases := map[string]int{
+		"localhost:8080":      http.StatusOK,
+		"LOCALHOST.":          http.StatusOK,
+		"app.localhost:8080":  http.StatusOK,
+		"127.0.0.1:8080":      http.StatusOK,
+		"127.1.2.3":           http.StatusOK,
+		"[::1]:8080":          http.StatusOK,
+		"::1":                 http.StatusOK,
+		"attacker.example":    http.StatusMisdirectedRequest,
+		"attacker.example:80": http.StatusMisdirectedRequest,
+		"localhost.example":   http.StatusMisdirectedRequest,
+		"192.168.1.5:8080":    http.StatusMisdirectedRequest,
+		"":                    http.StatusMisdirectedRequest,
+	}
+	for host, want := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/next", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Host %q: %d, want %d", host, rec.Code, want)
+		}
+	}
+}

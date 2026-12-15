@@ -83,6 +83,8 @@ Example `/next` answer:
 
 :::danger[No authentication]
 These endpoints have no authentication, and `/next` returns meeting titles and join links. Bind them to `127.0.0.1` and do not expose them beyond a trusted network. If something else needs to reach them, put them behind a reverse proxy that adds authentication.
+
+On a loopback address, `ymmd` answers only requests addressed to `localhost` or a loopback IP, and refuses others with `421`. That stops a web page in a browser on the same machine from reading `/next` through DNS rebinding. A reverse proxy on the same machine must pass a loopback `Host` (nginx's default `proxy_pass http://127.0.0.1:8080` does).
 :::
 
 ## Command line

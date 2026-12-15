@@ -138,7 +138,11 @@ func Run(ctx context.Context, opts Options) error {
 			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
 		}
 		addr = ln.Addr().String()
-		srv = new_server(Handler(eng, eng.Now))
+		h := Handler(eng, eng.Now)
+		if tcp, ok := ln.Addr().(*net.TCPAddr); ok && tcp.IP.IsLoopback() {
+			h = loopback_hosts_only(h)
+		}
+		srv = new_server(h)
 		go func() {
 			if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
 				log.Printf("health server: %v", serve_err)
@@ -248,6 +252,35 @@ func Handler(src Source, now func() time.Time) http.Handler {
 		write_json(w, http.StatusOK, out)
 	})
 	return mux
+}
+
+// loopback_hosts_only refuses requests whose Host header is not a loopback
+// name. On a loopback address only this machine can connect, but a web page
+// open in a browser here can point its own host name at 127.0.0.1 (DNS
+// rebinding) and read /next; such a request still carries the page's name.
+func loopback_hosts_only(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !is_loopback_host(r.Host) {
+			http.Error(w, "use localhost or 127.0.0.1 to reach this address", http.StatusMisdirectedRequest)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// is_loopback_host reports whether a Host header names this machine:
+// localhost (or a name under it) or a loopback IP, with or without a port.
+func is_loopback_host(host string) bool {
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	name = strings.TrimSuffix(strings.ToLower(strings.Trim(name, "[]")), ".")
+	if name == "localhost" || strings.HasSuffix(name, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(name)
+	return ip != nil && ip.IsLoopback()
 }
 
 // new_server serves h with limits on every phase of a request, so a client
