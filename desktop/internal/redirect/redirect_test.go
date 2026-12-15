@@ -136,3 +136,37 @@ func TestCheck_SendsNoReferer(t *testing.T) {
 		t.Errorf("the destination was sent Referer %q", got)
 	}
 }
+
+// A 301/302/303 turns a POST into a bodiless GET; a 307/308 keeps it.
+func TestCheck_RefusesARedirectThatDropsThePost(t *testing.T) {
+	dst, hits := destination(t)
+	for _, tc := range []struct {
+		code   int
+		follow bool
+	}{
+		{http.StatusMovedPermanently, false},
+		{http.StatusFound, false},
+		{http.StatusSeeOther, false},
+		{http.StatusTemporaryRedirect, true},
+		{http.StatusPermanentRedirect, true},
+	} {
+		src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, dst.URL, tc.code)
+		}))
+		client := src.Client()
+		client.CheckRedirect = Check(false)
+		before := atomic.LoadInt32(hits)
+		resp, err := client.Post(src.URL, "application/json", strings.NewReader("{}"))
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		src.Close()
+		followed := atomic.LoadInt32(hits) > before
+		if followed != tc.follow || (err == nil) != tc.follow {
+			t.Errorf("%d: followed %v, err %v; want follow %v", tc.code, followed, err, tc.follow)
+		}
+		if err != nil && !strings.Contains(err.Error(), "POST became GET") {
+			t.Errorf("%d: error %v does not say why", tc.code, err)
+		}
+	}
+}

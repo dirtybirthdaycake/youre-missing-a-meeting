@@ -35,7 +35,17 @@ export async function send(fetcher: Fetcher, wh: Webhook, body: string): Promise
     headers: { "Content-Type": "application/json", "User-Agent": "ymm-cloudflare-worker" },
     body: payload,
     signal: AbortSignal.timeout(10_000),
+    // A followed 301, 302 or 303 turns the POST into a GET with no body,
+    // which a server can answer 200: the reminder would count as sent and
+    // never arrive. A redirect is reported instead.
+    redirect: "manual",
   });
+  // Nothing reads the answer; leaving it open holds one of the Worker's
+  // few simultaneous connections.
+  await resp.body?.cancel();
+  if (resp.status >= 300 && resp.status < 400) {
+    throw new Error(`webhook answered ${resp.status}, a redirect: set the webhook to the address it redirects to`);
+  }
   if (!resp.ok) {
     throw new Error(`webhook answered ${resp.status}`);
   }
