@@ -428,3 +428,36 @@ func TestClipText(t *testing.T) {
 		}
 	}
 }
+
+// TestJoinLink_TooLongIsSkipped checks a link too long for a chat message is
+// not taken as the join link (cutting it would break it), and that the
+// organizer is clipped like the title.
+func TestJoinLink_TooLongIsSkipped(t *testing.T) {
+	huge := "https://zoom.us/j/1?pwd=" + strings.Repeat("a", max_url_bytes)
+	if got := extractURL(huge + " https://example.com/ok"); got != "https://example.com/ok" {
+		t.Errorf("extractURL = %q, want the short link", got)
+	}
+	if got := extractConferenceURL(huge + " https://teams.microsoft.com/l/1"); got != "https://teams.microsoft.com/l/1" {
+		t.Errorf("extractConferenceURL = %q, want the Teams link", got)
+	}
+	at_limit := "https://zoom.us/j/" + strings.Repeat("1", max_url_bytes-18)
+	if len(at_limit) != max_url_bytes || extractURL(at_limit) != at_limit {
+		t.Errorf("a link of exactly %d bytes should be kept", max_url_bytes)
+	}
+
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nUID:o@test\r\nSUMMARY:x\r\nDTSTART:20270310T150000Z\r\n" +
+		"ORGANIZER:mailto:" + strings.Repeat("o", 5000) + "@example.com\r\n" +
+		"LOCATION:" + huge + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	from := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	meetings, err := ParseWindow([]byte(feed), 0, time.UTC, from, from.AddDate(0, 1, 0))
+	if err != nil || len(meetings) != 1 {
+		t.Fatalf("parse: %v, %d meetings", err, len(meetings))
+	}
+	if meetings[0].JoinURL != "" {
+		t.Errorf("join link of %d bytes kept", len(meetings[0].JoinURL))
+	}
+	if n := utf8.RuneCountInString(meetings[0].Organizer); n != max_text_runes {
+		t.Errorf("organizer has %d runes, want %d", n, max_text_runes)
+	}
+}

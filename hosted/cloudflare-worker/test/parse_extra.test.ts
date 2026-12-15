@@ -1,6 +1,6 @@
 import ICAL from "ical.js";
 import { describe, expect, it } from "vitest";
-import { clip_text, fast_forward, max_text_chars, parse_feed } from "../src/parse";
+import { clip_text, extract_conference_url, extract_url, fast_forward, max_text_chars, max_url_chars, parse_feed } from "../src/parse";
 import { ShowAs } from "../src/settings";
 import { DAY, ics, vevent } from "./helpers";
 
@@ -143,5 +143,20 @@ describe("long text", () => {
     const astral = "𝒜".repeat(max_text_chars); // 2,048 UTF-16 units
     expect(clip_text(astral)).toBe(astral);
     expect(clip_text("a".repeat(max_text_chars + 1))).toBe(`${"a".repeat(max_text_chars - 1)}…`);
+  });
+});
+
+describe("long links", () => {
+  it("skips a join link too long for a chat message, and clips the organizer", () => {
+    const huge = `https://zoom.us/j/1?pwd=${"a".repeat(max_url_chars)}`;
+    expect(extract_url(`${huge} https://example.com/ok`)).toBe("https://example.com/ok");
+    expect(extract_conference_url(`${huge} https://teams.microsoft.com/l/1`)).toBe("https://teams.microsoft.com/l/1");
+    const at_limit = `https://zoom.us/j/${"1".repeat(max_url_chars - 18)}`;
+    expect(at_limit).toHaveLength(max_url_chars);
+    expect(extract_url(at_limit)).toBe(at_limit);
+    const feed = ics([vevent(["SUMMARY:x", "DTSTART:20240301T100000Z", `ORGANIZER:mailto:${"o".repeat(5000)}@example.com`, `LOCATION:${huge}`])]);
+    const [m] = parse_feed(feed, wide);
+    expect(m?.join_url).toBe("");
+    expect(Array.from(m?.organizer ?? "")).toHaveLength(max_text_chars);
   });
 });

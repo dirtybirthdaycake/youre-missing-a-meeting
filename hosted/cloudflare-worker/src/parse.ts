@@ -520,9 +520,16 @@ function trim_url_word(word: string): string {
   return word.replace(/^[<>()[\]"',;]+|[<>()[\]"',;]+$/g, "");
 }
 
+/**
+ * max_url_chars is the longest link taken as a join link, as max_url_bytes
+ * in parse.go: a longer one would push every reminder past chat services'
+ * message limits, and cutting it would break it.
+ */
+export const max_url_chars = 1024;
+
 function http_url(word: string): URL | null {
   // Most words are not links; new URL throwing on each one is costly.
-  if (!/^https?:\/\//i.test(word)) {
+  if (word.length > max_url_chars || !/^https?:\/\//i.test(word)) {
     return null;
   }
   try {
@@ -660,7 +667,7 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZon
     duration_ms: Math.max(0, duration_ms),
     location: clip_text(location),
     join_url,
-    organizer: text(c, "ORGANIZER").replace(/^mailto:/i, ""),
+    organizer: clip_text(text(c, "ORGANIZER").replace(/^mailto:/i, "")),
     description,
     cancelled: text(c, "STATUS").toUpperCase() === "CANCELLED",
     show_as: show_as(c),

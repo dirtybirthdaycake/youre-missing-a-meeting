@@ -210,7 +210,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertyOrganizer); p != nil {
-		re.organizer = strip_mailto(p.Value)
+		re.organizer = clip_text(strip_mailto(p.Value))
 	}
 
 	re.status = parseStatus(ev)
@@ -463,6 +463,9 @@ func parse_partstat(v string) Response {
 func extractURL(s string) string {
 	for _, word := range strings.Fields(s) {
 		word = trimURLWord(word)
+		if len(word) > max_url_bytes {
+			continue
+		}
 		u, err := url.ParseRequestURI(word)
 		if err == nil && (u.Scheme == "http" || u.Scheme == "https") {
 			return word
@@ -470,6 +473,13 @@ func extractURL(s string) string {
 	}
 	return ""
 }
+
+// max_url_bytes is the longest link taken as a join link. Real meeting
+// links are a few hundred bytes; a longer one, which only an invitation
+// built to do it carries, would push every reminder past chat services'
+// message limits (Discord's is 2,000 characters), and cutting it would
+// break it.
+const max_url_bytes = 1024
 
 // trimURLWord strips the brackets and punctuation that commonly surround a
 // link in free text, e.g. Teams invites write "<https://teams...>".
@@ -494,6 +504,9 @@ var conference_hosts = []string{
 func extractConferenceURL(text string) string {
 	for _, word := range strings.Fields(text) {
 		word = trimURLWord(word)
+		if len(word) > max_url_bytes {
+			continue
+		}
 		u, err := url.ParseRequestURI(word)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			continue
