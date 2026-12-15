@@ -164,7 +164,8 @@ func TestInstallerRemovesProgramFilesCopySafely(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(script)
+	// A Windows checkout has CRLF line ends.
+	text := strings.ReplaceAll(string(script), "\r\n", "\n")
 	_, elevated, _ := strings.Cut(text, "Function remove_program_files_copy_elevated")
 	elevated, _, _ = strings.Cut(elevated, "FunctionEnd")
 	for _, want := range []string{
