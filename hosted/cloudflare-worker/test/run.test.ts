@@ -125,6 +125,32 @@ describe("run_once", () => {
     expect(env.STATE.puts).toBe(puts);
   });
 
+  // A daily series' next occurrence past the last snapshot's reach came
+  // into the window after a day without a successful fetch, and was
+  // reported as "New".
+  it("does not report occurrences coming into reach as new", async () => {
+    const env = make_env({ ...vars, CHANGE_ALERTS: "true", FETCH_INTERVAL_MINUTES: "1" });
+    const h = harness(feed_with([[...standup, "RRULE:FREQ=DAILY"]]));
+    const first = start - 3 * 60 * MINUTE; // 07:00, reach ends two days on
+    expect((await run_once(env, first, h.fetcher)).changes).toBe(0);
+    const snap = JSON.parse(env.STATE.data.get("snapshot:0") ?? "{}");
+    expect(snap.until).toBe(first + horizon_ms(settings({ CHANGE_ALERTS: "true" })));
+    // 30 hours on (an outage, or the Worker switched off), the window
+    // reaches past the old reach and holds the 10:00 occurrence two days on.
+    const later = first + 30 * 60 * MINUTE;
+    const r = await run_once(env, later, h.fetcher);
+    expect(r.errors).toEqual([]);
+    expect(r.changes).toBe(0);
+    // A real addition inside the old reach is still reported.
+    h.feed = feed_with([[...standup, "RRULE:FREQ=DAILY"], ["UID:n@test", "SUMMARY:New one", "DTSTART:20260303T150000Z", "DTEND:20260303T153000Z"]]);
+    const cache = JSON.parse(env.STATE.data.get("feed:0") ?? "{}");
+    cache.expanded_at = 0;
+    env.STATE.data.set("feed:0", JSON.stringify(cache));
+    const r2 = await run_once(env, later + MINUTE, h.fetcher);
+    expect(r2.changes).toBe(1);
+    expect(JSON.parse(h.posts.at(-1)?.body ?? "")).toMatchObject({ kind: "change", change: "added" });
+  });
+
   it("resets the change baseline when the feed URL changes", async () => {
     const env = make_env({ ...vars, CHANGE_ALERTS: "true" });
     const h = harness(feed_with([standup]));

@@ -1,5 +1,5 @@
 import { type SnapshotEntry, compare_snapshot } from "./changes";
-import { type FeedCache, hash, load_feed } from "./feed";
+import { type FeedCache, hash, horizon_ms, load_feed } from "./feed";
 import { format_change, format_reminder } from "./format";
 import { next_fire_at, pending_reminders } from "./schedule";
 import { type Fetcher, send } from "./send";
@@ -12,6 +12,8 @@ const sent_ttl_seconds = 3 * 24 * 60 * 60;
 interface SnapshotRecord {
   url_hash: string;
   entries: SnapshotEntry[];
+  /** until: how far ahead the entries' meetings reached (absent in old records). */
+  until?: number;
 }
 
 export interface RunResult {
@@ -121,15 +123,24 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
   const url_hash = await hash(feed.url);
   const stored = await env.STATE.get<SnapshotRecord>(snap_key, "json");
   let prev: SnapshotEntry[] | null = null;
+  let prev_until: number | undefined;
   if (stored !== null && stored.url_hash === url_hash) {
     prev = stored.entries;
+    prev_until = stored.until;
   }
-  const { next, changes } = compare_snapshot(prev, meetings, {
+  const { next, changes, kept } = compare_snapshot(prev, meetings, {
     now,
     window_ms: s.change_window_hours * 60 * MINUTE,
     details: s.change_alert_details,
+    prev_until,
   });
-  const record = JSON.stringify({ url_hash, entries: next });
+  // The meetings reach horizon_ms past their expansion, which is this run's
+  // or the cached one's.
+  let until: number | undefined = loaded.expanded_at + horizon_ms(s);
+  if (kept) {
+    until = prev_until;
+  }
+  const record = JSON.stringify({ url_hash, entries: next, until });
   if (stored === null || JSON.stringify(stored) !== record) {
     await env.STATE.put(snap_key, record);
   }

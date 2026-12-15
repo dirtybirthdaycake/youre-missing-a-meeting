@@ -66,7 +66,7 @@ describe("compare_snapshot", () => {
   it("treats an empty or mostly vanished feed as a feed problem", () => {
     const many = [0, 1, 2, 3, 4].map((i) => meeting({ uid: `m${i}`, start: a.start + i * HOUR, end: a.end + i * HOUR }));
     const { next: base } = compare_snapshot(null, many, opts);
-    expect(compare_snapshot(base, [], opts)).toEqual({ next: base, changes: [] });
+    expect(compare_snapshot(base, [], opts)).toEqual({ next: base, changes: [], kept: true });
     expect(compare_snapshot(base, [many[0] as never], opts).changes).toEqual([]);
   });
 

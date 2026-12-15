@@ -559,7 +559,8 @@ func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
 		}
 		e.parsed[i] = r.entry
 		e.by_calendar[i] = r.meetings
-		e.compare_calendar(i, cal, r.meetings, e.Now())
+		// A reused parse reaches keep_ahead past when it was made.
+		e.compare_calendar(i, cal, r.meetings, e.Now(), r.entry.parsed_at.Add(keep_ahead))
 	}
 	e.forget_removed_calendars()
 	e.save_snapshots()

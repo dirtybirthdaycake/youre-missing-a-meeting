@@ -41,6 +41,13 @@ export interface CompareOptions {
   now: number;
   window_ms: number;
   details: boolean;
+  /**
+   * prev_until: how far ahead the previous snapshot's meetings reached, or
+   * undefined when not recorded. A meeting starting after it was never
+   * visible, so coming into view is not an addition (a recurring meeting's
+   * next occurrence, or the far end of the window after a feed outage).
+   */
+  prev_until?: number;
 }
 
 function live_entries(meetings: Meeting[], now: number): SnapshotEntry[] {
@@ -110,34 +117,36 @@ function summarize(changes: Change[]): Change[] {
  * (no alerts); an empty fetch or one where most meetings vanished at once
  * is a feed problem (old snapshot kept, no alerts); a meeting must be missing
  * twice in a row to count as cancelled. Declined meetings are tracked but
- * never alerted on, as in changes.go.
+ * never alerted on, as in changes.go. kept is true when the old snapshot was
+ * kept because of a feed problem.
  */
 export function compare_snapshot(
   prev: SnapshotEntry[] | null,
   meetings: Meeting[],
   opts: CompareOptions,
-): { next: SnapshotEntry[]; changes: Change[] } {
+): { next: SnapshotEntry[]; changes: Change[]; kept: boolean } {
   const now = opts.now;
   const current = live_entries(meetings, now);
   if (prev === null) {
-    return { next: current, changes: [] };
+    return { next: current, changes: [], kept: false };
   }
   const old = prev.filter((e) => e.end > now);
   if (current.length === 0 && old.length > 0) {
-    return { next: old, changes: [] };
+    return { next: old, changes: [], kept: true };
   }
   const by_id = new Map(current.map((e) => [e.id, e]));
   const old_ids = new Set(old.map((e) => e.id));
   const vanished = old.filter((e) => !by_id.has(e.id)).length;
   if (old.length >= min_entries_for_vanish_check && vanished * 2 > old.length) {
-    return { next: old, changes: [] };
+    return { next: old, changes: [], kept: true };
   }
   const in_window = (start: number, end: number) => end > now && start <= now + opts.window_ms;
 
   const changes: Change[] = [];
   const next = [...current];
   for (const cur of current) {
-    if (!old_ids.has(cur.id) && cur.declined !== true && in_window(cur.start, cur.end)) {
+    const unseen = opts.prev_until !== undefined && cur.start > opts.prev_until;
+    if (!old_ids.has(cur.id) && cur.declined !== true && !unseen && in_window(cur.start, cur.end)) {
       changes.push(change_from("added", cur));
     }
   }
@@ -175,7 +184,7 @@ export function compare_snapshot(
     }
   }
   next.sort((a, b) => a.start - b.start);
-  return { next, changes: summarize(changes) };
+  return { next, changes: summarize(changes), kept: false };
 }
 
 function moved_text(c: Change, now: number, tz: string): string {

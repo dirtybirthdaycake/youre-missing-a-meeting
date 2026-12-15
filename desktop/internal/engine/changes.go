@@ -47,7 +47,8 @@ func (e *Engine) change_window() time.Duration {
 
 // compare_calendar updates calendar idx's snapshot from a successful fetch
 // and queues any change alerts. Loop goroutine only.
-func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings []calendar.Meeting, now time.Time) {
+// until is how far ahead meetings reach.
+func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings []calendar.Meeting, now, until time.Time) {
 	fp := calendar_fingerprint(cal)
 	var prev *calendar.Snapshot
 	if snap, ok := e.snapshots[fp]; ok {
@@ -59,6 +60,7 @@ func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings [
 		Details:     e.settings.ChangeAlertDetails,
 		CalendarIdx: idx,
 		MyEmail:     cal.MyEmail,
+		Until:       until,
 	})
 	e.snapshots[fp] = next
 	if !cal.NoChangeAlerts {

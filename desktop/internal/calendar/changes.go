@@ -43,6 +43,11 @@ type SnapshotEntry struct {
 // Snapshot is the stored view of one calendar's upcoming meetings.
 type Snapshot struct {
 	Entries []SnapshotEntry `json:"entries"`
+	// Until is how far ahead the meetings it was taken from reached; zero
+	// when not known (a snapshot written before it was recorded). A meeting
+	// starting after it was never visible, so it is not "added" when it
+	// comes into view.
+	Until time.Time `json:"until,omitzero"`
 }
 
 // Change is one alert-worthy difference. Changes to several occurrences of
@@ -73,6 +78,9 @@ type CompareOptions struct {
 	// MyEmail is the address whose answer decides whether a meeting is
 	// declined, as in ResponseFor; "" uses the feed owner's answer.
 	MyEmail string
+	// Until is how far ahead meetings reaches (the end of the window it was
+	// expanded over); zero when not known.
+	Until time.Time
 }
 
 // CompareSnapshot compares a calendar's fresh meetings with its previous
@@ -90,7 +98,7 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 	now := opts.Now
 	current := live_entries(meetings, now, opts.MyEmail)
 	if prev == nil {
-		return Snapshot{Entries: current}, nil
+		return Snapshot{Entries: current, Until: opts.Until}, nil
 	}
 
 	var old []SnapshotEntry
@@ -99,7 +107,7 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 			old = append(old, e)
 		}
 	}
-	kept := Snapshot{Entries: old}
+	kept := Snapshot{Entries: old, Until: prev.Until}
 	if len(current) == 0 && len(old) > 0 {
 		return kept, nil
 	}
@@ -125,10 +133,16 @@ func CompareSnapshot(prev *Snapshot, meetings []Meeting, opts CompareOptions) (S
 	}
 
 	var changes []Change
-	next := Snapshot{Entries: current}
+	next := Snapshot{Entries: current, Until: opts.Until}
 
+	// unseen: a meeting past the previous snapshot's reach. It comes into
+	// view as the reach moves on, which is not an addition (a recurring
+	// meeting's next occurrence, or anything after a long feed outage).
+	unseen := func(start time.Time) bool {
+		return !prev.Until.IsZero() && start.After(prev.Until)
+	}
 	for _, cur := range current {
-		if !old_ids[cur.MatchID] && !cur.Declined {
+		if !old_ids[cur.MatchID] && !cur.Declined && !unseen(cur.Start) {
 			if in_window(cur.Start, cur.End) {
 				changes = append(changes, change_from(ChangeAdded, cur, opts.CalendarIdx))
 			}

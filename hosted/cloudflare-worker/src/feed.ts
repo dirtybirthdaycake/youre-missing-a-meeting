@@ -147,6 +147,8 @@ export interface FeedResult {
   cache: FeedCache | null;
   /** fetched: the feed answered (200 or 304) on this run. */
   fetched: boolean;
+  /** expanded_at: when meetings were expanded, which sets how far ahead they reach. */
+  expanded_at: number;
   error: string;
 }
 
@@ -167,8 +169,9 @@ export async function load_feed(
   const url_hash = await hash(url);
   const decision = decide(cache, url_hash, now, s, next_fire);
   const cached: Meeting[] = cache?.meetings ?? [];
+  const cached_at = cache?.expanded_at ?? now;
   if (decision === "skip") {
-    return { meetings: cached, cache: null, fetched: false, error: "" };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: "" };
   }
   const headers: Record<string, string> = { "User-Agent": "ymm-cloudflare-worker" };
   if (authorization !== "") {
@@ -186,20 +189,20 @@ export async function load_feed(
   try {
     resp = await fetch_feed(fetcher, url, headers, AbortSignal.timeout(20_000));
   } catch (e) {
-    return { meetings: cached, cache: null, fetched: false, error: `fetch: ${String(e)}` };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: `fetch: ${String(e)}` };
   }
   if (resp.status === 304) {
-    return { meetings: cached, cache: null, fetched: true, error: "" };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: true, error: "" };
   }
   if (!resp.ok) {
-    return { meetings: cached, cache: null, fetched: false, error: `feed answered ${resp.status}` };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: `feed answered ${resp.status}` };
   }
   let body: string;
   try {
     body = await read_capped(resp);
   } catch (e) {
     const msg = e instanceof FeedTooLarge ? e.message : `read: ${String(e)}`;
-    return { meetings: cached, cache: null, fetched: false, error: msg };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: msg };
   }
   let meetings: Meeting[];
   let body_hash: string;
@@ -208,15 +211,16 @@ export async function load_feed(
     // Same bytes and a fresh expansion: nothing to parse or write. KV's free
     // tier allows only 1,000 writes a day.
     if (decision === "conditional" && cache !== null && cache.body_hash === body_hash) {
-      return { meetings: cached, cache: null, fetched: true, error: "" };
+      return { meetings: cached, expanded_at: cached_at, cache: null, fetched: true, error: "" };
     }
     meetings = parse_feed(body, { timezone: s.timezone, from: now - DAY, until: now + horizon_ms(s) });
   } catch (e) {
-    return { meetings: cached, cache: null, fetched: false, error: `parse: ${String(e)}` };
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: `parse: ${String(e)}` };
   }
   meetings = apply_free_busy(meetings, s, idx);
   return {
     meetings,
+    expanded_at: now,
     fetched: true,
     error: "",
     cache: {

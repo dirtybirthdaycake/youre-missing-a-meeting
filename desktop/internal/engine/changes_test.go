@@ -288,3 +288,21 @@ func TestChangeWindow_Bounds(t *testing.T) {
 		}
 	}
 }
+
+// TestChangeAlerts_SnapshotRecordsReach checks the snapshot carries how far
+// ahead the fetch reached, so meetings coming into view later are not
+// reported as new.
+func TestChangeAlerts_SnapshotRecordsReach(t *testing.T) {
+	f := new_feed(t, ics_of(event("a", "Standup", base())))
+	e := New(change_settings(f.srv.URL), test_state(t), nil, "")
+	e.tick(context.Background())
+	if len(e.snapshots) != 1 {
+		t.Fatalf("snapshots = %d, want 1", len(e.snapshots))
+	}
+	for _, snap := range e.snapshots {
+		want := e.parsed[0].parsed_at.Add(keep_ahead)
+		if !snap.Until.Equal(want) {
+			t.Errorf("snapshot Until = %v, want %v", snap.Until, want)
+		}
+	}
+}
