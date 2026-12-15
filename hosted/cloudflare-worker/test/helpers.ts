@@ -13,7 +13,10 @@ export class FakeKV {
   puts = 0;
   /** put_keys lists every key written, in order. */
   put_keys: string[] = [];
+  /** get_keys lists every key read, in order. */
+  get_keys: string[] = [];
   async get(key: string, type?: "json"): Promise<unknown> {
+    this.get_keys.push(key);
     const v = this.data.get(key);
     if (v === undefined) {
       return null;

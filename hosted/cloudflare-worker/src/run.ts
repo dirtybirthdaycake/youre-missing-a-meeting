@@ -1,7 +1,7 @@
 import { type SnapshotEntry, compare_snapshot } from "./changes";
 import { type FeedCache, hash, horizon_ms, load_feed, reexpand_after } from "./feed";
 import { format_change, format_reminder } from "./format";
-import { next_fire_at, pending_reminders } from "./schedule";
+import { is_remindable, next_fire_at, pending_reminders } from "./schedule";
 import { type Fetcher, send } from "./send";
 import { type Env, type Meeting, type Settings, load_settings, meeting_key } from "./settings";
 
@@ -77,14 +77,19 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
   }
   const meetings = loaded.meetings;
 
-  // Reminders. Read the sent markers for meetings that could be due first,
-  // so the schedule check itself stays synchronous.
+  // Reminders. Read the sent markers first, so the schedule check itself
+  // stays synchronous. Only reminders whose time has come are asked about,
+  // and only for meetings that get reminders: this runs every minute, and
+  // KV's free tier allows 100,000 reads a day.
   const sent = new Set<string>();
   for (const m of meetings) {
-    if (!could_be_due(m, now, s)) {
+    if (!could_be_due(m, now, s) || !is_remindable(m, s)) {
       continue;
     }
     for (const mins of s.reminder_minutes) {
+      if (now < m.start - mins * MINUTE) {
+        continue;
+      }
       const k = sent_key(meeting_key(m), mins);
       if ((await env.STATE.get(k)) !== null) {
         sent.add(k);

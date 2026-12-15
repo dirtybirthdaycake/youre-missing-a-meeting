@@ -60,6 +60,23 @@ describe("run_once", () => {
     expect(r.errors[0]).toMatch(/CALENDAR_URL/);
   });
 
+  // Runs every minute against KV's 100,000 reads a day: a marker is read
+  // only once its reminder's time has come, and never for a meeting that
+  // gets no reminder.
+  it("reads sent markers only for reminders that are due", async () => {
+    const env = make_env({ ...vars, REMINDER_MINUTES: "1440,60,5" });
+    const free = ["UID:f@test", "SUMMARY:Focus", "TRANSP:TRANSPARENT", "DTSTART:20260302T100000Z", "DTEND:20260302T110000Z"];
+    const h = harness(feed_with([standup, free]));
+    const markers = () => env.STATE.get_keys.filter((k) => k.startsWith("sent:"));
+    await run_once(env, start - 2 * 60 * MINUTE, h.fetcher);
+    // Only the day-ahead reminder of the standup has come; it is sent now.
+    expect(markers()).toEqual([expect.stringMatching(/:1440$/)]);
+    env.STATE.get_keys.length = 0;
+    await run_once(env, start - 30 * MINUTE, h.fetcher);
+    expect(markers()).toHaveLength(2);
+    expect(markers().every((k) => !k.includes("f@test"))).toBe(true);
+  });
+
   it("delivers each reminder exactly once", async () => {
     const env = make_env(vars);
     const h = harness(feed_with([standup]));
