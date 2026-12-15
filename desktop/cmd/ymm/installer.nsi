@@ -12,10 +12,17 @@
 
 Name "${APP_NAME}"
 OutFile "ymm_installer.exe"
-InstallDir "$PROGRAMFILES64\${APP_DIR_NAME}"
-InstallDirRegKey HKLM "${APP_REG_KEY}" "InstallPath"
-RequestExecutionLevel admin
+; A per-user install: no administrator approval to install, and so none for
+; an in-app update, which runs this installer silently.
+InstallDir "$LOCALAPPDATA\Programs\${APP_DIR_NAME}"
+InstallDirRegKey HKCU "${APP_REG_KEY}" "InstallPath"
+RequestExecutionLevel user
 SetCompressor /SOLID lzma
+
+; Releases before the per-user install put the app under Program Files and
+; recorded it in HKLM. The first per-user install removes that copy once,
+; with administrator approval (see remove_program_files_copy).
+!define OLD_DONE_VALUE "ProgramFilesCopyRemoved"
 
 !include "FileFunc.nsh"
 
@@ -31,6 +38,14 @@ Var update_mode
 Function .onInit
   StrCpy $update_mode 0
   ${GetParameters} $R0
+  ; The elevated copy this installer starts to remove the Program Files
+  ; copy does only that.
+  ClearErrors
+  ${GetOptions} $R0 "/REMOVEPROGRAMFILESCOPY" $R1
+  IfErrors not_remove
+  Call remove_program_files_copy_elevated
+  Quit
+not_remove:
   ClearErrors
   ${GetOptions} $R0 "/UPDATE" $R1
   IfErrors not_update
@@ -98,6 +113,53 @@ FunctionEnd
 !insertmacro app_running_funcs "" "updated"
 !insertmacro app_running_funcs "un." "uninstalled"
 
+; Run elevated by remove_program_files_copy. Removes the files and registry
+; keys an earlier install under Program Files left, by name. The folder is
+; read from HKLM, which only an administrator can write, and must be under
+; Program Files. The running old ymm.exe is moved aside and deleted at the
+; next Windows restart; its uninstaller is not used, as it would also remove
+; the Start menu entry and the start-at-login entry the new copy uses.
+Function remove_program_files_copy_elevated
+  ReadRegStr $R2 HKLM "${APP_REG_KEY}" "InstallPath"
+  StrCmp $R2 "" done
+  StrLen $R3 "$PROGRAMFILES64\"
+  StrCpy $R4 $R2 $R3
+  StrCmp $R4 "$PROGRAMFILES64\" remove
+  StrLen $R3 "$PROGRAMFILES32\"
+  StrCpy $R4 $R2 $R3
+  StrCmp $R4 "$PROGRAMFILES32\" remove done
+remove:
+  Delete "$R2\${APP_EXE}.old"
+  Delete "$R2\${APP_EXE}.old2"
+  ClearErrors
+  Delete "$R2\${APP_EXE}"
+  IfErrors 0 removed_exe
+  ; Still running: the app that started the update waits for it to end.
+  Rename "$R2\${APP_EXE}" "$R2\${APP_EXE}.old"
+  Delete /REBOOTOK "$R2\${APP_EXE}.old"
+removed_exe:
+  Delete "$R2\uninstall.exe"
+  Delete "$R2\.env"
+  RMDir /REBOOTOK "$R2"
+  DeleteRegKey HKLM "${UNINSTALL_REG_KEY}"
+  DeleteRegKey HKLM "${APP_REG_KEY}"
+done:
+FunctionEnd
+
+; Asks once, by starting this installer again elevated, to remove the copy
+; an earlier release installed under Program Files. Declining leaves it; it
+; is not asked again, and the copy does no harm beyond taking up space.
+Function remove_program_files_copy
+  ReadRegStr $R2 HKLM "${APP_REG_KEY}" "InstallPath"
+  StrCmp $R2 "" done
+  ReadRegDWORD $R3 HKCU "${APP_REG_KEY}" "${OLD_DONE_VALUE}"
+  StrCmp $R3 1 done
+  WriteRegDWORD HKCU "${APP_REG_KEY}" "${OLD_DONE_VALUE}" 1
+  DetailPrint "Removing the copy in $R2"
+  ExecShellWait "runas" "$EXEPATH" "/S /REMOVEPROGRAMFILESCOPY"
+done:
+FunctionEnd
+
 Page directory
 Page instfiles
 
@@ -138,12 +200,12 @@ copy_app:
 app_in_place:
 
   ; Write registry keys for uninstall
-  WriteRegStr HKLM "${APP_REG_KEY}" "InstallPath" "$INSTDIR"
-  WriteRegStr HKLM "${UNINSTALL_REG_KEY}" "DisplayName" "${APP_NAME}"
-  WriteRegStr HKLM "${UNINSTALL_REG_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "${UNINSTALL_REG_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
-  WriteRegStr HKLM "${UNINSTALL_REG_KEY}" "Publisher" "dirtybirthdaycake"
-  WriteRegStr HKLM "${UNINSTALL_REG_KEY}" "URLInfoAbout" "https://github.com/dirtybirthdaycake/youre-missing-a-meeting"
+  WriteRegStr HKCU "${APP_REG_KEY}" "InstallPath" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayName" "${APP_NAME}"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "Publisher" "dirtybirthdaycake"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "URLInfoAbout" "https://github.com/dirtybirthdaycake/youre-missing-a-meeting"
 
   ; Create Start Menu shortcut
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
@@ -153,12 +215,13 @@ app_in_place:
   ; Write uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
+  Call remove_program_files_copy
+
   ; Start the app when the install finishes. An in-app update runs this
   ; script silently (/S), and starting the app here is what brings the new
   ; version back after the updater quit the old one (#188). The installer
-  ; runs elevated; explorer starts the app with the logged-in user's token,
-  ; so it is not left running as administrator.
-  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${APP_EXE}"'
+  ; runs as the user, so the app does too.
+  Exec '"$INSTDIR\${APP_EXE}"'
 SectionEnd
 
 Function un.onInit
@@ -183,11 +246,10 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP_NAME}\Uninstall.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"
 
-  DeleteRegKey HKLM "${UNINSTALL_REG_KEY}"
-  DeleteRegKey HKLM "${APP_REG_KEY}"
+  DeleteRegKey HKCU "${UNINSTALL_REG_KEY}"
+  DeleteRegKey HKCU "${APP_REG_KEY}"
 
   ; Start at login lives in the current user's Run key; do not leave an
-  ; entry that points at a file that is gone (#210). Best effort: when the
-  ; uninstaller runs elevated as another account, that is not this user's key.
+  ; entry that points at a file that is gone (#210).
   DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
 SectionEnd

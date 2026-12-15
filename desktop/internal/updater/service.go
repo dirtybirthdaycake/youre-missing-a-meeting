@@ -352,14 +352,15 @@ func (s *Service) Install() (RelaunchFunc, error) {
 		return nil, errors.New("no update is ready to install")
 	}
 	// The file has sat on disk since it was verified, and on Windows the
-	// next step runs an elevated installer: it must still be the file that
-	// was verified (#203), and stay that file until the installer runs. So
-	// it is held, from before this check until the installer has run, and
-	// no other process can write, replace or delete it in between: checked
-	// and then let go, another program run by the user could swap it while
-	// the app quits, and Windows would run the swap as administrator. A
-	// file that cannot be held, or no longer matches, is discarded, and the
-	// update can be downloaded again.
+	// next step runs the installer, which may start itself elevated to
+	// remove a Program Files copy left by an earlier release: it must still
+	// be the file that was verified (#203), and stay that file until the
+	// installer runs. So it is held, from before this check until the
+	// installer has run, and no other process can write, replace or delete
+	// it in between: checked and then let go, another program run by the
+	// user could swap it while the app quits, and Windows would run the swap
+	// as administrator. A file that cannot be held, or no longer matches, is
+	// discarded, and the update can be downloaded again.
 	release, err := hold_for_install(ready.Path)
 	if err == nil {
 		if got, hash_err := file_sha256(ready.Path); hash_err != nil || got != ready.SHA256 {

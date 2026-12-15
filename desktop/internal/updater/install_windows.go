@@ -45,11 +45,13 @@ var shellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExec
 
 // Install checks the downloaded installer. The returned func runs it
 // silently once the app has quit, so it can replace ymm.exe: the installer
-// puts the new files in place and starts the new version without elevation
-// (see installer.nsi). Windows asks for permission (UAC) because the app is
-// installed under Program Files; declining the prompt, or an installer that
-// fails, is reported so the caller can put the old version back in front of
-// the user (#188).
+// puts the new files in place and starts the new version (see
+// installer.nsi). The app is installed per user, so this needs no
+// administrator approval; only the one-time removal of a copy an earlier
+// release put under Program Files asks for it, and declining that does not
+// fail the install. A declined prompt from an older installer, or an
+// installer that fails, is reported so the caller can put the old version
+// back in front of the user (#188).
 func Install(path string) (RelaunchFunc, error) {
 	if !strings.EqualFold(filepath.Ext(path), ".exe") {
 		return nil, errors.New("the download is not an installer")

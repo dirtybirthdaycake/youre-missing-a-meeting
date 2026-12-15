@@ -21,7 +21,11 @@ When a new version is available, the tray popover shows **Update available: X.Y.
 
 After the restart, a notification says **Updated to vX.Y.Z**, and the tray menu and popover show **Updated to vX.Y.Z. See what's new**. They come back each time the app starts until you click that item, which opens the release notes.
 
-On Windows the installer still asks for administrator approval, because the app is installed under Program Files. If you decline, or the install fails, the old version comes back and that release is not installed on its own again: the app asks you instead, as below. The next release installs on its own again.
+On Windows the app is installed for your user account only, so updates need no administrator approval. If an install fails, the old version comes back and that release is not installed on its own again: the app asks you instead, as below. The next release installs on its own again.
+
+### Moving off Program Files
+
+Earlier releases installed the app under Program Files. The first update to a release with the per-user installer moves it to `%LOCALAPPDATA%\Programs\YoureMissingAMeeting` and then asks, once, for administrator approval to delete the old copy. Your settings, Start menu entry and start-at-login setting carry over. If you decline, the old copy stays in Program Files, unused, and you are not asked again.
 
 Apps installed with Homebrew, Scoop or winget are updated by the package manager, never by the app.
 
@@ -42,7 +46,7 @@ A release that is unsigned, badly signed, or has no checksum for your file is re
 
 | OS | What happens |
 |---|---|
-| **Windows** | Starts the downloaded installer, which asks for administrator approval, replaces the installed files and starts the new version. |
+| **Windows** | Starts the downloaded installer, which replaces the installed files and starts the new version. No administrator approval is needed. |
 | **macOS** | Swaps the running `.app` bundle for the new one and reopens it. If the swap fails, the old bundle is restored. |
 | **Linux** | Replaces the running binary in place and starts it again. |
 
