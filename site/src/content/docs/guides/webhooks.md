@@ -53,6 +53,7 @@ OUTLOOK_ALERTS_WEBHOOK_HEADERS=Authorization: Bearer abc123, X-Team: platform
 - Failed deliveries are retried with exponential backoff on rate limits (429), server errors (5xx) and network errors, which are common right after a laptop wakes. A server's `Retry-After` is honoured, up to 30 seconds between attempts.
 - After 2 minutes a reminder is abandoned, because by then it is too late to be useful.
 - Custom headers are never sent on to another host if the server redirects, and a redirect from `https` to `http` is refused.
+- A `301`, `302` or `303` redirect is refused too, because following it would resend the message as an empty `GET`. The error says so: use the address the server redirects to.
 - Pausing alerts and muting a calendar silence webhooks too.
 
 ## Several meetings at once
