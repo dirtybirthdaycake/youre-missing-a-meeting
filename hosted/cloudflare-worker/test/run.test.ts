@@ -134,16 +134,26 @@ describe("run_once", () => {
     const first = start - 3 * 60 * MINUTE;
     await run_once(env, first, h.fetcher);
     const snap_puts = () => env.STATE.put_keys.filter((k) => k.startsWith("snapshot:")).length;
+    const feed_puts = () => env.STATE.put_keys.filter((k) => k.startsWith("feed:")).length;
     const after_first = snap_puts();
+    const feed_after_first = feed_puts();
     for (let i = 1; i <= 5; i++) {
       h.feed = stamped(i);
       await run_once(env, first + i * MINUTE, h.fetcher);
     }
     expect(snap_puts()).toBe(after_first);
+    // Same meetings, new bytes: the feed cache is not rewritten either.
+    expect(feed_puts()).toBe(feed_after_first);
+    // A real change to a meeting is stored at once.
+    h.feed = feed_with([[...standup.map((l) => l.replace("Standup", "Standup moved")), "DTSTAMP:20260301T000010Z"]]);
+    await run_once(env, first + 10 * MINUTE, h.fetcher);
+    expect(feed_puts()).toBe(feed_after_first + 1);
+    expect(JSON.parse(env.STATE.data.get("feed:0") ?? "{}").meetings[0].summary).toBe("Standup moved");
     // Once the reach is six hours stale it is written again.
+    const before_stale = snap_puts();
     h.feed = stamped(6);
     await run_once(env, first + 6 * 60 * MINUTE, h.fetcher);
-    expect(snap_puts()).toBe(after_first + 1);
+    expect(snap_puts()).toBe(before_stale + 1);
   });
 
   // A daily series' next occurrence past the last snapshot's reach came

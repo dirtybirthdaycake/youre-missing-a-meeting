@@ -218,6 +218,12 @@ export async function load_feed(
     return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: `parse: ${String(e)}` };
   }
   meetings = apply_free_busy(meetings, s, idx);
+  // New bytes, same meetings: Outlook stamps every copy of a feed, so its
+  // bytes change on each fetch. Keep the stored expansion while it is fresh
+  // rather than spend a KV write on every fetch.
+  if (decision === "conditional" && cache !== null && JSON.stringify(meetings) === JSON.stringify(cache.meetings)) {
+    return { meetings: cached, expanded_at: cached_at, cache: null, fetched: true, error: "" };
+  }
   return {
     meetings,
     expanded_at: now,
