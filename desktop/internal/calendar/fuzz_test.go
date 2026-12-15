@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,26 @@ import (
 // fuzz_from is the start of the window the targets expand, a fixed now.
 var fuzz_from = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 
-const fuzz_slow = 15 * time.Second
+// fuzz_slow is the most one input may take. The bounded expansion costs
+// about half a second for the worst rules (security-audit notes); the race
+// detector makes that ten times slower or more, and a shared CI runner
+// slower again (a seed took 16.5 s there under -race), so the bound is
+// wider in a race build.
+var fuzz_slow = slow_bound(15*time.Second, 4)
+
+// slow_bound is base, times race_factor in a binary built with -race.
+func slow_bound(base time.Duration, race_factor int) time.Duration {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return base
+	}
+	for _, s := range info.Settings {
+		if s.Key == "-race" && s.Value == "true" {
+			return base * time.Duration(race_factor)
+		}
+	}
+	return base
+}
 
 // Any feed parses, or fails, without a panic and in bounded time: a feed is
 // written by whoever can put an event in the calendar.
