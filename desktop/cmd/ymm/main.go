@@ -325,6 +325,10 @@ func main() {
 	last_state := update_svc.Snapshot().State
 	var last_state_mu sync.Mutex
 	update_svc.Subscribe(func(snap updater.Snapshot) {
+		last_state_mu.Lock()
+		became_ready := snap.State == updater.StateReady && last_state != updater.StateReady
+		last_state = snap.State
+		last_state_mu.Unlock()
 		switch snap.State {
 		case updater.StateAvailable, updater.StateDownloading, updater.StateReady:
 			tray_mgr.SetUpdate(snap.Latest, snap.State == updater.StateReady)
