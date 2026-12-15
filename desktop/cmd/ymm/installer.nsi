@@ -206,6 +206,14 @@ app_in_place:
   WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE}"
   WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "Publisher" "dirtybirthdaycake"
   WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "URLInfoAbout" "https://github.com/dirtybirthdaycake/youre-missing-a-meeting"
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_REG_KEY}" "NoRepair" 1
+!ifdef VERSION
+  ; Shown in Installed apps, and how winget tells which version is
+  ; installed. The release build passes it: makensis -DVERSION=1.2.3.
+  WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayVersion" "${VERSION}"
+!endif
 
   ; Create Start Menu shortcut
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
@@ -215,13 +223,17 @@ app_in_place:
   ; Write uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  Call remove_program_files_copy
-
   ; Start the app when the install finishes. An in-app update runs this
   ; script silently (/S), and starting the app here is what brings the new
   ; version back after the updater quit the old one (#188). The installer
   ; runs as the user, so the app does too.
   Exec '"$INSTDIR\${APP_EXE}"'
+
+  ; After the app is back: the permission prompt this may show can sit
+  ; unanswered (a silent installer's prompt often opens behind other
+  ; windows, as a flashing taskbar button), and reminders must not wait
+  ; for it.
+  Call remove_program_files_copy
 SectionEnd
 
 Function un.onInit

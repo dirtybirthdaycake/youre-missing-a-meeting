@@ -247,7 +247,8 @@ jobs:
       - name: Build NSIS installer
         run: |
           cp desktop/cmd/ymm/installer.nsi .
-          makensis installer.nsi
+          # DisplayVersion in Installed apps, which winget reads: "1.2.3".
+          makensis -DVERSION="${GITHUB_REF_NAME#v}" installer.nsi
 
       - name: Rename installer
         run: |

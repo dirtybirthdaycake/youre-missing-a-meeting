@@ -33,6 +33,9 @@ jobs:
           echo stand-in > ymm.exe
           makensis -WX installer.nsi
           test -s ymm_installer.exe
+          # As the release builds it, with the version for Installed apps.
+          makensis -WX -DVERSION=1.2.3 installer.nsi
+          test -s ymm_installer.exe
 
   macos-bundle:
     name: macOS bundle packages and signs

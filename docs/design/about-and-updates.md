@@ -98,8 +98,8 @@ The version row and "Check for updates" link move out of the General pane.
     popover show "Updated to X. See what's new". Both come back at each start
     until the user clicks that item, which opens the release page and deletes
     the file.
-  - running an older version: the install did not happen (declined UAC, a
-    failed installer). The file is marked `failed`, and that release is not
+  - running an older version: the install did not happen (a failed
+    installer). The file is marked `failed`, and that release is not
     installed on its own again; the user is asked as in R4. A newer release
     installs on its own again.
 - On Windows the app is installed per user (R5), so an update needs no
@@ -123,8 +123,10 @@ The version row and "Check for updates" link move out of the General pane.
 - **Moving off Program Files:** releases before the per-user installer
   installed under Program Files with HKLM keys. The first per-user install
   (an in-app update from such a release, which passes only `/S`, or a manual
-  install) puts the app in the per-user folder, then starts itself elevated
-  with `/REMOVEPROGRAMFILESCOPY`, once (UAC prompt). That copy deletes the old
+  install) puts the app in the per-user folder and starts it, then starts
+  itself elevated with `/REMOVEPROGRAMFILESCOPY`, once (UAC prompt). The app
+  is started first because a silent installer's prompt can open behind other
+  windows and wait there. That copy deletes the old
   files by name, moving a still-running `ymm.exe` aside for deletion at the
   next restart, and the HKLM keys. It does not run the old uninstaller, which
   would also delete the Start menu entry and the start-at-login entry the new

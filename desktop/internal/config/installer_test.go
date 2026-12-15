@@ -196,3 +196,33 @@ func TestInstallerRemovesProgramFilesCopySafely(t *testing.T) {
 		t.Errorf("the removal must be recorded as asked before it runs:\n%s", ask)
 	}
 }
+
+// The new version is started before the one-time question about the
+// Program Files copy: that permission prompt can sit unanswered behind
+// other windows, and the app must not stay closed until it is answered.
+// Installed apps lists the version, which winget reads to tell which
+// version is installed.
+func TestInstallerStartsTheAppBeforeAskingAndListsItsVersion(t *testing.T) {
+	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(script), "\r\n", "\n")
+	_, install, _ := strings.Cut(text, `Section "Install"`)
+	install, _, _ = strings.Cut(install, "SectionEnd")
+	start := strings.Index(install, `Exec '"$INSTDIR\${APP_EXE}"'`)
+	ask := strings.Index(install, "Call remove_program_files_copy")
+	if start < 0 || ask < 0 || start > ask {
+		t.Errorf("the install must start the app before it asks to remove the old copy:\n%s", install)
+	}
+	if !strings.Contains(install, `WriteRegStr HKCU "${UNINSTALL_REG_KEY}" "DisplayVersion" "${VERSION}"`) {
+		t.Error("the install does not record DisplayVersion")
+	}
+	release, err := os.ReadFile("../../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(release), `makensis -DVERSION="${GITHUB_REF_NAME#v}" installer.nsi`) {
+		t.Error("release.yml does not pass the version to makensis")
+	}
+}
