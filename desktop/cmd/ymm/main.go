@@ -59,17 +59,20 @@ func main() {
 	if err = os.MkdirAll(state_dir, 0o700); err != nil {
 		fail_startup(startup_failure{what: "create the settings folder", path: state_dir, err: err}, nil)
 	}
+	release, err := singleinstance.Acquire(state_dir)
+	if errors.Is(err, singleinstance.ErrAlreadyRunning) {
+		// Only the running copy writes ymm.log: a second copy that rotated
+		// it would move or truncate the file under the running one.
+		log.Print("another instance is already running; exiting")
+		// A supervisor must not start this copy again and again.
+		os.Exit(supervisor.ExitDoNotRestart)
+	}
 	log_path := setup_logging(state_dir)
 
-	release, err := singleinstance.Acquire(state_dir)
 	// release_lock is idempotent: it runs before an update relaunches the
 	// app, and again on the way out.
 	release_lock := func() {}
 	switch {
-	case errors.Is(err, singleinstance.ErrAlreadyRunning):
-		log.Print("another instance is already running; exiting")
-		// A supervisor must not start this copy again and again.
-		os.Exit(supervisor.ExitDoNotRestart)
 	case err != nil:
 		// A broken lock must not keep the app from starting.
 		log.Printf("single-instance lock unavailable: %v", err)
