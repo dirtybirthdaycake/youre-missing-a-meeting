@@ -70,10 +70,13 @@ cask "youre-missing-a-meeting" do
   uninstall launchctl: "com.dirtybirthdaycake.ymm",
             quit:      "com.dirtybirthdaycake.ymm"
 
+  # Fyne keeps the popover's preferences and its cache under the app ID.
   zap trash: [
     "~/Library/Application Support/youre-missing-a-meeting",
+    "~/Library/Caches/fyne/com.dirtybirthdaycake.ymm",
     "~/Library/Caches/ymm",
     "~/Library/LaunchAgents/com.dirtybirthdaycake.ymm.plist",
+    "~/Library/Preferences/fyne/com.dirtybirthdaycake.ymm",
   ]
 
   caveats <<~EOS
