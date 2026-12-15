@@ -398,6 +398,9 @@ func settingsFromEnv(ef *EnvFile) Settings {
 		s.AutoCheckUpdates = parseBool(v)
 	}
 	s.AutoDownloadUpdates = parseBool(ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD"))
+	if v := ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL"); v != "" {
+		s.AutoInstallUpdates = parseBool(v)
+	}
 	s.ReopenIfClosed = parseBool(ef.get("OUTLOOK_ALERTS_REOPEN_IF_CLOSED"))
 	return s
 }
@@ -509,6 +512,12 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	}
 	setOrDelete("OUTLOOK_ALERTS_UPDATE_CHECK", update_check)
 	setOrDelete("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD", format_optional_bool(s.AutoDownloadUpdates))
+	// Installing updates on its own is on unless turned off, like checks.
+	auto_install := ""
+	if !s.AutoInstallUpdates {
+		auto_install = "false"
+	}
+	setOrDelete("OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL", auto_install)
 	setOrDelete("OUTLOOK_ALERTS_REOPEN_IF_CLOSED", format_optional_bool(s.ReopenIfClosed))
 }
 

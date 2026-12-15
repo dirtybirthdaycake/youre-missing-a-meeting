@@ -17,6 +17,11 @@ InstallDirRegKey HKLM "${APP_REG_KEY}" "InstallPath"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
+!include "FileFunc.nsh"
+
+; 1 when the in-app updater started this installer (/UPDATE).
+Var update_mode
+
 ; Single-instance mutex held by a running ymm; must match mutex_name in
 ; internal/singleinstance/lock_windows.go.
 !define INSTANCE_MUTEX "Local\com.dirtybirthdaycake.ymm.instance"
@@ -24,6 +29,20 @@ SetCompressor /SOLID lzma
 !define SYNCHRONIZE 0x00100000
 
 Function .onInit
+  StrCpy $update_mode 0
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  IfErrors not_update
+  ; The in-app updater has quit the app's UI and released its lock, but the
+  ; process stays alive until this installer ends, so it can start the old
+  ; version again if the install fails (#188). With "Reopen if closed" on,
+  ; its supervisor runs from ymm.exe too. So ymm.exe stays in use, and
+  ; waiting for it to be free would wait forever: the install section moves
+  ; it aside instead, which Windows allows for a running program.
+  StrCpy $update_mode 1
+  Return
+not_update:
   Call wait_for_app_to_quit
 FunctionEnd
 
@@ -84,7 +103,39 @@ Page instfiles
 
 Section "Install"
   SetOutPath "$INSTDIR"
+  ; Copies moved aside by earlier updates; one still running stays until
+  ; the next update or a restart of Windows.
+  Delete "$INSTDIR\${APP_EXE}.old"
+  Delete "$INSTDIR\${APP_EXE}.old2"
+  StrCmp $update_mode 1 0 copy_app
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 copy_app
+  ; Two names, so a copy an earlier update left running does not block
+  ; the move.
+  StrCpy $R4 "$INSTDIR\${APP_EXE}.old"
+  IfFileExists "$R4" 0 +2
+  StrCpy $R4 "$INSTDIR\${APP_EXE}.old2"
+  ClearErrors
+  Rename "$INSTDIR\${APP_EXE}" "$R4"
+  IfErrors 0 moved_aside
+  DetailPrint "Could not move the running ${APP_EXE} aside."
+  SetErrorLevel 3
+  Abort
+moved_aside:
+  ClearErrors
+  File /nonfatal "${APP_EXE}"
+  IfErrors 0 remove_old
+  ; Put the old version back, so the updater can start it again.
+  Rename "$R4" "$INSTDIR\${APP_EXE}"
+  SetErrorLevel 3
+  Abort
+remove_old:
+  ; Still running until the old app and its supervisor exit; Windows
+  ; deletes it at the next restart if this installer cannot.
+  Delete /REBOOTOK "$R4"
+  Goto app_in_place
+copy_app:
   File "${APP_EXE}"
+app_in_place:
 
   ; Write registry keys for uninstall
   WriteRegStr HKLM "${APP_REG_KEY}" "InstallPath" "$INSTDIR"
@@ -117,6 +168,8 @@ FunctionEnd
 
 Section "Uninstall"
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\${APP_EXE}.old"
+  Delete "$INSTDIR\${APP_EXE}.old2"
   Delete "$INSTDIR\uninstall.exe"
   ; A .env here may hold feed and webhook credentials, so do not leave it
   ; behind. Once the app has run, it has copied it to the per-user settings

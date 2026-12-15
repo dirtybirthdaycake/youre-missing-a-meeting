@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 	// Windows ships no IANA zone database, so without the embedded copy every
 	// TZID in a feed fails to resolve and meeting times silently fall back to UTC.
@@ -172,9 +173,14 @@ func main() {
 		Current: version,
 		Dir:     filepath.Join(state_dir, "updates"),
 		AutoDownload: func() bool {
-			return store.settings().AutoDownloadUpdates
+			latest := store.settings()
+			return latest.AutoDownloadUpdates || latest.AutoInstallUpdates
 		},
 	})
+	// What the last install left behind: a version to announce, or a
+	// release whose install did not happen and must not be retried alone.
+	notice_path := filepath.Join(state_dir, updater.NoticeFileName)
+	notice := read_update_notice(notice_path, version)
 	// A download left from an earlier run has been installed (this is the
 	// new version) or abandoned; nothing reuses it, so free the space.
 	if err := update_svc.RemoveLeftovers(); err != nil {
@@ -187,12 +193,31 @@ func main() {
 	updates := &update_controller{
 		svc: update_svc,
 		ctx: update_ctx,
+		on_install: func(to string) {
+			record_install(notice_path, version, to)
+		},
 		on_installed: func(relaunch updater.RelaunchFunc) {
 			fyne.Do(func() {
 				pending_relaunch = relaunch
 				a.Quit()
 			})
 		},
+	}
+
+	// settings_open is true while the settings window is open: an update
+	// does not install itself under the user's edits.
+	var settings_open atomic.Bool
+	auto := &auto_installer{
+		enabled:  func() bool { return store.settings().AutoInstallUpdates },
+		snapshot: update_svc.Snapshot,
+		quiet: func() bool {
+			return !settings_open.Load() && no_meeting_soon(eng.UpcomingMeetings(), eng.Now())
+		},
+		install: func(tag string) {
+			notify_installing(a, tag)
+			updates.Install()
+		},
+		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 	}
 
 	restart := &coalescer{delay: engine_restart_delay, run: func() {
@@ -215,9 +240,15 @@ func main() {
 		if err != nil {
 			return err
 		}
-		turned_on_download := new_cfg.AutoDownloadUpdates && !old_cfg.AutoDownloadUpdates
+		new_download := new_cfg.AutoDownloadUpdates || new_cfg.AutoInstallUpdates
+		old_download := old_cfg.AutoDownloadUpdates || old_cfg.AutoInstallUpdates
+		turned_on_download := new_download && !old_download
 		if turned_on_download && update_svc.Snapshot().State == updater.StateAvailable {
 			updates.Download()
+		}
+		// An update that downloaded while installing was off can go now.
+		if new_cfg.AutoInstallUpdates && !old_cfg.AutoInstallUpdates {
+			auto.consider(update_svc.Snapshot())
 		}
 		if exec_err == nil && new_cfg.StartAtLogin != old_cfg.StartAtLogin {
 			if as_err := autostart.Set(new_cfg.StartAtLogin, exec_path); as_err != nil {
@@ -234,6 +265,7 @@ func main() {
 	}
 
 	on_settings := func() {
+		settings_open.Store(true)
 		if settings_win != nil {
 			settings_win.Show()
 			settings_win.RequestFocus()
@@ -245,7 +277,10 @@ func main() {
 			Version:   version,
 			Updates:   updates,
 			Navigator: settings_nav,
-			OnClosed:  func() { settings_win = nil },
+			OnClosed: func() {
+				settings_win = nil
+				settings_open.Store(false)
+			},
 		})
 	}
 
@@ -268,12 +303,27 @@ func main() {
 			on_settings()
 			settings_nav.ShowAbout()
 		},
+		OnUpdatedNotice: func() {
+			// The click acknowledges the notice; the file goes off the UI
+			// goroutine.
+			go acknowledge_notice(notice_path, notice.updated)
+		},
 	})
 	tray_mgr.StartPeriodicUpdate()
 
-	// The tray shows a found update, and a finished download asks the user
-	// to install it; nothing installs without their click.
-	var ready ready_notice
+	if notice.updated != "" {
+		tray_mgr.SetUpdatedNotice(notice.updated, notice.release_url)
+		a.Lifecycle().SetOnStarted(func() { notify_updated(a, notice.updated) })
+	}
+	if notice.failed != "" {
+		auto.skip_release(notice.failed)
+	}
+
+	// The tray shows a found update. A finished download installs itself
+	// when "Install updates automatically" is on; otherwise the user is
+	// asked to install it.
+	last_state := update_svc.Snapshot().State
+	var last_state_mu sync.Mutex
 	update_svc.Subscribe(func(snap updater.Snapshot) {
 		switch snap.State {
 		case updater.StateAvailable, updater.StateDownloading, updater.StateReady:
@@ -281,7 +331,10 @@ func main() {
 		case updater.StateUpToDate:
 			tray_mgr.SetUpdate("", false)
 		}
-		if ready.should_notify(snap) {
+		if auto.consider(snap) {
+			return
+		}
+		if became_ready {
 			notify_update_ready(a, snap.Latest)
 		}
 	})
@@ -320,6 +373,37 @@ func main() {
 	}
 }
 
+// notify_updated tells the user the app restarted into version tag. It is
+// sent at each start until they click the notice in the tray.
+func notify_updated(a fyne.App, tag string) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("updated notification failed: %v", r)
+		}
+	}()
+	a.SendNotification(&fyne.Notification{
+		Title:   "Updated to " + tag,
+		Content: "You're Missing a Meeting installed the update and restarted. Click the tray icon to see what's new.",
+	})
+}
+
+// notify_installing tells the user that the app is about to restart to
+// install an update on its own. On Windows a permission prompt follows, and
+// this says where it comes from.
+func notify_installing(a fyne.App, tag string) {
+	fyne.Do(func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("installing notification failed: %v", r)
+			}
+		}()
+		a.SendNotification(&fyne.Notification{
+			Title:   "Installing update " + tag,
+			Content: "You're Missing a Meeting will restart in a moment.",
+		})
+	})
+}
+
 // notify_update_ready asks the user to install a downloaded update.
 func notify_update_ready(a fyne.App, tag string) {
 	fyne.Do(func() {
@@ -340,6 +424,9 @@ func notify_update_ready(a fyne.App, tag string) {
 type update_controller struct {
 	svc *updater.Service
 	ctx context.Context
+	// on_install is told the release about to be installed, before the
+	// app quits for it.
+	on_install func(to string)
 	// on_installed quits the app; relaunch then starts the new version.
 	on_installed func(relaunch updater.RelaunchFunc)
 }
@@ -356,10 +443,14 @@ func (u *update_controller) Download() { go u.svc.Download(u.ctx) }
 
 func (u *update_controller) Install() {
 	go func() {
+		to := u.svc.Snapshot().Latest
 		relaunch, err := u.svc.Install()
 		if err != nil {
 			log.Printf("install update: %v", err)
 			return
+		}
+		if u.on_install != nil {
+			u.on_install(to)
 		}
 		u.on_installed(relaunch)
 	}()

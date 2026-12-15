@@ -64,9 +64,16 @@ func Install(path string) (RelaunchFunc, error) {
 // running user need not be able to write where the app is (#210).
 func check_writable() error { return nil }
 
-// run_installer runs path with /S, waits for it to finish, and reports how
-// it ended. There is no wizard to watch: the installer runs head-down and
-// the new version is started by the installer itself.
+// installer_params are the installer's arguments for an in-app update: /S
+// runs it silently, and /UPDATE tells it that this process is still
+// running ymm.exe while it waits for the install to finish. Without
+// /UPDATE the installer waited for ymm.exe to be free, which never happens
+// while this process waits for it, and then gave up without installing.
+const installer_params = "/S /UPDATE"
+
+// run_installer runs path with installer_params, waits for it to finish,
+// and reports how it ended. There is no wizard to watch: the installer runs
+// head-down and the new version is started by the installer itself.
 func run_installer(path string) error {
 	verb, err := windows.UTF16PtrFromString("open")
 	if err != nil {
@@ -80,7 +87,7 @@ func run_installer(path string) error {
 	if err != nil {
 		return err
 	}
-	params, err := windows.UTF16PtrFromString("/S")
+	params, err := windows.UTF16PtrFromString(installer_params)
 	if err != nil {
 		return err
 	}

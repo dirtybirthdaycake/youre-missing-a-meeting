@@ -368,3 +368,50 @@ func TestManager_MenuRebuiltOnlyWhenPauseChanges(t *testing.T) {
 		t.Errorf("pausing should rebuild the menu once, got %d and %v", f.menus-built, f.labels())
 	}
 }
+
+// After an update the app announces the new version in the menu and the
+// popover until the user clicks the notice, which opens the release page.
+func TestManager_UpdatedNotice(t *testing.T) {
+	f := new_fake(t)
+	clicks := 0
+	m := New(f, idle_engine(t), Options{OnUpdatedNotice: func() { clicks++ }})
+	if m.popover_options().UpdatedVersion() != "" {
+		t.Fatal("no notice before one is set")
+	}
+	built := f.menus
+	m.SetUpdatedNotice("v1.2.0", "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/tag/v1.2.0")
+	if f.menus != built+1 {
+		t.Errorf("the menu should be rebuilt once for the notice, got %d", f.menus-built)
+	}
+	if got := strings.Join(f.labels(), "|"); got != "Updated to v1.2.0. See what's new||Open|Settings…|Pause alerts||Quit" {
+		t.Errorf("menu = %q", got)
+	}
+	if m.popover_options().UpdatedVersion() != "v1.2.0" {
+		t.Error("the popover should show the notice")
+	}
+	m.SetUpdatedNotice("v1.2.0", "https://example.com") // unchanged version: no rebuild
+	if f.menus != built+1 {
+		t.Error("an unchanged notice should not rebuild the menu")
+	}
+
+	f.item("Updated to").Action()
+	if clicks != 1 {
+		t.Errorf("clicks = %d, want 1", clicks)
+	}
+	if m.updated_version() != "" {
+		t.Error("a click should remove the notice")
+	}
+	if got := strings.Join(f.labels(), "|"); got != "Open|Settings…|Pause alerts||Quit" {
+		t.Errorf("menu after click = %q", got)
+	}
+
+	// From the popover: the popover hides, and a notice with no page and
+	// no callback is just removed.
+	bare := New(new_fake(t), idle_engine(t), Options{})
+	bare.SetUpdatedNotice("v1.3.0", "")
+	bare.show_popover()
+	bare.popover_options().OnUpdatedNotice()
+	if bare.pop_visible || bare.updated_version() != "" {
+		t.Error("clicking the popover notice should hide the popover and the notice")
+	}
+}

@@ -82,13 +82,42 @@ The version row and "Check for updates" link move out of the General pane.
   "Update ready: X", and clicking it opens Settings at About, where
   **Restart and install** finishes the job.
 - Turning the switch on while an update is available starts the download.
+- Only shown while **Install updates automatically** (R4a) is off.
+
+### R4a. Install updates automatically
+
+- **Install updates automatically** (switch, on by default, subtitle
+  "Downloads, installs and restarts the app"). When on, a found update
+  downloads and installs with no click: a notification says it is installing,
+  the app quits, the new version starts.
+- It waits for a quiet moment: not while the settings window is open and not
+  within 10 minutes of a meeting's start; it looks again each minute.
+- Just before quitting, the app writes `<state dir>/update-notice.json`
+  (`from`, `to`). The next start reads it:
+  - running `to`: a notification "Updated to X" is sent, and the tray menu and
+    popover show "Updated to X. See what's new". Both come back at each start
+    until the user clicks that item, which opens the release page and deletes
+    the file.
+  - running an older version: the install did not happen (declined UAC, a
+    failed installer). The file is marked `failed`, and that release is not
+    installed on its own again; the user is asked as in R4. A newer release
+    installs on its own again.
+- On Windows the installer still asks for permission (UAC) because the app is
+  installed under Program Files.
+- Installs by a package manager are never touched.
 
 ### R5. Install
 
 **Restart and install** quits the app, releases the single-instance lock, and:
 
-- **Windows:** starts the downloaded installer (UAC prompt), which replaces the
-  installed files.
+- **Windows:** starts the downloaded installer silently with `/S /UPDATE`
+  (UAC prompt) and waits for it. The app's process, and the "Reopen if closed"
+  supervisor, still run `ymm.exe`, so in update mode the installer does not
+  wait for it to be free: it renames the running `ymm.exe` to `ymm.exe.old`
+  (or `.old2`), copies the new one, puts the old one back if the copy fails,
+  and starts the new version. The old file is deleted by the next install, or
+  at the next Windows restart. Before this, the silent installer waited for
+  `ymm.exe` to be free, which it never was, and gave up without installing.
 - **macOS:** swaps the running `.app` bundle for the downloaded one, then
   reopens it. The old bundle is restored if the swap fails.
 - **Linux:** replaces the running binary in place, then starts it again. When
@@ -101,6 +130,7 @@ The version row and "Check for updates" link move out of the General pane.
 |---|---|---|
 | Check for updates automatically | `OUTLOOK_ALERTS_UPDATE_CHECK` (written only as `false`) | on |
 | Download updates automatically | `OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD` (written only as `true`) | off |
+| Install updates automatically | `OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL` (written only as `false`) | on |
 
 ### R7. Release pipeline
 
@@ -115,8 +145,12 @@ installer for people checking by hand; the app does not use them.
       updates, license and links as in R1.
 - [ ] The authorship card reads as human software written by AI.
 - [ ] Check now reports "up to date" or "Version X is available".
-- [ ] With auto-download on, an available update downloads, a notification
-      appears, and nothing installs until the user clicks Restart and install.
+- [ ] With auto-install off and auto-download on, an available update
+      downloads, a notification appears, and nothing installs until the user
+      clicks Restart and install.
+- [ ] With auto-install on, an update installs and the app restarts with no
+      click (one UAC prompt on Windows), then shows "Updated to X" until the
+      user clicks it.
 - [ ] A download whose checksum does not match is rejected and the reason shown.
 - [ ] A release that is unsigned or badly signed is refused and the reason shown.
 - [ ] Restart and install relaunches into the new version on Linux and macOS

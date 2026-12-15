@@ -3,7 +3,7 @@ title: Updates
 description: How You're Missing a Meeting checks for, downloads, verifies and installs updates on Windows, macOS and Linux, and how release candidates are handled.
 ---
 
-The app checks GitHub Releases for new versions and can download and install them for you. It **never installs without asking**.
+The app checks GitHub Releases for new versions and, by default, downloads and installs them for you and restarts itself, with no click. You can turn that off and be asked instead.
 
 All update settings live in **Settings > About**.
 
@@ -15,9 +15,19 @@ All update settings live in **Settings > About**.
 
 When a new version is available, the tray popover shows **Update available: X.Y.Z**. Clicking it opens **About**.
 
+## Installing on its own
+
+**Install updates automatically** (on by default) downloads a new version, installs it and restarts the app. It waits for a quiet moment: not while Settings is open, and not within 10 minutes of a meeting's start. A notification says it is installing just before the app restarts.
+
+After the restart, a notification says **Updated to vX.Y.Z**, and the tray menu and popover show **Updated to vX.Y.Z. See what's new**. They come back each time the app starts until you click that item, which opens the release notes.
+
+On Windows the installer still asks for administrator approval, because the app is installed under Program Files. If you decline, or the install fails, the old version comes back and that release is not installed on its own again: the app asks you instead, as below. The next release installs on its own again.
+
+Apps installed with Homebrew, Scoop or winget are updated by the package manager, never by the app.
+
 ## Downloading
 
-Click **Download**, or turn on **Download updates automatically** (off by default) to fetch new versions in the background. When a download finishes, a notification says the version is ready, and the popover shows **Update ready to install: X.Y.Z**.
+With **Install updates automatically** off, click **Download**, or turn on **Download updates automatically** (off by default) to fetch new versions in the background. When a download finishes, a notification says the version is ready, and the popover shows **Update ready to install: X.Y.Z**.
 
 Every download is verified before it can be installed:
 
@@ -32,7 +42,7 @@ A release that is unsigned, badly signed, or has no checksum for your file is re
 
 | OS | What happens |
 |---|---|
-| **Windows** | Starts the downloaded installer, which asks for administrator approval and replaces the installed files. |
+| **Windows** | Starts the downloaded installer, which asks for administrator approval, replaces the installed files and starts the new version. |
 | **macOS** | Swaps the running `.app` bundle for the new one and reopens it. If the swap fails, the old bundle is restored. |
 | **Linux** | Replaces the running binary in place and starts it again. |
 
