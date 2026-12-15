@@ -213,9 +213,8 @@ func main() {
 		quiet: func() bool {
 			return !settings_open.Load() && no_meeting_soon(eng.UpcomingMeetings(), eng.Now())
 		},
-		install: func(tag string) {
-			notify_installing(a, tag)
-			updates.Install()
+		install: func(string) {
+			go updates.install(func(to string) { notify_installing(a, to) })
 		},
 		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 	}
@@ -322,26 +321,12 @@ func main() {
 	// The tray shows a found update. A finished download installs itself
 	// when "Install updates automatically" is on; otherwise the user is
 	// asked to install it.
-	last_state := update_svc.Snapshot().State
-	var last_state_mu sync.Mutex
-	update_svc.Subscribe(func(snap updater.Snapshot) {
-		last_state_mu.Lock()
-		became_ready := snap.State == updater.StateReady && last_state != updater.StateReady
-		last_state = snap.State
-		last_state_mu.Unlock()
-		switch snap.State {
-		case updater.StateAvailable, updater.StateDownloading, updater.StateReady:
-			tray_mgr.SetUpdate(snap.Latest, snap.State == updater.StateReady)
-		case updater.StateUpToDate:
-			tray_mgr.SetUpdate("", false)
-		}
-		if auto.consider(snap) {
-			return
-		}
-		if became_ready {
-			notify_update_ready(a, snap.Latest)
-		}
-	})
+	status := &update_status{
+		set_update:   tray_mgr.SetUpdate,
+		auto_install: auto.consider,
+		notify_ready: func(tag string) { notify_update_ready(a, tag) },
+	}
+	update_svc.Subscribe(status.on_snapshot)
 	// Checks 15 s after start, then daily while the setting is on.
 	go update_svc.Run(update_ctx, 15*time.Second, 24*time.Hour, func() bool {
 		return store.settings().AutoCheckUpdates
@@ -392,8 +377,7 @@ func notify_updated(a fyne.App, tag string) {
 }
 
 // notify_installing tells the user that the app is about to restart to
-// install an update on its own. On Windows a permission prompt follows, and
-// this says where it comes from.
+// install an update on its own.
 func notify_installing(a fyne.App, tag string) {
 	fyne.Do(func() {
 		defer func() {
@@ -445,19 +429,26 @@ func (u *update_controller) Check() { go u.svc.Check(u.ctx) }
 
 func (u *update_controller) Download() { go u.svc.Download(u.ctx) }
 
-func (u *update_controller) Install() {
-	go func() {
-		to := u.svc.Snapshot().Latest
-		relaunch, err := u.svc.Install()
-		if err != nil {
-			log.Printf("install update: %v", err)
-			return
-		}
-		if u.on_install != nil {
-			u.on_install(to)
-		}
-		u.on_installed(relaunch)
-	}()
+func (u *update_controller) Install() { go u.install(nil) }
+
+// install puts the ready update in place and quits the app for it.
+// announce, when not nil, is told the release once the install is under
+// way: an install that fails at once (the file changed on disk) must not
+// tell the user the app is about to restart.
+func (u *update_controller) install(announce func(to string)) {
+	to := u.svc.Snapshot().Latest
+	relaunch, err := u.svc.Install()
+	if err != nil {
+		log.Printf("install update: %v", err)
+		return
+	}
+	if u.on_install != nil {
+		u.on_install(to)
+	}
+	if announce != nil {
+		announce(to)
+	}
+	u.on_installed(relaunch)
 }
 
 // setup_logging mirrors the log to ymm.log in the state directory. The

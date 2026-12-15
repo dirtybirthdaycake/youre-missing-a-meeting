@@ -22,7 +22,7 @@ const release_tag_page = "https://github.com/dirtybirthdaycake/youre-missing-a-m
 // next start reads it: when the running version is To, the install worked
 // and the user is told so until they acknowledge it; otherwise the install
 // did not happen, and Failed keeps the app from installing To on its own
-// again (a declined UAC prompt must not come back at every start).
+// again (a failing install must not restart the app at every start).
 type Notice struct {
 	From   string `json:"from"`
 	To     string `json:"to"`
