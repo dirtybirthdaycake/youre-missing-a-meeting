@@ -15,8 +15,10 @@ keep it there.
    Calendar it is the "Secret address in iCal format".
 2. Pick an ntfy topic name that is hard to guess, e.g. `ymm-7f3k2q9x`.
 3. Click **Deploy to Cloudflare** and sign in. When asked for secrets, set:
-   - `CALENDAR_URL` to the ICS link.
-   - `WEBHOOK_URL` to `https://ntfy.sh/<your topic>`.
+   - `CALENDAR_URL` to the ICS link. For several calendars, put their links
+     in one value, separated by spaces.
+   - `WEBHOOK_URL` to `https://ntfy.sh/<your topic>`. Several webhooks are
+     separated by spaces too; all use `WEBHOOK_FORMAT`.
    - `CALENDAR_AUTH` only if your feed needs a login. With several calendars,
      list the one that needs it first: the login goes only to calendars on
      that host.
@@ -35,8 +37,15 @@ Cloudflare dashboard under Workers > ymm-reminders > Settings > Variables:
 | `TIMEZONE` | `UTC` | Your IANA zone, e.g. `Europe/Berlin`. Used for times in messages, all-day and floating events. |
 | `WEBHOOK_FORMAT` | `ntfy` | `ntfy`, `slack`, `discord` or `json`, with the same payloads as the desktop app. |
 | `SKIP_FREE`, `SKIP_ALL_DAY` | `true` | Skip meetings marked free (invitations you have not answered are kept), and all-day events. Meetings you declined are always skipped when the feed is named after your address, as Google's is. |
+| `LATE_WINDOW_MINUTES` | `10` | A reminder missed by a late run still goes out this long after the meeting starts. |
 | `FREEBUSY` | `auto` | Free/busy-only feeds become "Busy block on ..." reminders (`on`, `off`). |
+| `FREEBUSY_INCLUDE_AWAY` | `false` | Also remind for out-of-office and working-elsewhere blocks. |
+| `FREEBUSY_FIRST_ONLY` | `false` | Only remind for the first of back-to-back blocks. |
+| `CALENDAR_NAME` | empty | Shown in free/busy block names ("Busy block on Work"). Empty, a block says "Calendar 1", "Calendar 2" and so on; set, every calendar uses the same name. |
 | `CHANGE_ALERTS` | `false` | Alert when meetings in the next `CHANGE_WINDOW_HOURS` are added, moved or cancelled. |
+| `CHANGE_WINDOW_HOURS` | `24` | How far ahead change alerts look, at most 672 (four weeks). |
+| `CHANGE_ALERT_DETAILS` | `false` | Also alert on renames and location changes. |
+| `FETCH_INTERVAL_MINUTES` | `5` | How often the feed is fetched when no reminder is near. |
 
 ## Deploy without the button
 
@@ -64,4 +73,5 @@ a conditional GET and caches the expanded schedule in KV, so most runs do
 not parse anything. Sent reminders are recorded in KV, so a retried or
 overlapping run does not send them twice. The scheduling rules and messages
 follow the desktop app, and the tests run against the same `testdata/`
-fixtures.
+fixtures. One difference: meetings that start at the same minute arrive as
+separate messages, where the desktop app joins them into one.
