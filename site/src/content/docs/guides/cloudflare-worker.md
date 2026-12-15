@@ -37,7 +37,7 @@ The plain variables are in `wrangler.toml`. Change them in the Cloudflare dashbo
 | `FREEBUSY` | `auto` | Free/busy-only feeds become "Busy block on ..." reminders (`on`, `off`). |
 | `FREEBUSY_INCLUDE_AWAY` | `false` | Also remind for out-of-office and working-elsewhere blocks. |
 | `FREEBUSY_FIRST_ONLY` | `false` | Only remind for the first of back-to-back blocks. |
-| `CALENDAR_NAME` | empty | Shown in free/busy block names ("Busy block on Work"). |
+| `CALENDAR_NAME` | empty | Shown in free/busy block names ("Busy block on Work"). Empty, a block says "Calendar 1", "Calendar 2" and so on; set, every calendar uses the same name. |
 | `CHANGE_ALERTS` | `false` | Alert when meetings in the next `CHANGE_WINDOW_HOURS` are added, moved or cancelled. |
 | `CHANGE_WINDOW_HOURS` | `24` | How far ahead change alerts look, at most 672 (four weeks). |
 | `CHANGE_ALERT_DETAILS` | `false` | Also alert on renames and location changes. |
