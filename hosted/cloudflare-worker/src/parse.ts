@@ -488,6 +488,26 @@ function first(c: VEvent, name: string): Prop | undefined {
   return c.get(name)?.[0];
 }
 
+/**
+ * max_text_chars bounds a meeting's title and location, as max_text_runes in
+ * parse.go: anyone who can send an invitation chooses them, and chat
+ * services refuse long messages (Discord's limit is 2,000 characters), which
+ * would fail every reminder for the meeting.
+ */
+export const max_text_chars = 1024;
+
+/** clip_text cuts s to max_text_chars code points, ending in "…" when cut. */
+export function clip_text(s: string): string {
+  if (s.length <= max_text_chars) {
+    return s; // no more UTF-16 units than the limit, so no more code points
+  }
+  const chars = Array.from(s);
+  if (chars.length <= max_text_chars) {
+    return s;
+  }
+  return `${chars.slice(0, max_text_chars - 1).join("")}…`;
+}
+
 function text(c: VEvent, name: string): string {
   const p = first(c, name);
   if (p === undefined) {
@@ -635,10 +655,10 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZon
   }
   return {
     uid,
-    summary,
+    summary: clip_text(summary),
     start,
     duration_ms: Math.max(0, duration_ms),
-    location,
+    location: clip_text(location),
     join_url,
     organizer: text(c, "ORGANIZER").replace(/^mailto:/i, ""),
     description,

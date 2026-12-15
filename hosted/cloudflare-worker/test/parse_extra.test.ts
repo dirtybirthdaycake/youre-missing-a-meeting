@@ -1,6 +1,6 @@
 import ICAL from "ical.js";
 import { describe, expect, it } from "vitest";
-import { fast_forward, parse_feed } from "../src/parse";
+import { clip_text, fast_forward, max_text_chars, parse_feed } from "../src/parse";
 import { ShowAs } from "../src/settings";
 import { DAY, ics, vevent } from "./helpers";
 
@@ -121,5 +121,27 @@ describe("URL property", () => {
     const by_uid = new Map(parse_feed(feed, wide).map((m) => [m.uid, m]));
     expect(by_uid.get("js")?.join_url).toBe("");
     expect(by_uid.get("web")?.join_url).toBe("https://example.com/join");
+  });
+});
+
+describe("long text", () => {
+  // Anyone who can send an invitation picks the title; Discord refuses
+  // messages over 2,000 characters, so every reminder for it failed.
+  it("clips the title and location but still finds the join link", () => {
+    const long = "Quarterly planning ".repeat(10000);
+    const feed = ics([vevent([`SUMMARY:${long}`, "DTSTART:20240301T100000Z", `LOCATION:${long}https://zoom.us/j/123`])]);
+    const [m] = parse_feed(feed, wide);
+    expect(Array.from(m?.summary ?? "")).toHaveLength(max_text_chars);
+    expect(m?.summary.endsWith("…")).toBe(true);
+    expect(Array.from(m?.location ?? "")).toHaveLength(max_text_chars);
+    expect(m?.join_url).toBe("https://zoom.us/j/123");
+    expect(m?.uid.length).toBeGreaterThan(long.length);
+  });
+
+  it("counts code points, not UTF-16 units", () => {
+    expect(clip_text("")).toBe("");
+    const astral = "𝒜".repeat(max_text_chars); // 2,048 UTF-16 units
+    expect(clip_text(astral)).toBe(astral);
+    expect(clip_text("a".repeat(max_text_chars + 1))).toBe(`${"a".repeat(max_text_chars - 1)}…`);
   });
 });

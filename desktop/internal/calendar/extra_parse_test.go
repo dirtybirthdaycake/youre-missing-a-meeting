@@ -1,8 +1,10 @@
 package calendar
 
 import (
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // ---- extractConferenceURL ----
@@ -380,6 +382,49 @@ func TestParse_JoinLinkAndQuotedPartstat(t *testing.T) {
 			if m.Response != ResponseDeclined {
 				t.Errorf("response %v, want declined", m.Response)
 			}
+		}
+	}
+}
+
+// TestParse_LongTitleAndLocationAreClipped checks an invitation cannot give
+// a meeting an unbounded title or location, while the join link in a long
+// location is still found and the meeting keeps its identity.
+func TestParse_LongTitleAndLocationAreClipped(t *testing.T) {
+	long := strings.Repeat("Quarterly planning ", 10000)
+	feed := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+		"BEGIN:VEVENT\r\nSUMMARY:" + long + "\r\n" +
+		"DTSTART:20270310T150000Z\r\n" +
+		"LOCATION:" + long + "https://zoom.us/j/123\r\nEND:VEVENT\r\n" +
+		"END:VCALENDAR\r\n"
+	from := time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)
+	meetings, err := ParseWindow([]byte(feed), 0, time.UTC, from, from.AddDate(0, 1, 0))
+	if err != nil || len(meetings) != 1 {
+		t.Fatalf("parse: %v, %d meetings", err, len(meetings))
+	}
+	m := meetings[0]
+	for name, v := range map[string]string{"summary": m.Summary, "location": m.Location} {
+		if n := utf8.RuneCountInString(v); n != max_text_runes || !strings.HasSuffix(v, "…") {
+			t.Errorf("%s: %d runes, ends %q; want %d ending in …", name, n, v[len(v)-6:], max_text_runes)
+		}
+	}
+	if m.JoinURL != "https://zoom.us/j/123" {
+		t.Errorf("join link %q, want the one at the end of the long location", m.JoinURL)
+	}
+	if !strings.HasPrefix(m.UID, "noid-Quarterly") || len(m.UID) < len(long) {
+		t.Errorf("UID should still come from the whole title, got %d bytes", len(m.UID))
+	}
+}
+
+func TestClipText(t *testing.T) {
+	cases := map[string]string{
+		"":                                    "",
+		"Standup":                             "Standup",
+		strings.Repeat("é", max_text_runes):   strings.Repeat("é", max_text_runes), // 2048 bytes, 1024 runes
+		strings.Repeat("a", max_text_runes+1): strings.Repeat("a", max_text_runes-1) + "…",
+	}
+	for in, want := range cases {
+		if got := clip_text(in); got != want {
+			t.Errorf("clip_text(%d runes) = %d runes, want %d", utf8.RuneCountInString(in), utf8.RuneCountInString(got), utf8.RuneCountInString(want))
 		}
 	}
 }

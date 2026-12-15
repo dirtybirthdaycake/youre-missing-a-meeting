@@ -161,7 +161,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertySummary); p != nil {
-		re.summary = p.Value
+		re.summary = clip_text(p.Value)
 	}
 
 	var err error
@@ -194,7 +194,7 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertyLocation); p != nil {
-		re.location = p.Value
+		re.location = clip_text(p.Value)
 		re.joinURL = extractURL(p.Value)
 	}
 	if p := ev.GetProperty(ics.ComponentPropertyUrl); p != nil && re.joinURL == "" {
@@ -569,4 +569,24 @@ func ics_duration(s string) (days int, clock time.Duration) {
 func add_ics_duration(start time.Time, s string) time.Time {
 	days, clock := ics_duration(s)
 	return start.AddDate(0, 0, days).Add(clock)
+}
+
+// max_text_runes bounds a meeting's title and location. Anyone who can send
+// an invitation chooses them, and the popover measures the title to fit it
+// on every redraw: a 190,000-character title took a quarter of a second
+// each time. Chat services refuse long messages too (Discord's limit is
+// 2,000 characters), which would fail every reminder for the meeting.
+// Outlook allows 255 characters in a subject.
+const max_text_runes = 1024
+
+// clip_text cuts s to max_text_runes, ending it with "…" when it was cut.
+func clip_text(s string) string {
+	if len(s) <= max_text_runes {
+		return s // no more bytes than the limit, so no more runes
+	}
+	r := []rune(s)
+	if len(r) <= max_text_runes {
+		return s
+	}
+	return string(r[:max_text_runes-1]) + "…"
 }
