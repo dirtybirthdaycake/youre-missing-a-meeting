@@ -102,8 +102,8 @@ The version row and "Check for updates" link move out of the General pane.
     failed installer). The file is marked `failed`, and that release is not
     installed on its own again; the user is asked as in R4. A newer release
     installs on its own again.
-- On Windows the installer still asks for permission (UAC) because the app is
-  installed under Program Files.
+- On Windows the app is installed per user (R5), so an update needs no
+  administrator approval and is fully clickless.
 - Installs by a package manager are never touched.
 
 ### R5. Install
@@ -111,13 +111,25 @@ The version row and "Check for updates" link move out of the General pane.
 **Restart and install** quits the app, releases the single-instance lock, and:
 
 - **Windows:** starts the downloaded installer silently with `/S /UPDATE`
-  (UAC prompt) and waits for it. The app's process, and the "Reopen if closed"
+  and waits for it. The installer is per user
+  (`%LOCALAPPDATA%\Programs\YoureMissingAMeeting`, HKCU keys,
+  `RequestExecutionLevel user`), so there is no UAC prompt. The app's process, and the "Reopen if closed"
   supervisor, still run `ymm.exe`, so in update mode the installer does not
   wait for it to be free: it renames the running `ymm.exe` to `ymm.exe.old`
   (or `.old2`), copies the new one, puts the old one back if the copy fails,
   and starts the new version. The old file is deleted by the next install, or
   at the next Windows restart. Before this, the silent installer waited for
   `ymm.exe` to be free, which it never was, and gave up without installing.
+- **Moving off Program Files:** releases before the per-user installer
+  installed under Program Files with HKLM keys. The first per-user install
+  (an in-app update from such a release, which passes only `/S`, or a manual
+  install) puts the app in the per-user folder, then starts itself elevated
+  with `/REMOVEPROGRAMFILESCOPY`, once (UAC prompt). That copy deletes the old
+  files by name, moving a still-running `ymm.exe` aside for deletion at the
+  next restart, and the HKLM keys. It does not run the old uninstaller, which
+  would also delete the Start menu entry and the start-at-login entry the new
+  copy uses. HKCU `ProgramFilesCopyRemoved` records that it was asked, so
+  declining is not asked again; the old copy is then left in place, unused.
 - **macOS:** swaps the running `.app` bundle for the downloaded one, then
   reopens it. The old bundle is restored if the swap fails.
 - **Linux:** replaces the running binary in place, then starts it again. When
@@ -149,7 +161,7 @@ installer for people checking by hand; the app does not use them.
       downloads, a notification appears, and nothing installs until the user
       clicks Restart and install.
 - [ ] With auto-install on, an update installs and the app restarts with no
-      click (one UAC prompt on Windows), then shows "Updated to X" until the
+      click (no UAC prompt on Windows), then shows "Updated to X" until the
       user clicks it.
 - [ ] A download whose checksum does not match is rejected and the reason shown.
 - [ ] A release that is unsigned or badly signed is refused and the reason shown.

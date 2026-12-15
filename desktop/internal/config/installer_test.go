@@ -119,3 +119,79 @@ func TestInstallerUpdateModeDoesNotWaitForTheApp(t *testing.T) {
 		}
 	}
 }
+
+// The installer is per user, so an in-app update needs no administrator
+// approval: no HKLM writes and no admin execution level, outside the one
+// function that removes a Program Files copy left by earlier releases.
+func TestInstallerIsPerUser(t *testing.T) {
+	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(script)
+	for _, want := range []string{
+		"RequestExecutionLevel user",
+		`InstallDir "$LOCALAPPDATA\Programs\${APP_DIR_NAME}"`,
+		`InstallDirRegKey HKCU "${APP_REG_KEY}" "InstallPath"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("installer.nsi is missing %s", want)
+		}
+	}
+	_, elevated, found := strings.Cut(text, "Function remove_program_files_copy_elevated")
+	if !found {
+		t.Fatal("installer.nsi has no remove_program_files_copy_elevated")
+	}
+	elevated, _, _ = strings.Cut(elevated, "FunctionEnd")
+	outside := strings.Replace(text, elevated, "", 1)
+	for i, line := range strings.Split(outside, "\n") {
+		code, _, _ := strings.Cut(strings.TrimSpace(line), ";")
+		upper := strings.ToUpper(code)
+		if strings.Contains(upper, "REQUESTEXECUTIONLEVEL ADMIN") {
+			t.Errorf("line %d asks for admin: %s", i+1, line)
+		}
+		if strings.Contains(upper, "HKLM") && !strings.HasPrefix(upper, "READREG") {
+			t.Errorf("line %d changes HKLM outside the elevated removal: %s", i+1, line)
+		}
+	}
+}
+
+// The Program Files copy is removed by name, only from under Program Files,
+// and never with its own uninstaller, which would delete the new copy's
+// Start menu entry and start-at-login entry.
+func TestInstallerRemovesProgramFilesCopySafely(t *testing.T) {
+	script, err := os.ReadFile("../../cmd/ymm/installer.nsi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(script)
+	_, elevated, _ := strings.Cut(text, "Function remove_program_files_copy_elevated")
+	elevated, _, _ = strings.Cut(elevated, "FunctionEnd")
+	for _, want := range []string{
+		`StrCmp $R4 "$PROGRAMFILES64\" remove`,
+		`StrCmp $R4 "$PROGRAMFILES32\" remove done`,
+		`DeleteRegKey HKLM "${UNINSTALL_REG_KEY}"`,
+	} {
+		if !strings.Contains(elevated, want) {
+			t.Errorf("elevated removal is missing %s", want)
+		}
+	}
+	for i, line := range strings.Split(elevated, "\n") {
+		code, _, _ := strings.Cut(strings.TrimSpace(line), ";")
+		upper := strings.ToUpper(code)
+		if strings.Contains(code, "*") || (strings.HasPrefix(upper, "RMDIR") && strings.Contains(upper, "/R ")) {
+			t.Errorf("elevated removal line %d deletes broadly: %s", i+1, line)
+		}
+		if strings.Contains(upper, "UNINSTALL.EXE") && !strings.HasPrefix(upper, "DELETE") {
+			t.Errorf("elevated removal runs the old uninstaller: %s", line)
+		}
+	}
+	// Asked once: the flag is written before the elevated copy starts.
+	_, ask, _ := strings.Cut(text, "Function remove_program_files_copy\n")
+	ask, _, _ = strings.Cut(ask, "FunctionEnd")
+	flag := strings.Index(ask, `WriteRegDWORD HKCU "${APP_REG_KEY}" "${OLD_DONE_VALUE}" 1`)
+	run := strings.Index(ask, `ExecShellWait "runas" "$EXEPATH" "/S /REMOVEPROGRAMFILESCOPY"`)
+	if flag < 0 || run < 0 || flag > run {
+		t.Errorf("the removal must be recorded as asked before it runs:\n%s", ask)
+	}
+}

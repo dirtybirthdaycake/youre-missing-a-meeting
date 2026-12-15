@@ -9,7 +9,7 @@ Every build is published on the **[latest release page](https://github.com/dirty
 
 | File | What it is |
 |---|---|
-| `ymm_vX.Y.Z_windows_amd64_installer.exe` | **Recommended.** Installs to Program Files and adds a Start menu entry. Windows asks for administrator approval. |
+| `ymm_vX.Y.Z_windows_amd64_installer.exe` | **Recommended.** Installs for your user account (no administrator approval needed) and adds a Start menu entry. |
 | `ymm_X.Y.Z_windows_amd64.zip` | Portable. Unzip anywhere and run `ymm.exe`. Nothing is installed. |
 
 The Windows build has no console window. If something goes wrong, look in `ymm.log` (see [Files and folders](/reference/files/)).

@@ -149,7 +149,9 @@ fails: re-run the macOS job, then `sign-release`, then this job.
    version by hand, for example with
    `wingetcreate new <installer URL>` or `komac new`, using the identifier
    `dirtybirthdaycake.YoureMissingAMeeting` and the release's
-   `ymm_vX.Y.Z_windows_amd64_installer.exe`. Later releases are automatic.
+   `ymm_vX.Y.Z_windows_amd64_installer.exe`. Set the installer's `Scope` to
+   `user` (the installer is per user, with `RequestExecutionLevel user`) and
+   `InstallerType` to `nullsoft`. Later releases are automatic.
 
 Until a secret is set, its step is skipped with a warning and the release
 itself is unaffected.
