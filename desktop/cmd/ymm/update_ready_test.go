@@ -253,7 +253,12 @@ func TestUpdateController_PassesThrough(t *testing.T) {
 			return func() error { return nil }, nil
 		}),
 		ctx:          context.Background(),
-		on_installed: func(updater.RelaunchFunc) { close(quit) },
+		// Running the relaunch lets go of the download, which Windows
+		// otherwise keeps from the temp directory's cleanup.
+		on_installed: func(r updater.RelaunchFunc) {
+			_ = r()
+			close(quit)
+		},
 	}
 	u2.Install()
 	select {
