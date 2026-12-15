@@ -195,6 +195,7 @@ export async function load_feed(
     return { meetings: cached, expanded_at: cached_at, cache: null, fetched: true, error: "" };
   }
   if (!resp.ok) {
+    await resp.body?.cancel();
     return { meetings: cached, expanded_at: cached_at, cache: null, fetched: false, error: `feed answered ${resp.status}` };
   }
   let body: string;
