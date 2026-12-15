@@ -64,7 +64,7 @@ See [Webhooks](/guides/webhooks/).
 | `OUTLOOK_ALERTS_DAILY_AGENDA` | `false` | Morning agenda digest. |
 | `OUTLOOK_ALERTS_DAILY_AGENDA_TIME` | `08:00` | When to send it, `HH:MM` in 24-hour form. |
 | `OUTLOOK_ALERTS_LATE_WINDOW_MINUTES` | `10` | How late a missed reminder is still delivered, 0 to 1440. |
-| `OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS` | `24` | Change alerts cover meetings starting within this many hours. |
+| `OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS` | `24` | Change alerts cover meetings starting within this many hours. The app holds 45 days of meetings, so a value above 1080 acts as 1080. |
 | `OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS` | `false` | Also alert on renames and location changes. |
 
 ## General
