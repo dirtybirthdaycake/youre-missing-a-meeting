@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,26 @@ import (
 // fuzz_from is the start of the window the targets expand, a fixed now.
 var fuzz_from = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 
-const fuzz_slow = 15 * time.Second
+// fuzz_slow is the most one input may take. The bounded expansion costs
+// about half a second for the worst rules (security-audit notes); the race
+// detector makes that ten times slower or more, and a shared CI runner
+// slower again (a seed took 16.5 s there under -race), so the bound is
+// wider in a race build.
+var fuzz_slow = slow_bound(15*time.Second, 4)
+
+// slow_bound is base, times race_factor in a binary built with -race.
+func slow_bound(base time.Duration, race_factor int) time.Duration {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return base
+	}
+	for _, s := range info.Settings {
+		if s.Key == "-race" && s.Value == "true" {
+			return base * time.Duration(race_factor)
+		}
+	}
+	return base
+}
 
 // Any feed parses, or fails, without a panic and in bounded time: a feed is
 // written by whoever can put an event in the calendar.
@@ -104,14 +124,15 @@ func FuzzExtractConferenceURL(f *testing.F) {
 	})
 }
 
-// A DURATION reads without a panic, as a length Go can parse.
-func FuzzDurationToGo(f *testing.F) {
-	for _, seed := range []string{"P1DT2H30M", "PT15M", "-PT15M", "P2W", "PT", "P99999999999999999999D", "P1D1D"} {
+// A DURATION reads without a panic, as a length no feed can overflow.
+func FuzzICSDuration(f *testing.F) {
+	for _, seed := range []string{"P1DT2H30M", "PT15M", "-PT15M", "+P1D", "P2W", "PT", "P99999999999999999999D", "P1D1D"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if _, err := time.ParseDuration(durationToGo(s)); err != nil && !strings.Contains(err.Error(), "invalid duration") {
-			t.Fatalf("%q: %v", s, err)
+		days, clock := ics_duration(s)
+		if days < 0 || clock < 0 {
+			t.Fatalf("%q: %d days %v", s, days, clock)
 		}
 	})
 }

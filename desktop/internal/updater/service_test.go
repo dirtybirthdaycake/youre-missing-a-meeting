@@ -444,6 +444,11 @@ func TestService_Due(t *testing.T) {
 	if !s.due(0) {
 		t.Error("zero interval is always due")
 	}
+	// A download in progress is never interrupted by a scheduled check.
+	s.update(func(sn *Snapshot) { sn.State = StateDownloading })
+	if s.due(0) {
+		t.Error("a check is due while downloading")
+	}
 }
 
 func TestFriendly(t *testing.T) {

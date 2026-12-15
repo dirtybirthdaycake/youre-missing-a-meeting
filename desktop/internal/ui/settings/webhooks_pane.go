@@ -208,7 +208,9 @@ func webhook_url_problem(raw string) string {
 	if raw == "" {
 		return "Paste the URL the service gave you."
 	}
-	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
+	// Schemes ignore case, as in config.Validate.
+	lower := strings.ToLower(raw)
+	if !strings.HasPrefix(lower, "https://") && !strings.HasPrefix(lower, "http://") {
 		return "Webhook URLs start with https://."
 	}
 	if u, err := url.Parse(raw); err != nil || u.Host == "" {
@@ -222,14 +224,17 @@ func webhook_url_problem(raw string) string {
 // test servers often have no TLS.
 const insecure_webhook_warning = "Auth headers are sent unencrypted over http://. Prefer https://."
 
-// webhook_url_message is the caption under a webhook's URL: a problem that
-// stops it working, else a warning when its auth headers would be sent in
+// webhook_url_message is the caption under a webhook's URL: a problem with
+// the URL or a custom header that stops it working, else a warning when its auth headers would be sent in
 // clear, else "".
 func webhook_url_message(wh config.WebhookConfig) string {
 	if wh.Format == config.FormatApprise {
 		return apprise_url_message(wh.URL)
 	}
 	if msg := webhook_url_problem(wh.URL); msg != "" {
+		return msg
+	}
+	if msg := config.WebhookHeaderProblem(wh.Headers); msg != "" {
 		return msg
 	}
 	if config.WebhookSendsCredentialsInClear(wh) {

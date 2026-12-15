@@ -27,6 +27,23 @@ func TestRunBadFlag(t *testing.T) {
 	}
 }
 
+func TestRunHelpAndStrayArguments(t *testing.T) {
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"-h"}, nil, &out, &out); code != 0 {
+		t.Fatalf("-h: code = %d, want 0", code)
+	}
+	if !strings.Contains(out.String(), "-config") {
+		t.Fatalf("-h did not print usage: %q", out.String())
+	}
+	out.Reset()
+	if code := run(context.Background(), []string{"settings.env"}, nil, &out, &out); code != 2 {
+		t.Fatalf("stray argument: code = %d, want 2", code)
+	}
+	if !strings.Contains(out.String(), "--config") {
+		t.Fatalf("stray argument message = %q", out.String())
+	}
+}
+
 func TestRunInvalidSettings(t *testing.T) {
 	var out bytes.Buffer
 	code := run(context.Background(), []string{"--state-dir", t.TempDir()}, nil, &out, &out)

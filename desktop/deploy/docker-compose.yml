@@ -6,6 +6,10 @@
 # through env_file: compose would interpolate $VAR in values, mangling
 # passwords that contain a dollar sign. Read by ymmd inside the container,
 # every value is taken literally, exactly as the desktop app reads it.
+#
+# ymmd runs as user 10001 and the desktop app saves .env readable by its
+# owner only, so on Linux give the file to that user first:
+#   sudo chown 10001 .env && chmod 600 .env
 services:
   ymmd:
     image: ghcr.io/dirtybirthdaycake/ymmd:latest

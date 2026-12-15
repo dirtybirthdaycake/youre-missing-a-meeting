@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"log"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 )
 
 // envLine is one line from a .env file.
@@ -162,37 +165,16 @@ const maxListEntries = 20
 
 // saveAtomic writes the file to a temp path in the same directory, then
 // renames it over the destination so a crash mid-write cannot corrupt it.
+// The file holds feed and webhook credentials, so it is private to the user.
 func (f *EnvFile) saveAtomic(path string) error {
 	// A .env may be a symlink into a managed location (dotfiles): replace
 	// the target, not the link. A missing file leaves path alone.
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".env.tmp.*")
-	if err != nil {
-		return fmt.Errorf("create temp: %w", err)
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		tmp.Close()
-		os.Remove(tmpName) // no-op if rename succeeded
-	}()
-	if err = f.writeTo(tmp); err != nil {
-		return fmt.Errorf("write temp: %w", err)
-	}
-	// Flush before the rename, or a crash right after it could leave the new
-	// directory entry pointing at a block that was never written.
-	if err = tmp.Sync(); err != nil {
-		return fmt.Errorf("sync temp: %w", err)
-	}
-	if err = tmp.Close(); err != nil {
-		return fmt.Errorf("close temp: %w", err)
-	}
-	if err = os.Rename(tmpName, path); err != nil {
-		return fmt.Errorf("rename: %w", err)
-	}
-	return nil
+	var buf bytes.Buffer
+	_ = f.writeTo(&buf) // a bytes.Buffer write does not fail
+	return atomicfile.WriteFile(path, buf.Bytes(), 0o600)
 }
 
 // HasSettings reports whether the file sets at least one OUTLOOK_ALERTS_*

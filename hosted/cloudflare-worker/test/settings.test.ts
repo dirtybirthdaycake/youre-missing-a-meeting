@@ -26,7 +26,7 @@ describe("settings", () => {
     const s = settings({
       TIMEZONE: "Mars/Olympus",
       WEBHOOK_FORMAT: "teams",
-      REMINDER_MINUTES: "15, abc, -3, 5",
+      REMINDER_MINUTES: "15, abc, -3, 5, 5x, 40321",
       FREEBUSY: "maybe",
       WEBHOOK_URL: "https://secret.example/hook?token=s3cret",
     });
@@ -34,11 +34,24 @@ describe("settings", () => {
     expect(s.reminder_minutes).toEqual([15, 5]);
     expect(s.warnings).toEqual([
       'WEBHOOK_FORMAT "teams" is not ntfy, slack, discord or json; using ntfy',
-      'REMINDER_MINUTES entries ignored: "abc", "-3"',
+      'REMINDER_MINUTES entries ignored: "abc", "-3", "5x", "40321"',
       'TIMEZONE "Mars/Olympus" is not a known time zone; using UTC',
       'FREEBUSY "maybe" is not auto, on or off; using auto',
     ]);
     expect(s.warnings.join()).not.toContain("secret");
+  });
+
+  it("names, by number only, feed and webhook links that are not web addresses", () => {
+    const s = settings({
+      CALENDAR_URL: "webcal://a.example/s3cret.ics ftp://b.example/s3cret.ics",
+      WEBHOOK_URL: "ntfy.sh/s3cret https://ntfy.sh/ok mailto:s3cret@example.com",
+    });
+    expect(s.warnings).toEqual([
+      "CALENDAR_URL entry 2 is not an http(s) link; it fails on every run",
+      "WEBHOOK_URL entries 1, 3 are not http(s) links; they fail on every run",
+    ]);
+    expect(s.webhooks).toHaveLength(3);
+    expect(s.warnings.join()).not.toContain("s3cret");
   });
 
   it("warns when no reminder minute is usable and shortens long values", () => {
@@ -122,6 +135,9 @@ describe("settings", () => {
     expect(authorization_header("token xyz")).toBe("token xyz");
     expect(authorization_header("abc")).toBe("Bearer abc");
     expect(authorization_header("a:b")).toBe(`Basic ${btoa("a:b")}`);
+    // UTF-8, like Go's SetBasicAuth; btoa alone threw on these.
+    expect(authorization_header("user:密码")).toBe("Basic dXNlcjrlr4bnoIE=");
+    expect(authorization_header("user:pässwörd")).toBe("Basic dXNlcjpww6Rzc3fDtnJk");
   });
 
   it("keys meetings like the desktop app", () => {
@@ -129,5 +145,13 @@ describe("settings", () => {
     expect(meeting_key(m)).toBe(`u@${Date.UTC(2026, 0, 1) / 1000}`);
     expect(match_id(m)).toBe("u");
     expect(match_id({ ...m, occurrence: "20260101T000000Z" })).toBe("u|20260101T000000Z");
+  });
+});
+
+describe("CHANGE_WINDOW_HOURS", () => {
+  it("is capped at four weeks, which bounds how far ahead feeds are expanded", () => {
+    expect(settings({ CHANGE_WINDOW_HOURS: "100000" }).change_window_hours).toBe(672);
+    expect(settings({ CHANGE_WINDOW_HOURS: "48" }).change_window_hours).toBe(48);
+    expect(settings({ CHANGE_WINDOW_HOURS: "0" }).change_window_hours).toBe(1);
   });
 });

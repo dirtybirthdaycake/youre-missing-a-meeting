@@ -31,12 +31,15 @@ State (reminders already sent, snoozes, snapshots) is kept in `--state-dir`, or 
 ## Docker
 
 ```bash
+sudo chown 10001 .env && chmod 600 .env
 docker run -d --name ymmd \
-  --env-file .env \
+  -v "$PWD/.env:/settings/.env:ro" \
   -v ymmd-state:/state \
   -p 127.0.0.1:8080:8080 \
-  ghcr.io/dirtybirthdaycake/ymmd:latest
+  ghcr.io/dirtybirthdaycake/ymmd:latest --config /settings/.env
 ```
+
+The container runs as user `10001`, and the desktop app saves `.env` readable by its owner only, so give the file to that user as above (on Linux; Docker Desktop on macOS and Windows does not need it). Mount the file rather than using `--env-file`: Docker's `--env-file` keeps the double quotes the desktop app puts around values with spaces, such as a calendar name, and `ymmd` reads the file exactly as the desktop app does.
 
 The image listens on `:8080` inside the container. Publish it to localhost only, as above. `desktop/deploy/docker-compose.yml` in the repository is a ready-made compose file.
 
@@ -83,6 +86,8 @@ Example `/next` answer:
 
 :::danger[No authentication]
 These endpoints have no authentication, and `/next` returns meeting titles and join links. Bind them to `127.0.0.1` and do not expose them beyond a trusted network. If something else needs to reach them, put them behind a reverse proxy that adds authentication.
+
+On a loopback address, `ymmd` answers only requests addressed to `localhost` or a loopback IP, and refuses others with `421`. That stops a web page in a browser on the same machine from reading `/next` through DNS rebinding. A reverse proxy on the same machine must pass a loopback `Host` (nginx's default `proxy_pass http://127.0.0.1:8080` does).
 :::
 
 ## Command line

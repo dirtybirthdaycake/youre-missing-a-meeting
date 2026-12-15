@@ -130,9 +130,6 @@ func PendingReminders(
 		if !IsRemindable(m, calCfg) {
 			continue
 		}
-		if m.IsFreeBusy && calCfg.FirstOfBackToBack && follows_back_to_back(m, meetings, calCfg) {
-			continue
-		}
 
 		// Collect all reminders that are due for this meeting.
 		key := m.Key()
@@ -149,6 +146,12 @@ func PendingReminders(
 		}
 
 		if len(dueMinutes) == 0 {
+			continue
+		}
+		// Checked only for a meeting with a reminder due: the scan is over
+		// every meeting, and doing it for each one made a tick quadratic in
+		// the calendar.
+		if m.IsFreeBusy && calCfg.FirstOfBackToBack && follows_back_to_back(m, meetings, calCfg) {
 			continue
 		}
 

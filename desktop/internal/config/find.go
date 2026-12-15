@@ -124,27 +124,34 @@ func writableEnvFile(found string) (string, error) {
 }
 
 func settingsDir() (string, error) {
-	switch runtime.GOOS {
+	return settings_dir_for(runtime.GOOS, os.Getenv, os.UserHomeDir)
+}
+
+// settings_dir_for is settingsDir for goos, reading the environment and the
+// home directory through getenv and home, so every platform's rule can be
+// tested on any platform.
+func settings_dir_for(goos string, getenv func(string) string, home func() (string, error)) (string, error) {
+	switch goos {
 	case "windows":
-		base := os.Getenv("APPDATA")
+		base := getenv("APPDATA")
 		if base == "" {
-			base, _ = os.UserHomeDir()
+			base, _ = home()
 		}
 		return filepath.Join(base, appName), nil
 	case "darwin":
-		home, err := os.UserHomeDir()
+		h, err := home()
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(home, "Library", "Application Support", appName), nil
+		return filepath.Join(h, "Library", "Application Support", appName), nil
 	default:
-		cfg := os.Getenv("XDG_CONFIG_HOME")
+		cfg := getenv("XDG_CONFIG_HOME")
 		if cfg == "" {
-			home, err := os.UserHomeDir()
+			h, err := home()
 			if err != nil {
 				return "", err
 			}
-			cfg = filepath.Join(home, ".config")
+			cfg = filepath.Join(h, ".config")
 		}
 		return filepath.Join(cfg, appName), nil
 	}

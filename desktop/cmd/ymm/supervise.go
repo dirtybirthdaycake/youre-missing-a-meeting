@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/logfile"
@@ -29,7 +31,9 @@ type supervise_env struct {
 	reopen    func() bool
 	state_dir func() (string, error)
 	acquire   func(dir string) (func(), error)
-	run       func(ctx context.Context, opts supervisor.Options) supervisor.Outcome
+	// pause waits between tries of a busy supervisor lock.
+	pause func(time.Duration)
+	run   func(ctx context.Context, opts supervisor.Options) supervisor.Outcome
 	// app starts the app itself, marked as supervised.
 	app func() *exec.Cmd
 }
@@ -41,6 +45,11 @@ type supervise_env struct {
 // supervisor, when the setting is off, or when another supervisor is
 // already running (an update that starts the new version while the old
 // supervisor is still exiting must still get an app).
+//
+// A busy lock is tried again for a few seconds first: after an update on
+// macOS and Linux the new version starts while the old one is still
+// quitting, and its supervisor lets go only once that app has exited.
+// Without the wait the new version ran unsupervised until the next start.
 func maybe_supervise(env supervise_env) bool {
 	if env.getenv(supervisor.EnvSupervised) == "1" {
 		// Programs the app starts (the update installer, a relaunch after
@@ -56,7 +65,7 @@ func maybe_supervise(env supervise_env) bool {
 	if err != nil || os.MkdirAll(dir, 0o700) != nil {
 		return false
 	}
-	release, err := env.acquire(dir)
+	release, err := acquire_supervisor(env, dir)
 	if err != nil {
 		return false
 	}
@@ -83,6 +92,25 @@ func maybe_supervise(env supervise_env) bool {
 // default_supervise_env is the real process and system for maybe_supervise.
 // env_flag is the --env value, so the supervisor reads the same settings
 // file the app will.
+// supervisor_lock_tries and supervisor_lock_pause bound the wait for a
+// supervisor that is exiting: about five seconds in all.
+const (
+	supervisor_lock_tries = 20
+	supervisor_lock_pause = 250 * time.Millisecond
+)
+
+// acquire_supervisor takes the supervisor lock, waiting a few seconds while
+// another supervisor holds it. Any other error is returned at once.
+func acquire_supervisor(env supervise_env, dir string) (func(), error) {
+	for try := 1; ; try++ {
+		release, err := env.acquire(dir)
+		if !errors.Is(err, singleinstance.ErrAlreadyRunning) || try >= supervisor_lock_tries {
+			return release, err
+		}
+		env.pause(supervisor_lock_pause)
+	}
+}
+
 func default_supervise_env(env_flag string) supervise_env {
 	return supervise_env{
 		getenv:    os.Getenv,
@@ -90,6 +118,7 @@ func default_supervise_env(env_flag string) supervise_env {
 		reopen:    func() bool { return reopen_setting(env_flag) },
 		state_dir: config.StateDir,
 		acquire:   singleinstance.AcquireSupervisor,
+		pause:     time.Sleep,
 		run:       supervisor.Run,
 		app: func() *exec.Cmd {
 			exe, err := os.Executable()

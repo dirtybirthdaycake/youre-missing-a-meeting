@@ -1,7 +1,7 @@
 import { type SnapshotEntry, compare_snapshot } from "./changes";
-import { type FeedCache, hash, load_feed } from "./feed";
+import { type FeedCache, hash, horizon_ms, load_feed, reexpand_after } from "./feed";
 import { format_change, format_reminder } from "./format";
-import { next_fire_at, pending_reminders } from "./schedule";
+import { is_remindable, next_fire_at, pending_reminders } from "./schedule";
 import { type Fetcher, send } from "./send";
 import { type Env, type Meeting, type Settings, load_settings, meeting_key } from "./settings";
 
@@ -12,6 +12,8 @@ const sent_ttl_seconds = 3 * 24 * 60 * 60;
 interface SnapshotRecord {
   url_hash: string;
   entries: SnapshotEntry[];
+  /** until: how far ahead the entries' meetings reached (absent in old records). */
+  until?: number;
 }
 
 export interface RunResult {
@@ -20,6 +22,18 @@ export interface RunResult {
   errors: string[];
   /** warnings: settings that fell back to a default. */
   warnings: string[];
+}
+
+/**
+ * sent_ttl is how long a sent mark must live: until the meeting can no
+ * longer be due (its start plus the late window) and a day more, and never
+ * less than sent_ttl_seconds. A fixed three days let a mark for a reminder
+ * set further ahead (REMINDER_MINUTES=10080, a week) expire while the
+ * reminder was still due, so it went out again every three days.
+ */
+export function sent_ttl(m: Meeting, now: number, s: Settings): number {
+  const due_until = m.start + Math.max(1, s.late_window_minutes) * MINUTE + 24 * 60 * MINUTE;
+  return Math.max(sent_ttl_seconds, Math.ceil((due_until - now) / 1000));
 }
 
 function sent_key(key: string, minutes: number): string {
@@ -63,14 +77,19 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
   }
   const meetings = loaded.meetings;
 
-  // Reminders. Read the sent markers for meetings that could be due first,
-  // so the schedule check itself stays synchronous.
+  // Reminders. Read the sent markers first, so the schedule check itself
+  // stays synchronous. Only reminders whose time has come are asked about,
+  // and only for meetings that get reminders: this runs every minute, and
+  // KV's free tier allows 100,000 reads a day.
   const sent = new Set<string>();
   for (const m of meetings) {
-    if (!could_be_due(m, now, s)) {
+    if (!could_be_due(m, now, s) || !is_remindable(m, s)) {
       continue;
     }
     for (const mins of s.reminder_minutes) {
+      if (now < m.start - mins * MINUTE) {
+        continue;
+      }
       const k = sent_key(meeting_key(m), mins);
       if ((await env.STATE.get(k)) !== null) {
         sent.add(k);
@@ -87,8 +106,9 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
     // Claim before sending so an overlapping run skips it; release the
     // claim if no webhook took the reminder, so the next run retries.
     const keys = [r.minutes_before, ...r.superseded].map((mins) => sent_key(meeting_key(r.meeting), mins));
+    const ttl = sent_ttl(r.meeting, now, s);
     for (const k of keys) {
-      await env.STATE.put(k, "1", { expirationTtl: sent_ttl_seconds });
+      await env.STATE.put(k, "1", { expirationTtl: ttl });
     }
     const ok = await deliver(fetcher, s, (format) => format_reminder(format, r, now, s.timezone), result.errors);
     if (ok) {
@@ -108,15 +128,31 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
   const url_hash = await hash(feed.url);
   const stored = await env.STATE.get<SnapshotRecord>(snap_key, "json");
   let prev: SnapshotEntry[] | null = null;
+  let prev_until: number | undefined;
   if (stored !== null && stored.url_hash === url_hash) {
     prev = stored.entries;
+    prev_until = stored.until;
   }
-  const { next, changes } = compare_snapshot(prev, meetings, {
+  const { next, changes, kept } = compare_snapshot(prev, meetings, {
     now,
     window_ms: s.change_window_hours * 60 * MINUTE,
     details: s.change_alert_details,
+    prev_until,
   });
-  const record = JSON.stringify({ url_hash, entries: next });
+  // The meetings reach horizon_ms past their expansion, which is this run's
+  // or the cached one's.
+  let until: number | undefined = loaded.expanded_at + horizon_ms(s);
+  if (kept) {
+    until = prev_until;
+  }
+  // Keep the stored reach until it is reexpand_after behind, so a feed whose
+  // bytes change on every fetch (Outlook stamps each copy) does not rewrite
+  // the snapshot on every run: KV's free tier allows 1,000 writes a day. A
+  // reach that low still lies past the change window, so no alert is lost.
+  if (until !== undefined && prev_until !== undefined && until >= prev_until && until - prev_until < reexpand_after) {
+    until = prev_until;
+  }
+  const record = JSON.stringify({ url_hash, entries: next, until });
   if (stored === null || JSON.stringify(stored) !== record) {
     await env.STATE.put(snap_key, record);
   }

@@ -32,6 +32,7 @@ grep -q "arm:   \"$a\"" "$cask" || fail "cask arm64 sha256"
 grep -q "intel: \"$b\"" "$cask" || fail "cask intel sha256"
 grep -qF 'url "https://github.com/o/r/releases/download/v#{version}/ymm_v#{version}_darwin_#{arch}.tar.gz"' "$cask" || fail "cask url"
 grep -q 'app "YoureMissingAMeeting.app"' "$cask" || fail "cask app"
+grep -qF '"~/Library/Preferences/fyne/com.dirtybirthdaycake.ymm"' "$cask" || fail "cask zaps Fyne preferences"
 
 if command -v jq >/dev/null; then
   [[ "$(jq -r .version "$scoop")" == "1.2.3" ]] || fail "scoop version"

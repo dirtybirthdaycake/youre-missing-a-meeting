@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -293,5 +294,32 @@ func TestFormat_OverlapNote(t *testing.T) {
 	}
 	if !strings.Contains(string(body), `"overlaps":[]`) {
 		t.Errorf("json overlaps should be an empty list: %s", body)
+	}
+}
+
+// A title from an invitation cannot hide a link under other text in
+// Discord, directly or through Apprise.
+func TestFormat_DiscordMaskedLinkStaysPlain(t *testing.T) {
+	r := calendar.Reminder{
+		Meeting:       calendar.Meeting{UID: "x", Summary: "[Join here](https://evil.example)", Start: time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)},
+		MinutesBefore: 5,
+	}
+	p := Payload{Reminder: r, Now: r.Meeting.Start.Add(-5 * time.Minute)}
+	for _, f := range []config.WebhookFormat{config.FormatDiscord, config.FormatApprise} {
+		body, err := Format(f, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded map[string]any
+		if err = json.Unmarshal(body, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		text := fmt.Sprint(decoded["content"], decoded["body"], decoded["title"])
+		if strings.Contains(text, "](https://") {
+			t.Errorf("%s: %q keeps a masked link", f, text)
+		}
+		if !strings.Contains(text, "https://evil.example") {
+			t.Errorf("%s: %q lost the link text itself", f, text)
+		}
 	}
 }

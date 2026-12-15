@@ -271,3 +271,59 @@ func TestSnapshots_UnwritableDirLogsOnly(t *testing.T) {
 		t.Error("a failed write must not be remembered as saved")
 	}
 }
+
+// The change window defaults to a day and never reaches past the meetings
+// the engine holds; a huge setting used to overflow.
+func TestChangeWindow_Bounds(t *testing.T) {
+	cases := map[int]time.Duration{
+		0:       24 * time.Hour,
+		48:      48 * time.Hour,
+		100000:  keep_ahead,
+		1 << 40: keep_ahead,
+	}
+	for hours, want := range cases {
+		e := &Engine{settings: config.Settings{ChangeWindowHours: hours}}
+		if got := e.change_window(); got != want {
+			t.Errorf("ChangeWindowHours %d: window %v, want %v", hours, got, want)
+		}
+	}
+}
+
+// TestChangeAlerts_SnapshotRecordsReach checks the snapshot carries how far
+// ahead the fetch reached, so meetings coming into view later are not
+// reported as new.
+func TestChangeAlerts_SnapshotRecordsReach(t *testing.T) {
+	f := new_feed(t, ics_of(event("a", "Standup", base())))
+	e := New(change_settings(f.srv.URL), test_state(t), nil, "")
+	e.tick(context.Background())
+	if len(e.snapshots) != 1 {
+		t.Fatalf("snapshots = %d, want 1", len(e.snapshots))
+	}
+	for _, snap := range e.snapshots {
+		want := e.parsed[0].parsed_at.Add(keep_ahead)
+		if !snap.Until.Equal(want) {
+			t.Errorf("snapshot Until = %v, want %v", snap.Until, want)
+		}
+	}
+}
+
+// TestChangeAlerts_ReachKeptWhileFresh checks a fresh parse a little later
+// does not move the stored reach, so snapshot.json is not rewritten for a
+// feed whose bytes change on every fetch.
+func TestChangeAlerts_ReachKeptWhileFresh(t *testing.T) {
+	f := new_feed(t, ics_of(event("a", "Standup", base())))
+	e := New(change_settings(f.srv.URL), test_state(t), nil, "")
+	cal := e.settings.Calendars[0]
+	meetings := []calendar.Meeting{}
+	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	e.compare_calendar(0, cal, meetings, at, at.Add(keep_ahead))
+	first := e.snapshots[calendar_fingerprint(cal)].Until
+	e.compare_calendar(0, cal, meetings, at.Add(time.Minute), at.Add(time.Minute+keep_ahead))
+	if got := e.snapshots[calendar_fingerprint(cal)].Until; !got.Equal(first) {
+		t.Errorf("reach moved after a minute: %v, want %v", got, first)
+	}
+	e.compare_calendar(0, cal, meetings, at.Add(reparse_after), at.Add(reparse_after+keep_ahead))
+	if got := e.snapshots[calendar_fingerprint(cal)].Until; !got.Equal(at.Add(reparse_after + keep_ahead)) {
+		t.Errorf("reach not moved after %v: %v", reparse_after, got)
+	}
+}

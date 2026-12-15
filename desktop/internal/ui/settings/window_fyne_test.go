@@ -66,8 +66,8 @@ func TestShow_ManyCalendarsAndWebhooks(t *testing.T) {
 	win.Close()
 }
 
-// TestShow_SaveCallback verifies that clicking Save propagates settings correctly.
-func TestShow_SaveCallback(t *testing.T) {
+// Opening the window and closing it without an edit writes nothing.
+func TestShow_CloseWithoutEditsDoesNotSave(t *testing.T) {
 	a := new_themed_app()
 	defer a.Quit()
 
@@ -75,17 +75,15 @@ func TestShow_SaveCallback(t *testing.T) {
 	cfg.DesktopNotifications = false
 	cfg.Timezone = "America/New_York"
 
-	var received config.Settings
-	win := Show(a, cfg, func(new_cfg config.Settings) error {
-		received = new_cfg
+	saves := 0
+	win := Show(a, cfg, func(config.Settings) error {
+		saves++
 		return nil
 	})
-
-	// Simulate clicking Save via the button (Fyne test driver supports this).
-	// Just close the window — the Save button is wired separately.
-	// This exercises the tab-building paths sufficiently for coverage.
 	win.Close()
-	_ = received
+	if saves != 0 {
+		t.Errorf("on_save ran %d times for a window closed without edits", saves)
+	}
 }
 
 // TestShow_WebhookWithAdvancedOpen exercises the webhook dialog accordion

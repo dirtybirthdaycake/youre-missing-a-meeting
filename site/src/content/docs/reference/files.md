@@ -35,12 +35,13 @@ A `.env` next to the executable or in the current directory is only used when it
 | `snapshot.json` | Each calendar's last fetch, for [change alerts](/guides/change-alerts/). |
 | `ymm.log` | The log. Rotated to `ymm.log.old` when it passes 1 MB. |
 | `updates/` | The last downloaded update, waiting to be installed. |
+| `ymm.lock` | macOS and Linux only: held while the app runs, so a second copy does not start. Safe to delete while the app is not running. |
 
 The log never contains your calendar links or their credentials.
 
 ## Headless service
 
-`ymmd` keeps `state.json`, `snooze.json`, `pause.json` and `snapshot.json` in its state directory: `--state-dir`, or `$YMM_STATE_DIR`, or the settings directory above. Its settings come from `--config` and the environment, and it logs to standard error.
+`ymmd` keeps `state.json`, `snooze.json`, `pause.json`, `snapshot.json` and `ymm.lock` in its state directory: `--state-dir`, or `$YMM_STATE_DIR`, or the settings directory above. Its settings come from `--config` and the environment, and it logs to standard error.
 
 ## Resetting
 

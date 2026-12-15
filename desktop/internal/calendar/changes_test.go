@@ -391,3 +391,45 @@ func TestCompare_DeclinedUsesMyEmail(t *testing.T) {
 		t.Errorf("another address's decline recorded")
 	}
 }
+
+// TestCompare_ComingIntoReachIsNotAdded checks a meeting that was past the
+// previous snapshot's reach is not reported as new when it comes into view:
+// with the window as wide as the reach, every recurring meeting's next
+// occurrence used to alert "New" as the reach moved on, and so did the whole
+// far end of the window after a long feed outage.
+func TestCompare_ComingIntoReachIsNotAdded(t *testing.T) {
+	o := opts()
+	o.Until = change_now.Add(20 * time.Hour)
+	prev, _ := CompareSnapshot(nil, []Meeting{mtg("a", "Standup", time.Hour, 30*time.Minute)}, o)
+	if !prev.Until.Equal(o.Until) {
+		t.Fatalf("first snapshot Until = %v, want %v", prev.Until, o.Until)
+	}
+
+	later := o
+	later.Now = change_now.Add(time.Hour)
+	later.Until = change_now.Add(25 * time.Hour)
+	beyond := mtg("b", "Weekly", 22*time.Hour, 30*time.Minute) // past prev.Until, inside the window
+	within := mtg("c", "New one", 3*time.Hour, 30*time.Minute) // inside prev.Until: a real addition
+	next, changes := CompareSnapshot(&prev, []Meeting{mtg("a", "Standup", time.Hour, 30*time.Minute), beyond, within}, later)
+	c := only_change(t, changes)
+	if c.Kind != ChangeAdded || c.UID != "c" {
+		t.Fatalf("change = %+v, want only c added", c)
+	}
+	if !next.Until.Equal(later.Until) || len(next.Entries) != 3 {
+		t.Fatalf("next = %+v, want Until %v and all three entries", next, later.Until)
+	}
+
+	// A snapshot without Until (written by an older version) keeps the
+	// old behaviour.
+	legacy := Snapshot{Entries: prev.Entries}
+	_, changes = CompareSnapshot(&legacy, []Meeting{mtg("a", "Standup", time.Hour, 30*time.Minute), beyond}, later)
+	if c := only_change(t, changes); c.UID != "b" {
+		t.Fatalf("legacy snapshot: change = %+v, want b added", c)
+	}
+
+	// A feed problem keeps the old snapshot, with its reach.
+	kept, _ := CompareSnapshot(&prev, nil, later)
+	if !kept.Until.Equal(prev.Until) {
+		t.Fatalf("kept Until = %v, want %v", kept.Until, prev.Until)
+	}
+}

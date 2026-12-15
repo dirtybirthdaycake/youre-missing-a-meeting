@@ -198,14 +198,27 @@ func doSend(ctx context.Context, client *http.Client, cfg config.WebhookConfig, 
 		return nil
 	}
 
-	retryAfter := time.Duration(0)
-	if ra := resp.Header.Get("Retry-After"); ra != "" {
-		if secs, err2 := strconv.Atoi(ra); err2 == nil {
-			retryAfter = time.Duration(secs) * time.Second
-		}
-	}
+	return &httpError{statusCode: resp.StatusCode, retryAfter: parse_retry_after(resp.Header.Get("Retry-After"), time.Now())}
+}
 
-	return &httpError{statusCode: resp.StatusCode, retryAfter: retryAfter}
+// parse_retry_after reads a Retry-After value, which is either a number of
+// seconds or an HTTP date (RFC 9110, section 10.2.3). It returns 0 for a
+// missing, malformed or past value, which leaves the backoff to decide.
+func parse_retry_after(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs < 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil && at.After(now) {
+		return at.Sub(now)
+	}
+	return 0
 }
 
 type httpError struct {

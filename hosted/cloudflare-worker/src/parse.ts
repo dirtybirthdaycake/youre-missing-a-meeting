@@ -488,6 +488,26 @@ function first(c: VEvent, name: string): Prop | undefined {
   return c.get(name)?.[0];
 }
 
+/**
+ * max_text_chars bounds a meeting's title and location, as max_text_runes in
+ * parse.go: anyone who can send an invitation chooses them, and chat
+ * services refuse long messages (Discord's limit is 2,000 characters), which
+ * would fail every reminder for the meeting.
+ */
+export const max_text_chars = 1024;
+
+/** clip_text cuts s to max_text_chars code points, ending in "…" when cut. */
+export function clip_text(s: string): string {
+  if (s.length <= max_text_chars) {
+    return s; // no more UTF-16 units than the limit, so no more code points
+  }
+  const chars = Array.from(s);
+  if (chars.length <= max_text_chars) {
+    return s;
+  }
+  return `${chars.slice(0, max_text_chars - 1).join("")}…`;
+}
+
 function text(c: VEvent, name: string): string {
   const p = first(c, name);
   if (p === undefined) {
@@ -500,9 +520,16 @@ function trim_url_word(word: string): string {
   return word.replace(/^[<>()[\]"',;]+|[<>()[\]"',;]+$/g, "");
 }
 
+/**
+ * max_url_chars is the longest link taken as a join link, as max_url_bytes
+ * in parse.go: a longer one would push every reminder past chat services'
+ * message limits, and cutting it would break it.
+ */
+export const max_url_chars = 1024;
+
 function http_url(word: string): URL | null {
   // Most words are not links; new URL throwing on each one is costly.
-  if (!/^https?:\/\//i.test(word)) {
+  if (word.length > max_url_chars || !/^https?:\/\//i.test(word)) {
     return null;
   }
   try {
@@ -609,7 +636,8 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZon
   const description = text(c, "DESCRIPTION");
   let join_url = extract_url(location);
   if (join_url === "") {
-    join_url = text(c, "URL");
+    // Only an http(s) link, as in parse.go: it goes into webhook messages.
+    join_url = extract_url(text(c, "URL"));
   }
   if (join_url === "") {
     join_url = extract_conference_url(description);
@@ -634,12 +662,12 @@ function read_event(c: VEvent, opts: ParseOptions, owner: string, zones: FeedZon
   }
   return {
     uid,
-    summary,
+    summary: clip_text(summary),
     start,
     duration_ms: Math.max(0, duration_ms),
-    location,
+    location: clip_text(location),
     join_url,
-    organizer: text(c, "ORGANIZER").replace(/^mailto:/i, ""),
+    organizer: clip_text(text(c, "ORGANIZER").replace(/^mailto:/i, "")),
     description,
     cancelled: text(c, "STATUS").toUpperCase() === "CANCELLED",
     show_as: show_as(c),

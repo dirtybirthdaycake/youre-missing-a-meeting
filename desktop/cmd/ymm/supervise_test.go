@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/supervisor"
 )
 
@@ -19,6 +21,10 @@ type fake_supervise_env struct {
 	dir      string
 	dir_err  error
 	lock_err error
+	// busy_for is how many tries see the lock held by another supervisor.
+	busy_for int
+	tries    int
+	pauses   int
 	locked   bool
 	released bool
 	ran      bool
@@ -33,12 +39,17 @@ func (f *fake_supervise_env) env() supervise_env {
 			return f.dir, f.dir_err
 		},
 		acquire: func(string) (func(), error) {
+			f.tries++
+			if f.tries <= f.busy_for {
+				return nil, singleinstance.ErrAlreadyRunning
+			}
 			if f.lock_err != nil {
 				return nil, f.lock_err
 			}
 			f.locked = true
 			return func() { f.released = true }, nil
 		},
+		pause: func(time.Duration) { f.pauses++ },
 		run: func(_ context.Context, opts supervisor.Options) supervisor.Outcome {
 			f.ran = true
 			if opts.Start == nil || opts.Enabled == nil || opts.Logf == nil {
@@ -83,6 +94,29 @@ func TestMaybeSupervise_AnotherSupervisorRunning(t *testing.T) {
 	f := &fake_supervise_env{vars: map[string]string{}, reopen: true, dir: t.TempDir(), lock_err: errors.New("busy")}
 	if maybe_supervise(f.env()) || f.ran {
 		t.Fatal("supervised while another supervisor holds the lock")
+	}
+}
+
+func TestMaybeSupervise_WaitsForAnExitingSupervisor(t *testing.T) {
+	// After an update on macOS and Linux, the old supervisor lets go of its
+	// lock only once the old app has exited; the new version waits for it
+	// and becomes the supervisor rather than running unsupervised.
+	f := &fake_supervise_env{vars: map[string]string{}, reopen: true, dir: t.TempDir(), busy_for: 3}
+	if !maybe_supervise(f.env()) || !f.ran {
+		t.Fatal("did not take over from a supervisor that exited")
+	}
+	if f.tries != 4 || f.pauses != 3 {
+		t.Errorf("tries=%d pauses=%d, want 4 and 3", f.tries, f.pauses)
+	}
+
+	// A supervisor that stays gets the bounded wait, then this copy runs as
+	// the app.
+	f = &fake_supervise_env{vars: map[string]string{}, reopen: true, dir: t.TempDir(), busy_for: 1000}
+	if maybe_supervise(f.env()) || f.ran {
+		t.Fatal("supervised while another supervisor holds the lock")
+	}
+	if f.tries != supervisor_lock_tries || f.pauses != supervisor_lock_tries-1 {
+		t.Errorf("tries=%d pauses=%d, want %d and %d", f.tries, f.pauses, supervisor_lock_tries, supervisor_lock_tries-1)
 	}
 }
 

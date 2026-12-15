@@ -51,15 +51,17 @@ export function pending_reminders(
     if (!is_remindable(m, s)) {
       continue;
     }
-    if (m.free_busy && s.free_busy_first_only && follows_back_to_back(m, meetings, s)) {
-      continue;
-    }
     const key = meeting_key(m);
     const due = s.reminder_minutes
       .filter((mins) => now >= m.start - mins * MINUTE && !already_sent(key, mins))
       .sort((a, b) => a - b);
     const first = due[0];
     if (first === undefined) {
+      continue;
+    }
+    // Checked only for a meeting with a reminder due: the scan is over every
+    // meeting, and doing it for each one made a run quadratic in the feed.
+    if (m.free_busy && s.free_busy_first_only && follows_back_to_back(m, meetings, s)) {
       continue;
     }
     out.push({ meeting: m, minutes_before: first, superseded: due.slice(1) });

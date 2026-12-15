@@ -73,7 +73,7 @@ describe("load_feed", () => {
     expect(headers["If-None-Match"]).toBe('"v1"');
     expect(headers["If-Modified-Since"]).toBe(c.last_modified);
     expect(headers.Authorization).toBeUndefined();
-    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: true, error: "" });
+    expect(got).toEqual({ meetings: c.meetings, expanded_at: c.expanded_at, cache: null, fetched: true, error: "" });
   });
 
   it("skips the network between polls", async () => {
@@ -103,7 +103,7 @@ describe("load_feed", () => {
     const body = fixture("basic.ics");
     const c = await cache({ etag: "", last_modified: "", body_hash: await hash(body) });
     const got = await load_feed(async () => new Response(body), url, "", 0, c, now + 4 * MINUTE, s, Infinity);
-    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: true, error: "" });
+    expect(got).toEqual({ meetings: c.meetings, expanded_at: c.expanded_at, cache: null, fetched: true, error: "" });
   });
 
   it("turns free/busy feeds into blocks", async () => {
@@ -126,7 +126,7 @@ describe("load_feed", () => {
     });
     const fetcher = async () => new Response(body, { headers: { "Content-Length": String(max_feed_bytes + 1) } });
     const got = await load_feed(fetcher, url, "", 0, c, now + 4 * MINUTE, s, Infinity);
-    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: false, error: "feed is larger than 10 MB" });
+    expect(got).toEqual({ meetings: c.meetings, expanded_at: c.expanded_at, cache: null, fetched: false, error: "feed is larger than 10 MB" });
     expect(cancelled).toBe(true);
   });
 
@@ -141,7 +141,7 @@ describe("load_feed", () => {
       },
     });
     const got = await load_feed(async () => new Response(body), url, "", 0, c, now + 4 * MINUTE, s, Infinity);
-    expect(got).toEqual({ meetings: c.meetings, cache: null, fetched: false, error: "feed is larger than 10 MB" });
+    expect(got).toEqual({ meetings: c.meetings, expanded_at: c.expanded_at, cache: null, fetched: false, error: "feed is larger than 10 MB" });
     expect(sent).toBeLessThanOrEqual(max_feed_bytes + 2 * chunk.byteLength);
   });
 

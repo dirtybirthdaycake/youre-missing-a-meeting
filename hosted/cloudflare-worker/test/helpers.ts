@@ -11,7 +11,12 @@ export function fixture(name: string): string {
 export class FakeKV {
   data = new Map<string, string>();
   puts = 0;
+  /** put_keys lists every key written, in order. */
+  put_keys: string[] = [];
+  /** get_keys lists every key read, in order. */
+  get_keys: string[] = [];
   async get(key: string, type?: "json"): Promise<unknown> {
+    this.get_keys.push(key);
     const v = this.data.get(key);
     if (v === undefined) {
       return null;
@@ -21,9 +26,13 @@ export class FakeKV {
     }
     return v;
   }
-  async put(key: string, value: string): Promise<void> {
+  /** ttls holds the expirationTtl each key was last put with. */
+  ttls = new Map<string, number | undefined>();
+  async put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void> {
     this.puts++;
+    this.put_keys.push(key);
     this.data.set(key, value);
+    this.ttls.set(key, opts?.expirationTtl);
   }
   async delete(key: string): Promise<void> {
     this.data.delete(key);

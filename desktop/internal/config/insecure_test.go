@@ -64,3 +64,32 @@ func TestInsecureCredentialWarnings(t *testing.T) {
 		t.Fatalf("Validate = %v", errs)
 	}
 }
+
+func TestWebhookHeaderProblem(t *testing.T) {
+	cases := []struct {
+		name    string
+		headers map[string]string
+		want    string // substring; "" means no problem
+	}{
+		{"none", nil, ""},
+		{"ordinary", map[string]string{"X-Team": "platform", "Authorization": "Bearer a\tb", "X-Name": "Zoë"}, ""},
+		{"token punctuation", map[string]string{"X_Odd.Name!~": "v"}, ""},
+		{"space in name", map[string]string{"X Team": "platform"}, `"X Team"`},
+		{"colon in name", map[string]string{"X:Team": "v"}, `"X:Team"`},
+		{"non-ASCII name", map[string]string{"X-Équipe": "v"}, `"X-Équipe"`},
+		{"empty name", map[string]string{"": "v"}, `""`},
+		{"control in value", map[string]string{"X-Team": "a\x01b"}, "control character"},
+		{"newline in value", map[string]string{"X-Team": "a\nInjected: 1"}, "control character"},
+		{"DEL in value", map[string]string{"X-Team": "a\x7f"}, "control character"},
+		{"first in name order", map[string]string{"Z bad": "v", "A bad": "v"}, `"A bad"`},
+	}
+	for _, tc := range cases {
+		got := WebhookHeaderProblem(tc.headers)
+		switch {
+		case tc.want == "" && got != "":
+			t.Errorf("%s: got %q, want no problem", tc.name, got)
+		case tc.want != "" && !strings.Contains(got, tc.want):
+			t.Errorf("%s: got %q, want it to mention %s", tc.name, got, tc.want)
+		}
+	}
+}

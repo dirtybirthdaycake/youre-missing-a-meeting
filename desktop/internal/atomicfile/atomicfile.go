@@ -9,8 +9,13 @@ import (
 )
 
 // WriteFile writes data to a temp file beside path, flushes it, and renames
-// it over path. The directory must exist.
+// it over path. The directory must exist. When path is a symbolic link (a
+// .env kept with someone's dotfiles, say), the file it points at is
+// replaced and the link is kept.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp.*")
 	if err != nil {
 		return fmt.Errorf("create temp: %w", err)

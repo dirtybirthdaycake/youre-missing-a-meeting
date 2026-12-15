@@ -16,6 +16,11 @@ func TestEngineSettingsChanged(t *testing.T) {
 	if engine_settings_changed(a, b) {
 		t.Error("start at login does not concern the engine")
 	}
+	b.AutoCheckUpdates = !a.AutoCheckUpdates
+	b.AutoDownloadUpdates = !a.AutoDownloadUpdates
+	if engine_settings_changed(a, b) {
+		t.Error("the update settings do not concern the engine")
+	}
 	b.Calendars = []config.CalendarConfig{{URL: "https://x", ReminderMinutes: []int{10}}}
 	if !engine_settings_changed(a, b) {
 		t.Error("reminder minutes concern the engine")

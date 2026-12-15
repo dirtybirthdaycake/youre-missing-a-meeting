@@ -15,6 +15,12 @@ import (
 // and a window reaching that far would make a forgotten reminder due again.
 const MaxLateWindowMinutes = 24 * 60
 
+// MaxReminderMinutes is the earliest reminder allowed, four weeks before a
+// meeting. The engine holds 45 days of meetings, so an earlier reminder
+// could not go out on time, and a much larger number would overflow the
+// reminder's time.
+const MaxReminderMinutes = 4 * 7 * 24 * 60
+
 // Validate checks s and returns every problem found.
 // It never panics or returns early on first error.
 func Validate(s Settings) []error {
@@ -41,6 +47,8 @@ func Validate(s Settings) []error {
 		for _, m := range c.ReminderMinutes {
 			if m < 0 {
 				add("%s: reminder minute %d must not be negative", label, m)
+			} else if m > MaxReminderMinutes {
+				add("%s: reminder minute %d must be at most %d (four weeks)", label, m, MaxReminderMinutes)
 			}
 		}
 	}

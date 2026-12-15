@@ -40,16 +40,26 @@ func (e *Engine) change_window() time.Duration {
 	if hours <= 0 {
 		hours = config.DefaultChangeWindowHours
 	}
-	return time.Duration(hours) * time.Hour
+	// The engine holds keep_ahead of meetings, so a wider window sees no
+	// more; capping it also keeps a huge setting from overflowing.
+	return time.Duration(min(hours, int(keep_ahead/time.Hour))) * time.Hour
 }
 
 // compare_calendar updates calendar idx's snapshot from a successful fetch
 // and queues any change alerts. Loop goroutine only.
-func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings []calendar.Meeting, now time.Time) {
+// until is how far ahead meetings reach.
+func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings []calendar.Meeting, now, until time.Time) {
 	fp := calendar_fingerprint(cal)
 	var prev *calendar.Snapshot
 	if snap, ok := e.snapshots[fp]; ok {
 		prev = &snap
+	}
+	// Keep the stored reach until it is reparse_after behind: a feed whose
+	// bytes change on every fetch (Outlook stamps each copy) is parsed
+	// again each time, and a new reach would rewrite snapshot.json every
+	// minute. A reach that much lower only reaches less far past the window.
+	if prev != nil && !until.Before(prev.Until) && until.Sub(prev.Until) < reparse_after {
+		until = prev.Until
 	}
 	next, changes := calendar.CompareSnapshot(prev, meetings, calendar.CompareOptions{
 		Now:         now,
@@ -57,6 +67,7 @@ func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings [
 		Details:     e.settings.ChangeAlertDetails,
 		CalendarIdx: idx,
 		MyEmail:     cal.MyEmail,
+		Until:       until,
 	})
 	e.snapshots[fp] = next
 	if !cal.NoChangeAlerts {

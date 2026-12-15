@@ -98,9 +98,14 @@ func formatSlack(p Payload) ([]byte, error) {
 // discord_body is a Discord webhook body that shows text and pings no one:
 // allowed_mentions with nothing to parse turns off @everyone, @here and
 // <@id> mentions.
+//
+// Discord also renders [text](url) as a link that shows only its text, so a
+// title such as "[Join here](https://evil.example)" would put a disguised
+// link in the alert. A zero-width space between "]" and "(" keeps it plain
+// text; a bare URL still shows what it points at.
 func discord_body(text string) ([]byte, error) {
 	return json.Marshal(map[string]any{
-		"content":          text,
+		"content":          unmask_links.Replace(text),
 		"allowed_mentions": map[string][]string{"parse": {}},
 	})
 }
@@ -113,6 +118,9 @@ func slack_body(text string) ([]byte, error) {
 	return json.Marshal(map[string]string{"text": slack_escaper.Replace(text)})
 }
 
+// unmask_links keeps a Discord masked link ([text](url)) as plain text.
+var unmask_links = strings.NewReplacer("](", "]\u200b(")
+
 var slack_escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // defang_mentions breaks Discord's and Slack's mention syntax with a
@@ -124,6 +132,7 @@ var defang_mentions = strings.NewReplacer(
 	"<@", "<@\u200b",
 	"<!", "<!\u200b",
 	"<#", "<#\u200b",
+	"](", "]\u200b(", // a Discord masked link, as in discord_body
 )
 
 func buildMessage(p Payload) string {

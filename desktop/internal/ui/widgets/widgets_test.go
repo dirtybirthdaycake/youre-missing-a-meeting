@@ -219,7 +219,7 @@ func TestCalendarPill(t *testing.T) {
 func TestChipEntry_AcceptsOnlyMinutes(t *testing.T) {
 	new_test_app(t)
 	var added []int
-	obj := NewChipEntry("+ min", func(n int) { added = append(added, n) })
+	obj := NewChipEntry("+ min", 1440, func(n int) { added = append(added, n) })
 	show(t, obj, 200, 80)
 	entry := find_entry(t, obj)
 	hint := find_text(t, obj)
@@ -231,7 +231,7 @@ func TestChipEntry_AcceptsOnlyMinutes(t *testing.T) {
 		if entry.Text != in {
 			t.Errorf("rejected %q: text = %q, want it kept for correction", in, entry.Text)
 		}
-		if !hint.Visible() || hint.Text != ChipEntryHint {
+		if !hint.Visible() || hint.Text != ChipEntryHint(1440) {
 			t.Errorf("rejected %q: hint = %q (visible %v)", in, hint.Text, hint.Visible())
 		}
 		if frame.token != theme.ColorAlert {
@@ -259,7 +259,7 @@ func TestChipEntry_AcceptsOnlyMinutes(t *testing.T) {
 		t.Errorf("chip entry width = %v", frame.MinSize().Width)
 	}
 
-	silent := NewChipEntry("+", nil)
+	silent := NewChipEntry("+", 1440, nil)
 	e2 := find_entry(t, silent)
 	e2.SetText("3")
 	e2.OnSubmitted("3") // nil callback must not panic

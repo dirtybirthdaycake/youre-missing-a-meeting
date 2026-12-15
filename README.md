@@ -342,8 +342,12 @@ Additional calendar feeds use a numbered suffix: `OUTLOOK_ALERTS_CALENDAR_2_URL`
 These endpoints have no authentication, and `/next` returns upcoming meeting titles and join links. Bind them to `127.0.0.1` (as the Docker, compose and systemd examples do) and do not expose them beyond a trusted network; if something else needs to reach them, put them behind a reverse proxy that adds authentication. The Docker image listens on `:8080` inside the container, so publish the port to localhost only (`-p 127.0.0.1:8080:8080`).
 
 ```bash
-docker run -d --env-file .env -v ymmd-state:/state -p 127.0.0.1:8080:8080 ghcr.io/dirtybirthdaycake/ymmd:latest
+sudo chown 10001 .env && chmod 600 .env   # the container runs as user 10001
+docker run -d -v "$PWD/.env:/settings/.env:ro" -v ymmd-state:/state -p 127.0.0.1:8080:8080 \
+  ghcr.io/dirtybirthdaycake/ymmd:latest --config /settings/.env
 ```
+
+Mount the `.env` rather than passing `--env-file`: Docker keeps the double quotes the desktop app writes around values with spaces.
 
 `:latest` is always the newest stable release; release candidates are published as `:rc` and `:<version>` only (see [docs/releasing.md](docs/releasing.md)).
 

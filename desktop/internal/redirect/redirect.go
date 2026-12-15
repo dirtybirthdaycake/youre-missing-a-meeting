@@ -16,6 +16,9 @@ import (
 //     same-host downgrade, which then sends the credentials in clear.
 //   - A sensitive request may not change host: custom headers are
 //     forwarded to any redirect target, whatever the host.
+//   - A redirect may not change the method. Go resends a POST as a GET
+//     with no body after a 301, 302 or 303, and a 200 for that GET made a
+//     webhook count as delivered when nothing arrived.
 //   - No redirect carries a Referer. Go sets it to the URL that redirected,
 //     path and query included, and a secret calendar address or a webhook
 //     URL is the secret itself.
@@ -28,6 +31,9 @@ func Check(sensitive bool) func(*http.Request, []*http.Request) error {
 			return errors.New("stopped after 10 redirects")
 		}
 		from := via[len(via)-1]
+		if req.Method != from.Method {
+			return errors.New("refused a redirect that would drop the message (" + from.Method + " became " + req.Method + "); use the address it redirects to")
+		}
 		if from.URL.Scheme == "https" && req.URL.Scheme != "https" {
 			return errors.New("refused a redirect from https to " + req.URL.Scheme)
 		}

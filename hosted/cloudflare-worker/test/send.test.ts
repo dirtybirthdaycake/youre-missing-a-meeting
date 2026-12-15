@@ -32,4 +32,16 @@ describe("send", () => {
     const bad = async () => new Response("", { status: 500 });
     await expect(send(bad, { url: "https://x", format: "json" }, "{}")).rejects.toThrow(/500/);
   });
+
+  // Following a 301/302/303 would resend the POST as a bodiless GET, and a
+  // 200 for that would count the reminder as delivered.
+  it("does not follow a redirect", async () => {
+    let init: RequestInit | undefined;
+    const moved = async (_url: string, i?: RequestInit) => {
+      init = i;
+      return new Response(null, { status: 301, headers: { Location: "https://ntfy.example/t" } });
+    };
+    await expect(send(moved, { url: "http://ntfy.example/t", format: "ntfy" }, "{}")).rejects.toThrow(/301, a redirect/);
+    expect(init?.redirect).toBe("manual");
+  });
 });

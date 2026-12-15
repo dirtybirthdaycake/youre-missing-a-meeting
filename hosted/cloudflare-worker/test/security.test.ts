@@ -115,7 +115,7 @@ describe("CALENDAR_AUTH goes only to the calendar that needs it", () => {
   it("sends nothing when the first URL cannot be read", () => {
     const s = settings({ CALENDAR_URL: "not-a-url https://cal.example/me.ics", CALENDAR_AUTH: "t" });
     expect(s.feeds.map((f) => f.authorization)).toEqual(["", ""]);
-    expect(s.warnings).toEqual(["CALENDAR_AUTH goes only to calendars on the first CALENDAR_URL's host; calendars 1, 2 get none"]);
+    expect(s.warnings).toEqual(["CALENDAR_URL entry 1 is not an http(s) link; it fails on every run", "CALENDAR_AUTH goes only to calendars on the first CALENDAR_URL's host; calendars 1, 2 get none"]);
   });
 
   it("changes nothing without CALENDAR_AUTH", () => {
