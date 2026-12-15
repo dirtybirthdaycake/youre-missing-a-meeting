@@ -56,4 +56,4 @@ npx wrangler secret put WEBHOOK_URL
 
 ## How it runs
 
-The Worker runs every minute. It fetches the feed every `FETCH_INTERVAL_MINUTES`, and every minute while a reminder is near. It uses conditional requests and caches the expanded schedule in KV, so most runs parse nothing. Sent reminders are recorded in KV, so a retried or overlapping run does not send them twice. The scheduling rules and messages follow the desktop app, and both are tested against the same calendar fixtures.
+The Worker runs every minute. It fetches the feed every `FETCH_INTERVAL_MINUTES`, and every minute while a reminder is near. It uses conditional requests and caches the expanded schedule in KV, so most runs parse nothing. Sent reminders are recorded in KV, so a retried or overlapping run does not send them twice. The scheduling rules and messages follow the desktop app, and both are tested against the same calendar fixtures. One difference: meetings that start at the same minute arrive as separate messages, where the desktop app joins them into one.
