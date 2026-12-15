@@ -225,7 +225,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 		})
 		flow.Add(chip)
 	}
-	flow.Add(w.NewChipEntry("+ min", func(m int) {
+	flow.Add(w.NewChipEntry("+ min", config.MaxReminderMinutes, func(m int) {
 		if !contains(cal.ReminderMinutes, m) {
 			cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			s.cal_changed(i)

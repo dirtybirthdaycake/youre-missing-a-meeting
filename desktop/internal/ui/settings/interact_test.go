@@ -234,6 +234,14 @@ func TestCalendarEditor_ReminderChips(t *testing.T) {
 	if got := s.cfg.Calendars[0].ReminderMinutes; len(got) != 2 {
 		t.Errorf("duplicate added: %v", got)
 	}
+	// A week ahead is allowed in the settings file, so the pane takes it too.
+	root = shown(t, s, pane_calendars)
+	add = entry_placeholder(root, "+ min")
+	add.SetText("10080")
+	add.OnSubmitted("10080")
+	if got := s.cfg.Calendars[0].ReminderMinutes; len(got) != 3 || got[0] != 10080 {
+		t.Errorf("after typing 10080: %v", got)
+	}
 }
 
 func TestCalendarEditor_FreeBusy(t *testing.T) {

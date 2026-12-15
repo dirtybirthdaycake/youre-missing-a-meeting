@@ -1,6 +1,7 @@
 package widgets
 
 import (
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -462,15 +463,17 @@ func current_theme() fyne.Theme {
 	return theme.New()
 }
 
-// ChipEntryHint is the message a chip entry shows under itself when the
-// typed value is not a whole number of minutes it can use.
-const ChipEntryHint = "Enter minutes from 0 to 1440"
+// ChipEntryHint is the message a chip entry for 0 to max minutes shows
+// under itself when the typed value is not a whole number it can use.
+func ChipEntryHint(max int) string {
+	return fmt.Sprintf("Enter minutes from 0 to %d", max)
+}
 
 // NewChipEntry returns a small "+ min" pill input. Pressing Enter with a whole
-// number of minutes from 0 to 1440 (a trailing "m" is allowed) calls added
+// number of minutes from 0 to max (a trailing "m" is allowed) calls added
 // with it and clears the field. Anything else keeps the text for correction
 // and shows ChipEntryHint under the pill until the text changes.
-func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
+func NewChipEntry(placeholder string, max int, added func(int)) fyne.CanvasObject {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder(placeholder)
 	hint := NewCaption(theme.ColorAlert)
@@ -480,7 +483,7 @@ func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
 	set_invalid := func(invalid bool) {
 		token, msg := fyne.ThemeColorName(theme.ColorFg3), ""
 		if invalid {
-			token, msg = theme.ColorAlert, ChipEntryHint
+			token, msg = theme.ColorAlert, ChipEntryHint(max)
 		}
 		hint.SetText(msg)
 		if frame.token != token {
@@ -491,7 +494,7 @@ func NewChipEntry(placeholder string, added func(int)) fyne.CanvasObject {
 	entry.OnChanged = func(string) { set_invalid(false) }
 	entry.OnSubmitted = func(s string) {
 		n, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "m")))
-		if err != nil || n < 0 || n > 24*60 {
+		if err != nil || n < 0 || n > max {
 			set_invalid(true)
 			return
 		}
