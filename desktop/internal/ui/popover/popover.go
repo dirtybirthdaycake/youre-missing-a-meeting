@@ -111,6 +111,8 @@ type Popover struct {
 	last_sig string
 	// rebuilds counts full rebuilds, for the redraw regression tests.
 	rebuilds int
+	// later_open_pref stores later_open; nil when there are no Prefs.
+	later_open_pref *prefs_writer
 }
 
 // New builds the popover.
@@ -124,6 +126,7 @@ func New(opts Options) *Popover {
 	p := &Popover{opts: opts, choice: pause_1h, later_open: true}
 	if opts.Prefs != nil {
 		p.later_open = opts.Prefs.BoolWithFallback(prefs_later_open, true)
+		p.later_open_pref = &prefs_writer{prefs: opts.Prefs, key: prefs_later_open}
 	}
 	p.root = w.NewVStack(0)
 	p.Update()
@@ -466,8 +469,8 @@ func (p *Popover) build_later(later []calendar.Meeting, cals []config.CalendarCo
 	}
 	toggle.OnToggle = func(open bool) {
 		p.drawn_in_place(func() { p.later_open = open })
-		if p.opts.Prefs != nil {
-			p.opts.Prefs.SetBool(prefs_later_open, open)
+		if p.later_open_pref != nil {
+			p.later_open_pref.set(open)
 		}
 		if open {
 			inset_list.Show()

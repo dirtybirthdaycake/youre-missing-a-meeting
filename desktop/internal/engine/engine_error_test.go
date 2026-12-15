@@ -51,6 +51,7 @@ func TestSaveSnooze_CorruptDir(t *testing.T) {
 	e := New(test_settings(), test_state(t), nil, snooze_file)
 	// Should not panic — just log.
 	e.Snooze("uid1", 5*time.Minute)
+	e.wait_for_saves()
 }
 
 func TestLoadSnooze_CorruptJSON(t *testing.T) {

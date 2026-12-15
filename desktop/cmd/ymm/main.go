@@ -247,11 +247,14 @@ func main() {
 	}
 
 	// Muting from the popover takes effect at once and is written to the
-	// settings file, without the engine restart a full save does.
+	// settings file, without the engine restart a full save does. This runs
+	// on the UI goroutine, so the write happens in the background.
 	on_mute := func(idx int, muted bool) {
 		eng.SetCalendarMuted(idx, muted)
-		// set_mute logs a failed write; the mute still takes effect now.
-		_ = store.set_mute(idx, muted)
+		// A failed write is logged; the mute still takes effect now.
+		if store.mute(idx, muted) {
+			store.persist_in_background()
+		}
 	}
 
 	tray_mgr = tray.New(a, eng, tray.Options{
@@ -299,6 +302,8 @@ func main() {
 	// engine again once it has been stopped.
 	restart.stop()
 	eng.Stop()
+	// A mute made just before quitting may still be on its way to disk.
+	store.wait_for_writes()
 	stop_updates()
 	if pending_relaunch != nil {
 		// The new version must be able to take the instance lock.

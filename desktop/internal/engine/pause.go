@@ -32,7 +32,8 @@ func (e *Engine) PauseUntil(until time.Time) {
 	e.pause_mu.Lock()
 	e.pause_until = until
 	e.pause_mu.Unlock()
-	e.save_pause()
+	// The tray and the popover call this on the UI goroutine.
+	e.pause_saves.request(e.save_pause)
 	e.poke()
 }
 
@@ -119,6 +120,10 @@ func (e *Engine) save_pause() {
 	if e.pause_file == "" {
 		return
 	}
+	// Read and write under one lock, so two saves cannot land in the wrong
+	// order and leave the older pause on disk.
+	e.pause_save_mu.Lock()
+	defer e.pause_save_mu.Unlock()
 	e.pause_mu.Lock()
 	until := e.pause_until
 	e.pause_mu.Unlock()
