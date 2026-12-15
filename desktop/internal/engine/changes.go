@@ -54,6 +54,13 @@ func (e *Engine) compare_calendar(idx int, cal config.CalendarConfig, meetings [
 	if snap, ok := e.snapshots[fp]; ok {
 		prev = &snap
 	}
+	// Keep the stored reach until it is reparse_after behind: a feed whose
+	// bytes change on every fetch (Outlook stamps each copy) is parsed
+	// again each time, and a new reach would rewrite snapshot.json every
+	// minute. A reach that much lower only reaches less far past the window.
+	if prev != nil && !until.Before(prev.Until) && until.Sub(prev.Until) < reparse_after {
+		until = prev.Until
+	}
 	next, changes := calendar.CompareSnapshot(prev, meetings, calendar.CompareOptions{
 		Now:         now,
 		Window:      e.change_window(),

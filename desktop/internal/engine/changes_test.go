@@ -306,3 +306,24 @@ func TestChangeAlerts_SnapshotRecordsReach(t *testing.T) {
 		}
 	}
 }
+
+// TestChangeAlerts_ReachKeptWhileFresh checks a fresh parse a little later
+// does not move the stored reach, so snapshot.json is not rewritten for a
+// feed whose bytes change on every fetch.
+func TestChangeAlerts_ReachKeptWhileFresh(t *testing.T) {
+	f := new_feed(t, ics_of(event("a", "Standup", base())))
+	e := New(change_settings(f.srv.URL), test_state(t), nil, "")
+	cal := e.settings.Calendars[0]
+	meetings := []calendar.Meeting{}
+	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	e.compare_calendar(0, cal, meetings, at, at.Add(keep_ahead))
+	first := e.snapshots[calendar_fingerprint(cal)].Until
+	e.compare_calendar(0, cal, meetings, at.Add(time.Minute), at.Add(time.Minute+keep_ahead))
+	if got := e.snapshots[calendar_fingerprint(cal)].Until; !got.Equal(first) {
+		t.Errorf("reach moved after a minute: %v, want %v", got, first)
+	}
+	e.compare_calendar(0, cal, meetings, at.Add(reparse_after), at.Add(reparse_after+keep_ahead))
+	if got := e.snapshots[calendar_fingerprint(cal)].Until; !got.Equal(at.Add(reparse_after + keep_ahead)) {
+		t.Errorf("reach not moved after %v: %v", reparse_after, got)
+	}
+}

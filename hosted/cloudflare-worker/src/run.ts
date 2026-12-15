@@ -1,5 +1,5 @@
 import { type SnapshotEntry, compare_snapshot } from "./changes";
-import { type FeedCache, hash, horizon_ms, load_feed } from "./feed";
+import { type FeedCache, hash, horizon_ms, load_feed, reexpand_after } from "./feed";
 import { format_change, format_reminder } from "./format";
 import { next_fire_at, pending_reminders } from "./schedule";
 import { type Fetcher, send } from "./send";
@@ -138,6 +138,13 @@ async function run_feed(env: Env, fetcher: Fetcher, s: Settings, idx: number, no
   // or the cached one's.
   let until: number | undefined = loaded.expanded_at + horizon_ms(s);
   if (kept) {
+    until = prev_until;
+  }
+  // Keep the stored reach until it is reexpand_after behind, so a feed whose
+  // bytes change on every fetch (Outlook stamps each copy) does not rewrite
+  // the snapshot on every run: KV's free tier allows 1,000 writes a day. A
+  // reach that low still lies past the change window, so no alert is lost.
+  if (until !== undefined && prev_until !== undefined && until >= prev_until && until - prev_until < reexpand_after) {
     until = prev_until;
   }
   const record = JSON.stringify({ url_hash, entries: next, until });

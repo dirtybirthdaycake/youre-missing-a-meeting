@@ -125,6 +125,27 @@ describe("run_once", () => {
     expect(env.STATE.puts).toBe(puts);
   });
 
+  // Outlook stamps every copy of a feed (DTSTAMP), so each fetch is a new
+  // expansion; the snapshot's reach must not turn each one into a KV write.
+  it("does not rewrite the snapshot for a feed whose bytes change every fetch", async () => {
+    const env = make_env({ ...vars, CHANGE_ALERTS: "true", FETCH_INTERVAL_MINUTES: "1" });
+    const stamped = (n: number) => feed_with([[...standup, `DTSTAMP:20260301T0000${String(n).padStart(2, "0")}Z`]]);
+    const h = harness(stamped(0));
+    const first = start - 3 * 60 * MINUTE;
+    await run_once(env, first, h.fetcher);
+    const snap_puts = () => env.STATE.put_keys.filter((k) => k.startsWith("snapshot:")).length;
+    const after_first = snap_puts();
+    for (let i = 1; i <= 5; i++) {
+      h.feed = stamped(i);
+      await run_once(env, first + i * MINUTE, h.fetcher);
+    }
+    expect(snap_puts()).toBe(after_first);
+    // Once the reach is six hours stale it is written again.
+    h.feed = stamped(6);
+    await run_once(env, first + 6 * 60 * MINUTE, h.fetcher);
+    expect(snap_puts()).toBe(after_first + 1);
+  });
+
   // A daily series' next occurrence past the last snapshot's reach came
   // into the window after a day without a successful fetch, and was
   // reported as "New".
