@@ -155,6 +155,15 @@ func (s *state) refresh_updates() {
 			}
 		}
 	}
+	s.redraw_updates()
+}
+
+// redraw_updates builds the Updates group again, for a change the
+// snapshot does not show (a switch that adds or removes a row).
+func (s *state) redraw_updates() {
+	if s.closed || s.update_host == nil {
+		return
+	}
 	s.update_host.Objects = []fyne.CanvasObject{s.build_updates()}
 	s.update_host.Refresh()
 }
@@ -170,13 +179,24 @@ func (s *state) build_updates() fyne.CanvasObject {
 			s.cfg.AutoCheckUpdates = v
 			s.changed()
 		}))
-	auto_download := w.NewListRow("Download updates automatically", "Asks before installing",
-		w.NewSwitch(s.cfg.AutoDownloadUpdates, func(v bool) {
-			s.cfg.AutoDownloadUpdates = v
+	auto_install := w.NewListRow("Install updates automatically", "Downloads, installs and restarts the app",
+		w.NewSwitch(s.cfg.AutoInstallUpdates, func(v bool) {
+			s.cfg.AutoInstallUpdates = v
 			s.changed()
+			s.redraw_updates()
 		}))
+	rows := []fyne.CanvasObject{status, auto_check, auto_install}
+	// Installing on its own downloads too, so the download switch only
+	// matters while automatic install is off.
+	if !s.cfg.AutoInstallUpdates {
+		rows = append(rows, w.NewListRow("Download updates automatically", "Asks before installing",
+			w.NewSwitch(s.cfg.AutoDownloadUpdates, func(v bool) {
+				s.cfg.AutoDownloadUpdates = v
+				s.changed()
+			})))
+	}
 
-	items := []fyne.CanvasObject{w.NewListGroup(status, auto_check, auto_download)}
+	items := []fyne.CanvasObject{w.NewListGroup(rows...)}
 	if s.extras.Updates != nil {
 		snap := s.extras.Updates.Snapshot()
 		if snap.Err != "" {

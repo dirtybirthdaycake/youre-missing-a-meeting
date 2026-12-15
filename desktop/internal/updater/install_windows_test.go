@@ -87,3 +87,11 @@ func TestInstall_RejectsNonInstaller(t *testing.T) {
 		t.Error("a non-installer download must be rejected")
 	}
 }
+
+// The installer waits for ymm.exe to be free unless told this is an in-app
+// update, and this process keeps running ymm.exe until the installer ends.
+func TestInstallerParamsMarkAnUpdate(t *testing.T) {
+	if installer_params != "/S /UPDATE" {
+		t.Errorf("installer_params = %q, want silent update mode", installer_params)
+	}
+}

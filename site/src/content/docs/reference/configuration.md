@@ -77,6 +77,7 @@ See [Webhooks](/guides/webhooks/).
 | `OUTLOOK_ALERTS_REOPEN_IF_CLOSED` | `false` | Start the app again if it crashes or is ended from Task Manager or Activity Monitor. Quit from the tray is respected. Takes effect the next time the app starts. Ignored by `ymmd`. |
 | `OUTLOOK_ALERTS_UPDATE_CHECK` | `true` | Check for updates daily. Only `false` is written. |
 | `OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD` | `false` | Download updates in the background. Installing still asks. |
+| `OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL` | `true` | Download and install updates and restart the app, with no click, then show "Updated to" until it is clicked. Waits for a moment with no meeting about to start. On Windows the installer still asks for permission. Only `false` is written. Ignored by `ymmd`. |
 
 ## Environment variables
 

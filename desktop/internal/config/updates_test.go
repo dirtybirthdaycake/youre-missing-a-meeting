@@ -11,8 +11,8 @@ func TestUpdateSettings_DefaultsAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !s.AutoCheckUpdates || s.AutoDownloadUpdates {
-		t.Errorf("defaults: check=%v download=%v", s.AutoCheckUpdates, s.AutoDownloadUpdates)
+	if !s.AutoCheckUpdates || s.AutoDownloadUpdates || !s.AutoInstallUpdates {
+		t.Errorf("defaults: check=%v download=%v install=%v", s.AutoCheckUpdates, s.AutoDownloadUpdates, s.AutoInstallUpdates)
 	}
 
 	// Defaults write nothing.
@@ -26,11 +26,12 @@ func TestUpdateSettings_DefaultsAndRoundTrip(t *testing.T) {
 
 	s.AutoCheckUpdates = false
 	s.AutoDownloadUpdates = true
+	s.AutoInstallUpdates = false
 	buf.Reset()
 	if err = SaveSettingsToWriter(NewEnvFile(), s, &buf); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"OUTLOOK_ALERTS_UPDATE_CHECK=false", "OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD=true"} {
+	for _, want := range []string{"OUTLOOK_ALERTS_UPDATE_CHECK=false", "OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD=true", "OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL=false"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("missing %s in:\n%s", want, buf.String())
 		}
@@ -39,8 +40,8 @@ func TestUpdateSettings_DefaultsAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back.AutoCheckUpdates || !back.AutoDownloadUpdates {
-		t.Errorf("round trip: check=%v download=%v", back.AutoCheckUpdates, back.AutoDownloadUpdates)
+	if back.AutoCheckUpdates || !back.AutoDownloadUpdates || back.AutoInstallUpdates {
+		t.Errorf("round trip: check=%v download=%v install=%v", back.AutoCheckUpdates, back.AutoDownloadUpdates, back.AutoInstallUpdates)
 	}
 }
 

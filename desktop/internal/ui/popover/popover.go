@@ -62,8 +62,13 @@ type Options struct {
 	// to be installed; nil means it is not.
 	UpdateReady func() bool
 	OnUpdate    func()
-	Prefs       fyne.Preferences // may be nil
-	Now         func() time.Time // nil means time.Now
+	// UpdatedVersion returns the version the app was just updated to, while
+	// the user has not yet acknowledged it, or "". nil means none.
+	UpdatedVersion func() string
+	// OnUpdatedNotice handles a click on the "Updated to" notice.
+	OnUpdatedNotice func()
+	Prefs           fyne.Preferences // may be nil
+	Now             func() time.Time // nil means time.Now
 	// OnLayout is called after the content changes height, so the window
 	// can be resized to Height.
 	OnLayout func()
@@ -244,6 +249,9 @@ func (p *Popover) signature() string {
 	}
 	if p.opts.UpdateReady != nil {
 		fmt.Fprintf(h, "%v|", p.opts.UpdateReady())
+	}
+	if p.opts.UpdatedVersion != nil {
+		fmt.Fprintf(h, "updated:%s|", p.opts.UpdatedVersion())
 	}
 	for i, c := range p.calendars() {
 		fmt.Fprintf(h, "%s|%v|", c.Name, p.opts.Source.CalendarMuted(i))
@@ -506,6 +514,15 @@ func (p *Popover) build_status() fyne.CanvasObject {
 		t := w.NewStyledText(msg, theme.TextCaption, theme.ColorAlert)
 		t.Ellipsis = true
 		items = append(items, t)
+	}
+	if p.opts.UpdatedVersion != nil {
+		if v := p.opts.UpdatedVersion(); v != "" {
+			items = append(items, w.NewButton("Updated to "+v+". See what's new", w.ButtonLink, func() {
+				if p.opts.OnUpdatedNotice != nil {
+					p.opts.OnUpdatedNotice()
+				}
+			}))
+		}
 	}
 	if p.opts.UpdateVersion != nil {
 		if v := p.opts.UpdateVersion(); v != "" {

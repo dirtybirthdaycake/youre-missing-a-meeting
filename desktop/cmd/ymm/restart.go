@@ -23,6 +23,8 @@ func engine_settings_changed(old, next config.Settings) bool {
 	next.ReopenIfClosed = false
 	old.AutoDownloadUpdates = false
 	next.AutoDownloadUpdates = false
+	old.AutoInstallUpdates = false
+	next.AutoInstallUpdates = false
 	return !reflect.DeepEqual(old, next)
 }
 
