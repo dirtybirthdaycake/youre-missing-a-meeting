@@ -3,6 +3,7 @@ package popover
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,15 +45,15 @@ func build_agenda(all []calendar.Meeting, now time.Time) agenda {
 		a.later = append(a.later, m)
 	}
 	// All-day events first, then by start time (input is already sorted).
-	var all_day, timed []calendar.Meeting
-	for _, m := range a.later {
-		if m.IsAllDay {
-			all_day = append(all_day, m)
-		} else {
-			timed = append(timed, m)
+	slices.SortStableFunc(a.later, func(x, y calendar.Meeting) int {
+		if x.IsAllDay == y.IsAllDay {
+			return 0
 		}
-	}
-	a.later = append(all_day, timed...)
+		if x.IsAllDay {
+			return -1
+		}
+		return 1
+	})
 	return a
 }
 

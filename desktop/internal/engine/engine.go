@@ -17,6 +17,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/coalesce"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
 )
@@ -103,8 +104,8 @@ type Engine struct {
 	snooze_save_mu sync.Mutex // orders snooze file writes
 	// pause_saves and snooze_saves write the files for PauseUntil and
 	// Snooze, which the UI goroutine calls, in the background.
-	pause_saves     background_save
-	snooze_saves    background_save
+	pause_saves     coalesce.Runner
+	snooze_saves    coalesce.Runner
 	snoozeMu        sync.Mutex
 	snoozed         map[string]time.Time // Meeting.Key() → remind again at
 	snooze_file     string               // path for persistent snooze state; "" = no persistence
@@ -316,15 +317,15 @@ func (e *Engine) Snooze(key string, d time.Duration) {
 	e.snoozeMu.Lock()
 	e.snoozed[key] = time.Now().Add(d)
 	e.snoozeMu.Unlock()
-	e.snooze_saves.request(e.save_snooze)
+	e.snooze_saves.Request(e.save_snooze)
 	e.poke()
 }
 
 // wait_for_saves returns once the pause and snooze writes that PauseUntil
 // and Snooze started have reached the disk.
 func (e *Engine) wait_for_saves() {
-	e.pause_saves.wait()
-	e.snooze_saves.wait()
+	e.pause_saves.Wait()
+	e.snooze_saves.Wait()
 }
 
 func (e *Engine) poke() {

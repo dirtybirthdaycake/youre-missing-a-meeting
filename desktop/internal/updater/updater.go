@@ -95,13 +95,18 @@ func fetch_release(ctx context.Context, api_url string) (Release, error) {
 // whole would otherwise hold whatever the server sends for 15 seconds.
 const max_release_bytes = 4 << 20
 
+// Tag spells a version as a release tag: "1.2.3" and "v1.2.3" are both
+// "v1.2.3".
+func Tag(version string) string {
+	return "v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
+}
+
 // IsNewer reports whether latest is a strictly newer semantic version than
 // current. current is the version ldflags variable (e.g. "1.2.3" or "dev");
 // anything that is not a valid version never triggers an update. Pre-release
 // ordering applies, so a final release is offered to its release candidates.
 func IsNewer(latest, current string) bool {
-	latest_v := "v" + strings.TrimPrefix(strings.TrimSpace(latest), "v")
-	current_v := "v" + strings.TrimPrefix(strings.TrimSpace(current), "v")
+	latest_v, current_v := Tag(latest), Tag(current)
 	if !semver.IsValid(latest_v) || !semver.IsValid(current_v) {
 		return false
 	}

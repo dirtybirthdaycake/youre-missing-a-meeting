@@ -631,13 +631,13 @@ func (l *actions_layout) chips_width() float32 {
 }
 
 func (l *actions_layout) MinSize([]fyne.CanvasObject) fyne.Size {
-	w := l.chips_width()
-	h := float32(theme.HeightChip)
+	width := l.chips_width()
+	height := float32(theme.HeightChip)
 	if l.join != nil {
-		w += l.join.MinSize().Width + actions_gap
-		h = l.join.MinSize().Height
+		width += l.join.MinSize().Width + actions_gap
+		height = l.join.MinSize().Height
 	}
-	return fyne.NewSize(w, h)
+	return fyne.NewSize(width, height)
 }
 
 func (l *actions_layout) Layout(_ []fyne.CanvasObject, size fyne.Size) {

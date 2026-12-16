@@ -263,9 +263,9 @@ func restrict_to_owner(u fyne.URI) error {
 	return nil
 }
 
-// export_to writes the complete settings to w as a .env file.
-func (s *state) export_to(w io.Writer) error {
-	if err := config.SaveSettingsToWriter(config.NewEnvFile(), s.snapshot(), w); err != nil {
+// export_to writes the complete settings to out as a .env file.
+func (s *state) export_to(out io.Writer) error {
+	if err := config.SaveSettingsToWriter(config.NewEnvFile(), s.snapshot(), out); err != nil {
 		return fmt.Errorf("couldn't write the file: %w", err)
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/coalesce"
 )
 
 // prefs_writer stores a boolean preference off the UI goroutine. Fyne
@@ -17,45 +18,27 @@ type prefs_writer struct {
 	prefs fyne.Preferences
 	key   string
 
-	mu      sync.Mutex
-	pending *bool
-	idle    chan struct{} // closed when the writer goroutine ends; nil when idle
+	mu     sync.Mutex
+	latest bool // the value to store; guarded by mu
+	writes coalesce.Runner
 }
 
 // set stores v under the writer's key in the background.
 func (pw *prefs_writer) set(v bool) {
 	pw.mu.Lock()
-	defer pw.mu.Unlock()
-	pw.pending = &v
-	if pw.idle != nil {
-		return // the running writer picks it up
-	}
-	pw.idle = make(chan struct{})
-	go pw.run(pw.idle)
+	pw.latest = v
+	pw.mu.Unlock()
+	pw.writes.Request(pw.store)
 }
 
-func (pw *prefs_writer) run(idle chan struct{}) {
-	for {
-		pw.mu.Lock()
-		next := pw.pending
-		pw.pending = nil
-		if next == nil {
-			pw.idle = nil
-			close(idle)
-			pw.mu.Unlock()
-			return
-		}
-		pw.mu.Unlock()
-		pw.prefs.SetBool(pw.key, *next)
-	}
+// store writes the latest value. A value set while it runs is written by
+// the run the Runner adds for it.
+func (pw *prefs_writer) store() {
+	pw.mu.Lock()
+	v := pw.latest
+	pw.mu.Unlock()
+	pw.prefs.SetBool(pw.key, v)
 }
 
 // wait returns once every value set so far has been stored.
-func (pw *prefs_writer) wait() {
-	pw.mu.Lock()
-	idle := pw.idle
-	pw.mu.Unlock()
-	if idle != nil {
-		<-idle
-	}
-}
+func (pw *prefs_writer) wait() { pw.writes.Wait() }
