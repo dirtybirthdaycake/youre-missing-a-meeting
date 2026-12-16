@@ -44,5 +44,9 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if err = os.Rename(name, path); err != nil {
 		return fmt.Errorf("rename: %w", err)
 	}
+	// The rename is a change to the directory; until the directory itself
+	// reaches the disk, a power cut can bring back the old entry (or, on a
+	// first write, no entry at all) even though the new data was synced.
+	sync_dir(filepath.Dir(path))
 	return nil
 }
