@@ -305,5 +305,9 @@ func TestShowConfirm_Default(t *testing.T) {
 	a := new_themed_app()
 	defer a.Quit()
 	win := a.NewWindow("t")
+	win.Resize(fyne.NewSize(400, 300))
 	show_confirm("Install update", "body", func(bool) {}, win)
+	if win.Canvas().Overlays().Top() == nil {
+		t.Error("show_confirm put no dialog on the window")
+	}
 }

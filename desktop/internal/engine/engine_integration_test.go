@@ -42,15 +42,9 @@ func TestStartStop(t *testing.T) {
 		},
 	}
 
-	var notified bool
-	notify_fn := func(title, body string) { notified = true }
-
-	e := New(settings, s, notify_fn, "")
+	e := New(settings, s, nil, "")
 	e.Start()
-
-	// Give the engine time to do one tick.
-	time.Sleep(200 * time.Millisecond)
-
+	wait_for_fetch(t, e)
 	e.Stop()
 
 	// Verify the engine reached OK status after fetching.
@@ -58,7 +52,17 @@ func TestStartStop(t *testing.T) {
 	if status != StatusOK {
 		t.Errorf("expected StatusOK after fetch, got %v (err=%v)", status, err)
 	}
-	_ = notified // may or may not fire depending on timing
+}
+
+// wait_for_fetch returns once a fetch round that started after the call has
+// finished. A fixed sleep instead fails on a slow or busy CI runner.
+func wait_for_fetch(t *testing.T, e *Engine) {
+	t.Helper()
+	select {
+	case <-e.Refresh():
+	case <-time.After(10 * time.Second):
+		t.Fatal("no fetch round finished")
+	}
 }
 
 func TestStartStop_FetchFail(t *testing.T) {
@@ -73,7 +77,7 @@ func TestStartStop_FetchFail(t *testing.T) {
 
 	e := New(settings, s, nil, "")
 	e.Start()
-	time.Sleep(200 * time.Millisecond)
+	wait_for_fetch(t, e)
 	e.Stop()
 
 	status, err := e.Status()

@@ -30,7 +30,7 @@ func TestStartStop_ParseFail(t *testing.T) {
 
 	e := New(settings, s, nil, "")
 	e.Start()
-	time.Sleep(200 * time.Millisecond)
+	wait_for_fetch(t, e)
 	e.Stop()
 
 	status, _ := e.Status()
@@ -41,7 +41,7 @@ func TestStartStop_ParseFail(t *testing.T) {
 
 func TestSaveSnooze_CorruptDir(t *testing.T) {
 	dir := t.TempDir()
-	// Use a file as the "snooze file path directory" — so WriteFile will fail.
+	// The snooze file's folder does not exist, so the write fails.
 	blocker := filepath.Join(dir, "blocker")
 	if err := os.MkdirAll(blocker, 0o700); err != nil {
 		t.Fatal(err)
@@ -49,9 +49,18 @@ func TestSaveSnooze_CorruptDir(t *testing.T) {
 	snooze_file := filepath.Join(blocker, "sub", "snooze.json") // sub dir doesn't exist
 
 	e := New(test_settings(), test_state(t), nil, snooze_file)
-	// Should not panic — just log.
+	// A failed write is logged; the snooze still holds for this run.
 	e.Snooze("uid1", 5*time.Minute)
 	e.wait_for_saves()
+	e.snoozeMu.Lock()
+	_, held := e.snoozed["uid1"]
+	e.snoozeMu.Unlock()
+	if !held {
+		t.Error("snooze was dropped when its file could not be written")
+	}
+	if _, err := os.Stat(snooze_file); !os.IsNotExist(err) {
+		t.Errorf("snooze file should not exist: %v", err)
+	}
 }
 
 func TestLoadSnooze_CorruptJSON(t *testing.T) {

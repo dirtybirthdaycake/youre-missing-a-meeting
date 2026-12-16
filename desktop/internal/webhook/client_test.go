@@ -2,11 +2,14 @@ package webhook
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
@@ -105,17 +108,29 @@ func TestHTTPError_Message(t *testing.T) {
 	}
 }
 
+// A send whose context is already cancelled fails with that cause at once,
+// without reaching the server or waiting out retries.
 func TestSend_ContextCancelled(t *testing.T) {
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
+	cancel()
 
 	wh := config.WebhookConfig{URL: srv.URL, Format: "json"}
-	// Should either succeed on the first attempt or fail with context error.
-	// Either way, it must not panic.
-	_ = Send(ctx, wh, []byte(`{}`))
+	start := time.Now()
+	err := Send(ctx, wh, []byte(`{}`))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Errorf("server saw %d requests, want 0", n)
+	}
+	if d := time.Since(start); d > initRetryDelay {
+		t.Errorf("Send took %v; a cancelled send must not wait to retry", d)
+	}
 }
