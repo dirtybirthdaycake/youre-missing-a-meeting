@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 )
@@ -171,5 +172,17 @@ func TestPauseText(t *testing.T) {
 func TestSnoozeText(t *testing.T) {
 	if got := snooze_text(5); got != "Snoozed. You'll be reminded again in 5 minutes." {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestClock_FollowsTimeFormat(t *testing.T) {
+	t.Cleanup(func() { clockfmt.Set24h(true) })
+	clockfmt.Set24h(false)
+	if got := pause_text(at(14, 25), false, base); got != "Alerts paused until 2:25 PM" {
+		t.Errorf("12-hour: %q", got)
+	}
+	clockfmt.Set24h(true)
+	if got := pause_text(at(14, 25), false, base); got != "Alerts paused until 14:25" {
+		t.Errorf("24-hour: %q", got)
 	}
 }

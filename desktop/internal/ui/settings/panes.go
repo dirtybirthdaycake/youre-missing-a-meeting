@@ -23,6 +23,33 @@ import (
 // system_zone_label is the first time zone option; it maps to "".
 const system_zone_label = "System default"
 
+// time_format_labels are the Time format choices, in the order shown.
+var time_format_labels = []string{"System default", "12-hour (3:04 PM)", "24-hour (15:04)"}
+
+// time_format_label is the choice shown for a TimeFormat setting.
+func time_format_label(f config.TimeFormat) string {
+	switch f {
+	case config.TimeFormat12h:
+		return time_format_labels[1]
+	case config.TimeFormat24h:
+		return time_format_labels[2]
+	default:
+		return time_format_labels[0]
+	}
+}
+
+// time_format_from_label is the TimeFormat setting for a choice.
+func time_format_from_label(label string) config.TimeFormat {
+	switch label {
+	case time_format_labels[1]:
+		return config.TimeFormat12h
+	case time_format_labels[2]:
+		return config.TimeFormat24h
+	default:
+		return config.TimeFormatSystem
+	}
+}
+
 // common_zones are offered in the time zone list. Any IANA name can also be
 // typed in.
 var common_zones = []string{
@@ -153,6 +180,15 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 	}
 	zone := w.NewListRow("Time zone", "Used to read floating times", sized(w.NewThemed(tz, quiet_theme{fyne.CurrentApp().Settings().Theme()}), 170))
 
+	time_format := widget.NewSelect(time_format_labels, nil)
+	time_format.SetSelected(time_format_label(s.cfg.TimeFormat))
+	time_format.OnChanged = func(v string) {
+		s.cfg.TimeFormat = time_format_from_label(v)
+		s.changed()
+	}
+	clock := w.NewListRow("Time format", "For the tray, notifications and webhooks",
+		sized(w.NewThemed(time_format, quiet_theme{fyne.CurrentApp().Settings().Theme()}), 170))
+
 	interval_error := w.NewCaption(theme.ColorAlert)
 	interval := w.NewListRow("Check every", "How often reminders are evaluated",
 		sized(mono(number_entry(s.cfg.CheckIntervalSeconds, "s", func(n int, ok bool) {
@@ -174,7 +210,7 @@ func (s *state) build_general_pane() fyne.CanvasObject {
 		parts = append(parts, bar)
 	}
 	parts = append(parts,
-		w.NewListGroup(login, reopen, zone, interval),
+		w.NewListGroup(login, reopen, zone, clock, interval),
 		tz_error, interval_error,
 		w.NewListGroup(file),
 	)

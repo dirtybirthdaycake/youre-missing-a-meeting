@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
@@ -150,7 +151,7 @@ func build_message(p Payload) string {
 	}
 	msg := fmt.Sprintf("%s: **%s**", p.Reminder.Title(p.Now), m.Summary)
 	if !m.Start.IsZero() {
-		msg += fmt.Sprintf(" at %s", m.Start.Format("3:04 PM"))
+		msg += fmt.Sprintf(" at %s", clockfmt.Clock(m.Start))
 	}
 	if note := p.Reminder.OverlapNote(); note != "" {
 		msg += "\n" + note
@@ -169,7 +170,7 @@ func build_group_message(p Payload) string {
 	a := p.alert()
 	msg := a.Title(p.Now)
 	if start := p.Group[0].Meeting.Start; !start.IsZero() {
-		msg += fmt.Sprintf(" at %s", start.Format("3:04 PM"))
+		msg += fmt.Sprintf(" at %s", clockfmt.Clock(start))
 	}
 	for _, r := range p.Group {
 		line := fmt.Sprintf("\n• **%s**", r.Meeting.Summary)

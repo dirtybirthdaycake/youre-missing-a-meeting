@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 )
@@ -96,9 +97,9 @@ func imminent(m calendar.Meeting, cals []config.CalendarConfig, now time.Time) b
 	return m.Start.Sub(now) <= time.Duration(window)*time.Minute
 }
 
-// clock formats a time of day the way the mockup does (24-hour).
+// clock formats a time of day in the chosen 12-hour or 24-hour form.
 func clock(t time.Time) string {
-	return t.Format("15:04")
+	return clockfmt.Clock(t)
 }
 
 func calendar_name(cals []config.CalendarConfig, idx int) string {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 )
 
 // ChangeKind is what happened to a meeting between two fetches.
@@ -288,17 +290,17 @@ func (c Change) Text(now time.Time) string {
 		if c.IsFreeBusy {
 			label = "Cancelled or moved"
 		}
-		s = fmt.Sprintf("%s: %s %s at %s", label, c.Summary, day_word(c.Start, now), c.Start.Format("3:04 PM"))
+		s = fmt.Sprintf("%s: %s %s at %s", label, c.Summary, day_word(c.Start, now), clockfmt.Clock(c.Start))
 	case ChangeMoved:
 		s = "Moved: " + c.Summary + " " + moved_text(c, now)
 	case ChangeRenamed:
-		s = fmt.Sprintf("Renamed: %s → %s %s at %s", c.PrevSummary, c.Summary, day_word(c.Start, now), c.Start.Format("3:04 PM"))
+		s = fmt.Sprintf("Renamed: %s → %s %s at %s", c.PrevSummary, c.Summary, day_word(c.Start, now), clockfmt.Clock(c.Start))
 	case ChangeLocationChanged:
 		where := c.Location
 		if where == "" {
 			where = "no location"
 		}
-		s = fmt.Sprintf("Location changed: %s %s at %s is now %s", c.Summary, day_word(c.Start, now), c.Start.Format("3:04 PM"), where)
+		s = fmt.Sprintf("Location changed: %s %s at %s is now %s", c.Summary, day_word(c.Start, now), clockfmt.Clock(c.Start), where)
 	default:
 		s = string(c.Kind) + ": " + c.Summary
 	}
@@ -311,8 +313,8 @@ func (c Change) Text(now time.Time) string {
 // moved_text shows only the start times when the length is unchanged.
 func moved_text(c Change, now time.Time) string {
 	same_length := c.End.Sub(c.Start) == c.PrevEnd.Sub(c.PrevStart)
-	from := c.PrevStart.Format("3:04 PM")
-	to := c.Start.Format("3:04 PM")
+	from := clockfmt.Clock(c.PrevStart)
+	to := clockfmt.Clock(c.Start)
 	if !same_length {
 		from = clock_range(c.PrevStart, c.PrevEnd)
 		to = clock_range(c.Start, c.End)
@@ -324,7 +326,7 @@ func moved_text(c Change, now time.Time) string {
 }
 
 func clock_range(start, end time.Time) string {
-	return start.Format("3:04 PM") + "–" + end.Format("3:04 PM")
+	return clockfmt.Range(start, end)
 }
 
 // day_word is "today", "tomorrow" or a short date, relative to now.

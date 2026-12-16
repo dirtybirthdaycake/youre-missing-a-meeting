@@ -140,6 +140,7 @@ Do not want to install anything at all? Deploy the [Cloudflare Worker](hosted/cl
 | **Pause alerts** | Silence desktop and webhook alerts for 30 minutes, 1 hour, the rest of today, or until resumed. The pause survives a restart. |
 | **Full recurrence support** | RRULE, EXDATE, moved and cancelled single occurrences, Windows time zone names, floating and all-day events. |
 | **Time zone override** | Display and interpret times in any IANA zone, or follow the system. |
+| **12h or 24h times** | Show 3:04 PM or 15:04 everywhere, or follow the system's region settings. |
 
 ### Set it and forget it
 
@@ -312,6 +313,10 @@ OUTLOOK_ALERTS_WEBHOOK_FORMAT=slack
 # travelling, floating and all-day events stay in the old zone until the app
 # restarts. Changing this setting can raise "Moved" alerts for them.
 OUTLOOK_ALERTS_TIMEZONE=America/New_York
+
+# Show times as 12h ("3:04 PM") or 24h ("15:04") in the tray, notifications,
+# webhook messages and change alerts. Leave unset to follow the system.
+#OUTLOOK_ALERTS_TIME_FORMAT=24h
 
 # How long after its scheduled time a missed reminder is still delivered
 # (e.g. after the laptop wakes from sleep). Default 10.

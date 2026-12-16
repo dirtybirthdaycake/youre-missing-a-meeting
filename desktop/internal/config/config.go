@@ -14,6 +14,19 @@ const (
 	FormatApprise WebhookFormat = "apprise"
 )
 
+// TimeFormat says how times of day are shown: in the popover, notifications,
+// webhook messages and change alerts.
+type TimeFormat string
+
+const (
+	// TimeFormatSystem follows the operating system's regional settings.
+	TimeFormatSystem TimeFormat = ""
+	// TimeFormat12h shows "3:04 PM".
+	TimeFormat12h TimeFormat = "12h"
+	// TimeFormat24h shows "15:04".
+	TimeFormat24h TimeFormat = "24h"
+)
+
 // CalendarConfig holds settings for one calendar subscription.
 type CalendarConfig struct {
 	URL             string
@@ -67,11 +80,13 @@ const MaxCheckIntervalSeconds = 3600
 // Settings holds what the engine needs. It comes from the .env file and
 // OUTLOOK_ALERTS_* variables.
 type Settings struct {
-	Calendars            []CalendarConfig
-	Webhooks             []WebhookConfig
-	Timezone             string // IANA name; "" means system default
-	CheckIntervalSeconds int    // how often the engine polls; default 60
-	LateWindowMinutes    int    // fire a missed reminder if within this window; default 10
+	Calendars []CalendarConfig
+	Webhooks  []WebhookConfig
+	Timezone  string // IANA name; "" means system default
+	// TimeFormat picks 12-hour or 24-hour times; "" follows the system.
+	TimeFormat           TimeFormat
+	CheckIntervalSeconds int // how often the engine polls; default 60
+	LateWindowMinutes    int // fire a missed reminder if within this window; default 10
 	DesktopNotifications bool
 	StartAtLogin         bool
 	DailyAgendaEnabled   bool

@@ -64,6 +64,11 @@ func Validate(s Settings) []error {
 			add("daily agenda time %q must be HH:MM in 24-hour form, e.g. 08:00", s.DailyAgendaTime)
 		}
 	}
+	switch s.TimeFormat {
+	case TimeFormatSystem, TimeFormat12h, TimeFormat24h:
+	default:
+		add("time format %q must be 12h, 24h or empty to follow the system", string(s.TimeFormat))
+	}
 	if s.Timezone != "" {
 		if _, err := time.LoadLocation(s.Timezone); err != nil {
 			add("timezone %q is not a known IANA zone name (e.g. America/New_York)", s.Timezone)

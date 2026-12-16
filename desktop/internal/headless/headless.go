@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/singleinstance"
@@ -103,6 +104,7 @@ func Run(ctx context.Context, opts Options) error {
 		return fmt.Errorf("invalid settings: %w", err)
 	}
 	log_insecure_credentials(cfg)
+	clockfmt.Apply(cfg.TimeFormat)
 	// Webhooks are the only way out; the desktop channel has nobody to show.
 	cfg.DesktopNotifications = false
 
