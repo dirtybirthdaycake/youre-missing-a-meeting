@@ -27,9 +27,9 @@ type Writer struct {
 }
 
 // Open opens (or creates) the log file at path, rotating it once a write
-// would take it past max bytes.
-func Open(path string, max int64) (*Writer, error) {
-	w := &Writer{path: path, max: max, rename: os.Rename}
+// would take it past max_bytes.
+func Open(path string, max_bytes int64) (*Writer, error) {
+	w := &Writer{path: path, max: max_bytes, rename: os.Rename}
 	if err := w.open(os.O_APPEND); err != nil {
 		return nil, err
 	}

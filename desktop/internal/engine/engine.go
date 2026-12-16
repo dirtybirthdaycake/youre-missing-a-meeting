@@ -1008,7 +1008,7 @@ func (e *Engine) SetCalendarMuted(cal_idx int, muted bool) {
 func (e *Engine) CalendarMuted(cal_idx int) bool { return e.is_muted(cal_idx) }
 
 // webhook_applies_to_calendar returns true when the webhook should fire for
-// calendar calIdx (0-indexed). An empty Calendars list means "all".
+// calendar cal_idx (0-indexed). An empty Calendars list means "all".
 func webhook_applies_to_calendar(wh config.WebhookConfig, cal_idx int) bool {
 	if len(wh.Calendars) == 0 {
 		return true

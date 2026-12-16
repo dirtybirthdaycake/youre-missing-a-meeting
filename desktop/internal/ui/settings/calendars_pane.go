@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -202,7 +203,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 	cal := &s.cfg.Calendars[i]
 	values := append([]int(nil), preset_reminders...)
 	for _, m := range cal.ReminderMinutes {
-		if !contains(values, m) {
+		if !slices.Contains(values, m) {
 			values = append(values, m)
 		}
 	}
@@ -211,7 +212,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 	flow := w.NewFlow(6, 270)
 	for _, m := range values {
 		var chip *w.Chip
-		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), contains(cal.ReminderMinutes, m), func(on bool) {
+		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), slices.Contains(cal.ReminderMinutes, m), func(on bool) {
 			if on {
 				cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			} else if len(cal.ReminderMinutes) > 1 {
@@ -225,7 +226,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 		flow.Add(chip)
 	}
 	flow.Add(w.NewChipEntry("+ min", config.MaxReminderMinutes, func(m int) {
-		if !contains(cal.ReminderMinutes, m) {
+		if !slices.Contains(cal.ReminderMinutes, m) {
 			cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			s.cal_changed(i)
 		}
@@ -251,7 +252,7 @@ func (s *state) remove_calendar(i int) {
 	)
 	kept := make([]config.WebhookConfig, 0, len(s.cfg.Webhooks))
 	for _, hook := range s.cfg.Webhooks {
-		had := contains(hook.Calendars, num)
+		had := slices.Contains(hook.Calendars, num)
 		scoped := len(hook.Calendars) > 0
 		next := hook
 		next.Calendars = reindex_after_delete(hook.Calendars, num)
@@ -316,7 +317,7 @@ func restore_calendar_refs(current []config.WebhookConfig, num int, was_dropped,
 		hook := current[next]
 		next++
 		hook.Calendars = reindex_after_insert(hook.Calendars, num)
-		if had_cal[k] && len(hook.Calendars) > 0 && !contains(hook.Calendars, num) {
+		if had_cal[k] && len(hook.Calendars) > 0 && !slices.Contains(hook.Calendars, num) {
 			hook.Calendars = append(hook.Calendars, num)
 			sort.Ints(hook.Calendars)
 		}
@@ -425,15 +426,6 @@ func test_result(meetings []calendar.Meeting, err error, now time.Time) (string,
 		}
 	}
 	return msg, theme.ColorOk
-}
-
-func contains(list []int, v int) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func without(list []int, v int) []int {

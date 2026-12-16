@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,7 +146,7 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 		if name == "" {
 			name = fmt.Sprintf("Calendar %d", idx)
 		}
-		scope.Add(w.NewToggleChip(name, contains(wh.Calendars, idx), func(on bool) {
+		scope.Add(w.NewToggleChip(name, slices.Contains(wh.Calendars, idx), func(on bool) {
 			if on {
 				wh.Calendars = append(wh.Calendars, idx)
 			} else {

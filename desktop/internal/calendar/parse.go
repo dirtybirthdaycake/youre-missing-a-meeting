@@ -40,7 +40,7 @@ type raw_event struct {
 }
 
 // Parse converts raw .ics bytes into a list of Meetings in the system zone.
-// calendarIdx is passed through to each Meeting.
+// calendar_idx is passed through to each Meeting.
 func Parse(data []byte, calendar_idx int) ([]Meeting, error) {
 	return ParseIn(data, calendar_idx, time.Local)
 }

@@ -102,7 +102,7 @@ func validate_webhook(label string, w WebhookConfig, n_calendars int) []error {
 		errs = append(errs, fmt.Errorf("%s: URL is required", label))
 	} else if w.Format == FormatApprise {
 		if err := validate_apprise_url(w.URL); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %v", label, err))
+			errs = append(errs, fmt.Errorf("%s: %w", label, err))
 		}
 	} else {
 		u, err := url.ParseRequestURI(w.URL)

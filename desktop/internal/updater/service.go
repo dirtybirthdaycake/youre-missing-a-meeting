@@ -440,7 +440,7 @@ func (s *Service) Run(ctx context.Context, initial_delay, interval time.Duration
 		if enabled() && s.due(interval) {
 			s.Check(ctx)
 		}
-		wait = minimum(interval, time.Hour)
+		wait = min(interval, time.Hour)
 	}
 }
 
@@ -455,13 +455,6 @@ func (s *Service) due(interval time.Duration) bool {
 		return false
 	}
 	return s.snap.CheckedAt.IsZero() || s.opts.Now().Sub(s.snap.CheckedAt) >= interval
-}
-
-func minimum(a, b time.Duration) time.Duration {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // friendly turns the package's errors into short sentences.

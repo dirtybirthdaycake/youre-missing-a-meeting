@@ -431,7 +431,7 @@ func (p *Popover) build_hero(a agenda, all []calendar.Meeting, cals []config.Cal
 	}
 	key := m.Key()
 	chip_for := func(mins int) *w.Chip {
-		c := w.NewChip(itoa(mins)+"m", nil)
+		c := w.NewChip(strconv.Itoa(mins)+"m", nil)
 		c.Selected = p.snooze_mins == mins && p.toast != ""
 		c.OnTapped = func() {
 			p.opts.Source.Snooze(key, time.Duration(mins)*time.Minute)
@@ -470,7 +470,7 @@ func (p *Popover) build_later(later []calendar.Meeting, cals []config.CalendarCo
 		list.Add(p.agenda_row(m, cals))
 	}
 	toggle := w.NewSectionToggle("Later today", p.later_open, nil)
-	toggle.SetCount(itoa(len(later)))
+	toggle.SetCount(strconv.Itoa(len(later)))
 	inset_list := w.Inset(list, 0, 8, 4, 8)
 	if !p.later_open {
 		inset_list.Hide()
@@ -608,10 +608,6 @@ func (p *Popover) apply_pause(c pause_choice) {
 	default:
 		p.opts.Source.PauseUntil(engine.PausedIndefinitely)
 	}
-}
-
-func itoa(n int) string {
-	return strconv.Itoa(n)
 }
 
 // ---- actions row ---------------------------------------------------------

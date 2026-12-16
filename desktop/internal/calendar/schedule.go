@@ -106,12 +106,12 @@ func MinutesUntil(start, now time.Time) int {
 //   - On a free/busy calendar with FirstOfBackToBack set, a block that starts
 //     exactly when another one ends is not reminded.
 //
-// alreadySent is called with Meeting.Key(), not the bare UID.
+// already_sent is called with Meeting.Key(), not the bare UID.
 func PendingReminders(
 	meetings []Meeting,
 	now time.Time,
 	settings config.Settings,
-	already_sent func(key string, minutesBefore int) bool,
+	already_sent func(key string, minutes_before int) bool,
 ) []Reminder {
 	late_window := time.Duration(settings.LateWindowMinutes) * time.Minute
 	if late_window < min_late_window {

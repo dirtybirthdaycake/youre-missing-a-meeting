@@ -1,7 +1,6 @@
 package updater
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -71,7 +70,7 @@ func TestLatestRelease_OK(t *testing.T) {
 	releases_api = srv.URL
 	defer func() { releases_api = orig }()
 
-	got, err := LatestRelease(context.Background())
+	got, err := LatestRelease(t.Context())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -86,7 +85,7 @@ func TestLatestRelease_NonOKStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := fetch_release(context.Background(), srv.URL)
+	_, err := fetch_release(t.Context(), srv.URL)
 	if err == nil {
 		t.Error("expected error for 404 response")
 	}
@@ -98,14 +97,14 @@ func TestLatestRelease_InvalidJSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := fetch_release(context.Background(), srv.URL)
+	_, err := fetch_release(t.Context(), srv.URL)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
 	}
 }
 
 func TestLatestRelease_NetworkError(t *testing.T) {
-	_, err := fetch_release(context.Background(), "http://127.0.0.1:1")
+	_, err := fetch_release(t.Context(), "http://127.0.0.1:1")
 	if err == nil {
 		t.Error("expected error for unreachable server")
 	}
@@ -146,9 +145,6 @@ func TestLatestRelease(t *testing.T) {
 	if err != nil || rel.Tag != "v2.0.0" || rel.URL == "" || len(rel.Assets) != 1 || rel.Assets[0].Size != 3 {
 		t.Errorf("LatestRelease = %+v, %v", rel, err)
 	}
-	if minimum(2, 1) != 1 || minimum(1, 2) != 1 {
-		t.Error("minimum")
-	}
 }
 
 // An answer past max_release_bytes is refused rather than read whole.
@@ -164,14 +160,14 @@ func TestFetchRelease_RefusesAHugeAnswer(t *testing.T) {
 		_, _ = io.WriteString(w, `"}`)
 	}))
 	defer srv.Close()
-	if _, err := fetch_release(context.Background(), srv.URL); err == nil {
+	if _, err := fetch_release(t.Context(), srv.URL); err == nil {
 		t.Fatal("a release answer twice the cap was read")
 	}
 	small := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"tag_name":"v9.9.9"}`)
 	}))
 	defer small.Close()
-	rel, err := fetch_release(context.Background(), small.URL)
+	rel, err := fetch_release(t.Context(), small.URL)
 	if err != nil || rel.Tag != "v9.9.9" {
 		t.Fatalf("a normal answer: %+v, %v", rel, err)
 	}
