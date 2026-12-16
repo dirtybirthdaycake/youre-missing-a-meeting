@@ -16,8 +16,6 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
 )
 
-var format_options = []string{"Slack", "Discord", "ntfy", "Apprise", "JSON"}
-
 func (s *state) build_webhooks_pane() fyne.CanvasObject {
 	add := w.NewButton("+ Add", w.ButtonSecondary, func() {
 		s.cfg.Webhooks = append(s.cfg.Webhooks, config.WebhookConfig{Format: config.FormatJSON})
@@ -115,17 +113,16 @@ func (s *state) webhook_editor(i int) fyne.CanvasObject {
 	}
 	show_url_area()
 
-	// Format is a single choice from four, so chips beat a dropdown: one
+	// Format is a single choice from five, so chips beat a dropdown: one
 	// click instead of two.
 	format_flow := w.NewFlow(6, 290)
 	var format_chips []*w.Chip
-	for _, name := range format_options {
-		name := name
-		chip := w.NewChip(name, nil)
-		chip.Selected = format_display_name(wh.Format) == name
+	for _, opt := range webhook_formats {
+		chip := w.NewChip(opt.label, nil)
+		chip.Selected = wh.Format == opt.format
 		chip.OnTapped = func() {
 			was_apprise := wh.Format == config.FormatApprise
-			wh.Format = display_name_to_format(name)
+			wh.Format = opt.format
 			for _, c := range format_chips {
 				c.SetSelected(c == chip)
 			}

@@ -22,22 +22,27 @@ func reminder_summary(mins []int) string {
 	return int_slice_to_str(sorted) + " min"
 }
 
+// webhook_formats lists every webhook format with its label, in the order
+// the format chips show them.
+var webhook_formats = []struct {
+	format config.WebhookFormat
+	label  string
+}{
+	{config.FormatSlack, "Slack"},
+	{config.FormatDiscord, "Discord"},
+	{config.FormatNtfy, "ntfy"},
+	{config.FormatApprise, "Apprise"},
+	{config.FormatJSON, "JSON"},
+}
+
 // format_display_name returns a human-friendly label for a webhook format.
 func format_display_name(f config.WebhookFormat) string {
-	switch f {
-	case config.FormatJSON:
-		return "JSON"
-	case config.FormatDiscord:
-		return "Discord"
-	case config.FormatSlack:
-		return "Slack"
-	case config.FormatNtfy:
-		return "ntfy"
-	case config.FormatApprise:
-		return "Apprise"
-	default:
-		return string(f)
+	for _, opt := range webhook_formats {
+		if opt.format == f {
+			return opt.label
+		}
 	}
+	return string(f)
 }
 
 // webhook_scope_summary returns a readable string for which calendars a webhook covers.
@@ -54,22 +59,6 @@ func webhook_scope_summary(cal_indices []int, cals []config.CalendarConfig) stri
 		}
 	}
 	return strings.Join(names, ", ")
-}
-
-// display_name_to_format converts a Select display name back to a WebhookFormat.
-func display_name_to_format(name string) config.WebhookFormat {
-	switch name {
-	case "Discord":
-		return config.FormatDiscord
-	case "Slack":
-		return config.FormatSlack
-	case "ntfy":
-		return config.FormatNtfy
-	case "Apprise":
-		return config.FormatApprise
-	default:
-		return config.FormatJSON
-	}
 }
 
 // reindex_after_delete fixes up a webhook's 1-indexed calendar list after

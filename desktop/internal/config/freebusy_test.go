@@ -74,7 +74,7 @@ func TestFreeBusySettings_LoadAndSave(t *testing.T) {
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY") != "" || ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY_INCLUDE_AWAY") != "" {
 		t.Error("default options should not add keys")
 	}
-	again := settings_from_env(ef)
+	again := SettingsFromEnvFile(ef)
 	if again.Calendars[1].FreeBusy != FreeBusyOff || !again.Calendars[1].FirstOfBackToBack || again.Calendars[0].Labels[0] != c1.Labels[0] {
 		t.Errorf("round trip lost free/busy settings: %+v", again.Calendars)
 	}

@@ -37,7 +37,7 @@ func TestLoadState_NullFileIsUsable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.MarkSent("k", time.Now(), 5, time.Now()); err != nil { // would panic on a nil map
+	if err = s.MarkSentBatch([]calendar.Sent{{Key: "k", Start: time.Now(), MinutesBefore: 5}}, time.Now()); err != nil { // would panic on a nil map
 		t.Fatal(err)
 	}
 	if !s.HasSent("k", 5) {

@@ -200,7 +200,7 @@ func LoadSettingsFromReader(r io.Reader) (*EnvFile, Settings, error) {
 	if err != nil {
 		return nil, Settings{}, err
 	}
-	return ef, settings_from_env(ef), nil
+	return ef, SettingsFromEnvFile(ef), nil
 }
 
 // SaveSettingsToWriter writes settings to w using ef for comment preservation.
@@ -225,7 +225,7 @@ func LoadSettings(path string) (*EnvFile, Settings, error) {
 	if err != nil {
 		return nil, Settings{}, err
 	}
-	s := settings_from_env(ef)
+	s := SettingsFromEnvFile(ef)
 	return ef, s, nil
 }
 
@@ -299,7 +299,8 @@ func (k calendar_env_keys) all() []string {
 	}
 }
 
-func settings_from_env(ef *EnvFile) Settings {
+// SettingsFromEnvFile builds Settings from the values in ef.
+func SettingsFromEnvFile(ef *EnvFile) Settings {
 	s := DefaultSettings()
 
 	// First calendar/webhook use the OUTLOOK_ALERTS_ prefix directly.
@@ -669,9 +670,4 @@ func OverlayEnviron(ef *EnvFile, environ []string) {
 		}
 		ef.set(key, value)
 	}
-}
-
-// SettingsFromEnvFile builds Settings from the values in ef.
-func SettingsFromEnvFile(ef *EnvFile) Settings {
-	return settings_from_env(ef)
 }

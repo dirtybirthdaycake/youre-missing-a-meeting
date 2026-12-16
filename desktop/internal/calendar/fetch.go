@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/redirect"
 )
 
@@ -126,16 +127,9 @@ func FetchConditional(ctx context.Context, raw_url string, auth *FetchAuth, prev
 	return body, next, false, nil
 }
 
-// normalize_url converts webcal:// to https://.
+// normalize_url trims u and converts webcal:// to https://.
 func normalize_url(u string) string {
-	u = strings.TrimSpace(u)
-	if len(u) >= 9 && strings.EqualFold(u[:9], "webcal://") {
-		return "https://" + u[9:]
-	}
-	if len(u) >= 10 && strings.EqualFold(u[:10], "webcals://") {
-		return "https://" + u[10:]
-	}
-	return u
+	return config.FeedFetchURL(strings.TrimSpace(u))
 }
 
 // is_html_page returns true when body starts with an HTML doctype or <html tag.

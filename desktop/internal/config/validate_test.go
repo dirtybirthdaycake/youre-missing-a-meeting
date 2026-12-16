@@ -288,3 +288,19 @@ func TestValidate_ReminderMinutesUpperBound(t *testing.T) {
 		t.Errorf("past four weeks: %v, want one error", errs)
 	}
 }
+
+func TestFeedFetchURL(t *testing.T) {
+	cases := map[string]string{
+		"webcal://example.com/a.ics":  "https://example.com/a.ics",
+		"WEBCALS://example.com/a.ics": "https://example.com/a.ics",
+		"https://example.com/a.ics":   "https://example.com/a.ics",
+		"http://example.com/a.ics":    "http://example.com/a.ics",
+		"webcal:/":                    "webcal:/",
+		"":                            "",
+	}
+	for in, want := range cases {
+		if got := FeedFetchURL(in); got != want {
+			t.Errorf("FeedFetchURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

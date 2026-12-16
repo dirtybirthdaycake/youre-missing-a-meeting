@@ -41,11 +41,11 @@ func TestParse_OwnerResponse(t *testing.T) {
 func TestParse_OutlookTentativeIsNotFree(t *testing.T) {
 	got := by_uid(t, "invites_outlook.ics")
 	pending := got["outlook-pending@test"]
-	if pending.ShowAs != ShowAsTentative || pending.Response != ResponseUnknown || pending.IsAccepted() {
+	if pending.ShowAs != ShowAsTentative || pending.Response != ResponseUnknown || pending.accepted(pending.Response) {
 		t.Errorf("pending = %+v, want a tentative meeting not yet accepted", pending)
 	}
 	busy := got["outlook-busy@test"]
-	if busy.ShowAs != ShowAsBusy || !busy.IsAccepted() {
+	if busy.ShowAs != ShowAsBusy || !busy.accepted(busy.Response) {
 		t.Errorf("busy = %+v, want an accepted busy meeting", busy)
 	}
 }

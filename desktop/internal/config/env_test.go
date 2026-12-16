@@ -48,7 +48,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := settings_from_env(ef)
+	s := SettingsFromEnvFile(ef)
 
 	if len(s.Calendars) != 1 {
 		t.Fatalf("want 1 calendar, got %d", len(s.Calendars))
@@ -105,7 +105,7 @@ OUTLOOK_ALERTS_CALENDAR_2_URL=webcal://b.example.com/cal.ics
 OUTLOOK_ALERTS_CALENDAR_2_REMINDER_MINUTES=10
 `
 	ef, _ := parse_env_file(strings.NewReader(src))
-	s := settings_from_env(ef)
+	s := SettingsFromEnvFile(ef)
 	if len(s.Calendars) != 2 {
 		t.Fatalf("want 2 calendars, got %d", len(s.Calendars))
 	}

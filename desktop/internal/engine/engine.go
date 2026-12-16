@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -604,21 +605,6 @@ type parsed_feed struct {
 // relative to now, so even an unchanged feed is expanded again now and then.
 const reparse_after = time.Hour
 
-// fetch_one is fetch_feed for one calendar, keeping its parse in e.parsed.
-// Loop goroutine only.
-func (e *Engine) fetch_one(ctx context.Context, cal config.CalendarConfig, auth *calendar.FetchAuth, idx int) ([]calendar.Meeting, error) {
-	prev, had := e.parsed[idx]
-	meetings, entry, err := e.fetch_feed(ctx, cal, auth, idx, prev, had)
-	if err != nil {
-		return nil, err
-	}
-	if e.parsed == nil {
-		e.parsed = map[int]parsed_feed{}
-	}
-	e.parsed[idx] = entry
-	return meetings, nil
-}
-
 // fetch_feed downloads and parses one calendar. It must not touch engine
 // state that other goroutines write: prev is this calendar's cached parse.
 // The feed is requested conditionally whenever its last body is kept; a 304
@@ -695,11 +681,6 @@ func calendar_label(cal config.CalendarConfig, idx int) string {
 		return cal.Name
 	}
 	return fmt.Sprintf("calendar %d", idx+1)
-}
-
-// dispatch announces one reminder; see dispatch_all.
-func (e *Engine) dispatch(ctx context.Context, r calendar.Reminder) {
-	e.dispatch_all(ctx, []calendar.Reminder{r})
 }
 
 // dispatch_all announces the reminders due in one check. Reminders for
@@ -801,9 +782,11 @@ func (e *Engine) next_snooze_expiry() (time.Time, bool) {
 
 // fire_expired_snoozes re-announces every meeting whose snooze has run out.
 func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.Meeting, now time.Time) {
-	known := make(map[string]bool, len(meetings))
+	by_key := make(map[string]calendar.Meeting, len(meetings))
 	for _, m := range meetings {
-		known[m.Key()] = true
+		if _, dup := by_key[m.Key()]; !dup {
+			by_key[m.Key()] = m
+		}
 	}
 	var expired []string
 	dropped := false
@@ -815,7 +798,7 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 		// A meeting missing from the data, after a restart with the feed
 		// unreachable, may be back at the next check: keep its snooze for
 		// as long as meetings are held (#207).
-		if !known[key] && now.Sub(until) < keep_past {
+		if _, known := by_key[key]; !known && now.Sub(until) < keep_past {
 			continue
 		}
 		expired = append(expired, key)
@@ -833,23 +816,15 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 	}
 	sort.Strings(expired)
 	for _, key := range expired {
-		for _, m := range meetings {
-			if m.Key() != key {
-				continue
-			}
-			if e.is_muted(m.CalendarIdx) {
-				break
-			}
-			// Not worth announcing once the meeting itself is over.
-			if now.Before(m.End) || !now.After(m.Start.Add(time.Minute)) {
-				mins := int(m.Start.Sub(now) / time.Minute)
-				if mins < 0 {
-					mins = 0
-				}
-				r := calendar.Reminder{Meeting: m, MinutesBefore: mins, FireAt: now}
-				e.deliver(ctx, calendar.Alert{Reminders: []calendar.Reminder{r}})
-			}
-			break
+		m, known := by_key[key]
+		if !known || e.is_muted(m.CalendarIdx) {
+			continue
+		}
+		// Not worth announcing once the meeting itself is over.
+		if now.Before(m.End) || !now.After(m.Start.Add(time.Minute)) {
+			mins := max(int(m.Start.Sub(now)/time.Minute), 0)
+			r := calendar.Reminder{Meeting: m, MinutesBefore: mins, FireAt: now}
+			e.deliver(ctx, calendar.Alert{Reminders: []calendar.Reminder{r}})
 		}
 	}
 }
@@ -947,19 +922,20 @@ func (e *Engine) agenda_meetings(ref time.Time) []calendar.Meeting {
 
 // agenda_body builds the notification body for the daily agenda.
 func agenda_body(today []calendar.Meeting) string {
-	body := fmt.Sprintf("%d meeting(s) today", len(today))
-	for i, m := range today {
-		if i >= 5 {
-			body += fmt.Sprintf("\n…and %d more", len(today)-5)
-			break
-		}
+	const listed = 5
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d meeting(s) today", len(today))
+	for _, m := range today[:min(len(today), listed)] {
 		when := m.Start.Format("3:04 PM")
 		if m.IsAllDay {
 			when = "All day"
 		}
-		body += fmt.Sprintf("\n%s — %s", when, m.Summary)
+		fmt.Fprintf(&b, "\n%s — %s", when, m.Summary)
 	}
-	return body
+	if len(today) > listed {
+		fmt.Fprintf(&b, "\n…and %d more", len(today)-listed)
+	}
+	return b.String()
 }
 
 // next_agenda_fire returns the next wall-clock time matching HH:MM (today or tomorrow).

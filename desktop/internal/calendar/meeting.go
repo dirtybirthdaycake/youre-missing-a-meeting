@@ -103,14 +103,9 @@ func (m Meeting) MatchID() string {
 	return m.UID + "|" + m.occurrence
 }
 
-// IsAccepted reports whether the owner has accepted the meeting. A feed that
+// accepted reports whether response means the owner accepted m. A feed that
 // names no response counts as accepted unless Outlook marks the meeting
 // tentative, which is how it publishes an invitation not yet accepted.
-func (m Meeting) IsAccepted() bool {
-	return m.accepted(m.Response)
-}
-
-// accepted applies IsAccepted's rule to the given response.
 func (m Meeting) accepted(response Response) bool {
 	switch response {
 	case ResponseAccepted:

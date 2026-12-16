@@ -58,7 +58,7 @@ func FuzzParseEnvFile(f *testing.F) {
 		if err != nil {
 			return
 		}
-		_ = settings_from_env(ef)
+		_ = SettingsFromEnvFile(ef)
 		var buf bytes.Buffer
 		if err = ef.write_to(&buf); err != nil {
 			t.Fatal(err)

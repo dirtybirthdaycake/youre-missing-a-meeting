@@ -66,7 +66,7 @@ func TestExpandMaster_InvalidRRule(t *testing.T) {
 		start:   time.Now().Add(time.Hour),
 		end:     time.Now().Add(2 * time.Hour),
 	}
-	result := expandMaster(master, time.Now().Add(-time.Hour), time.Now().Add(10*24*time.Hour))
+	result := expand_master_alone(master, time.Now().Add(-time.Hour), time.Now().Add(10*24*time.Hour))
 	if len(result) != 1 {
 		t.Fatalf("expected 1 event for invalid RRULE, got %d", len(result))
 	}

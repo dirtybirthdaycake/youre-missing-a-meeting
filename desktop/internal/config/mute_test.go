@@ -42,7 +42,7 @@ func TestMuted_RoundTrips(t *testing.T) {
 		t.Errorf("calendar 1 MUTED = %q, want false", got)
 	}
 
-	loaded := settings_from_env(ef)
+	loaded := SettingsFromEnvFile(ef)
 	if loaded.Calendars[0].Muted || !loaded.Calendars[1].Muted {
 		t.Errorf("round trip lost mute: %+v", loaded.Calendars)
 	}

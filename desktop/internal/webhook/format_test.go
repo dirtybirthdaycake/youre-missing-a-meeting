@@ -234,7 +234,6 @@ func TestFormat_ChangeOtherFormats(t *testing.T) {
 		{Kind: calendar.ChangeLocationChanged, Summary: "Sync", Location: "Room 4", Count: 1, Start: start, End: start.Add(time.Hour)},
 	}
 	for _, c := range changes {
-		c := c
 		for _, f := range []config.WebhookFormat{config.FormatJSON, config.FormatDiscord, config.FormatNtfy} {
 			data, err := Format(f, Payload{Change: &c, Now: now})
 			if err != nil {

@@ -57,19 +57,6 @@ var http_client = &http.Client{Timeout: 10 * time.Minute}
 // making progress is given up by the stall guard in download.go instead.
 var download_client = &http.Client{}
 
-// LatestTag fetches the latest release tag (e.g. "v1.2.3") from GitHub.
-func LatestTag() (string, error) {
-	return latest_tag_from_url(releases_api)
-}
-
-func latest_tag_from_url(api_url string) (string, error) {
-	rel, err := fetch_release(context.Background(), api_url)
-	if err != nil {
-		return "", err
-	}
-	return rel.Tag, nil
-}
-
 // LatestRelease fetches the latest published release. GitHub leaves drafts
 // and pre-releases out of this endpoint.
 func LatestRelease(ctx context.Context) (Release, error) {

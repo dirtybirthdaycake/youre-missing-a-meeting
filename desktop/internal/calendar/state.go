@@ -65,7 +65,7 @@ func LoadState(dir string) (*State, error) {
 	return s, nil
 }
 
-// HasSent reports whether the reminder for uid at minutesBefore was already sent.
+// HasSent reports whether the reminder for uid at minutes_before was already sent.
 // Callers pass Meeting.Key() so each occurrence of a recurring event is tracked
 // separately.
 func (s *State) HasSent(uid string, minutes_before int) bool {
@@ -82,11 +82,6 @@ type Sent struct {
 	Key           string
 	Start         time.Time
 	MinutesBefore int
-}
-
-// MarkSent records that one reminder was sent at now, and flushes to disk.
-func (s *State) MarkSent(key string, start time.Time, minutes_before int, now time.Time) error {
-	return s.MarkSentBatch([]Sent{{Key: key, Start: start, MinutesBefore: minutes_before}}, now)
 }
 
 // MarkSentBatch records every reminder in sent as sent at now and flushes to

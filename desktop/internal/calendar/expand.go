@@ -100,32 +100,17 @@ func default_window(now time.Time) (from, until time.Time) {
 	return now.Add(-default_lookback), now.Add(default_horizon)
 }
 
-// expand_recurrences takes the raw parsed events (which may include recurring
-// master events and per-occurrence overrides) and returns a flat list of
-// individual occurrences, deduplicated by UID+start-time. It expands within
-// the default window around the current time.
-func expand_recurrences(events []raw_event) []raw_event {
-	from, until := default_window(time.Now())
-	return expand_recurrences_in(events, from, until)
-}
-
-// expand_recurrences_in is expand_recurrences with an explicit window: it emits
-// the occurrences that overlap [from, until], i.e. that end after from and
-// start no later than until. Single events are passed through untouched.
-// A feed past the expansion limits yields nothing; ParseWindow reports it.
-func expand_recurrences_in(events []raw_event, from, until time.Time) []raw_event {
-	out, _ := expand_window(events, from, until)
-	return out
-}
-
-// expand_window is expand_recurrences_in, failing with ErrFeedTooComplex when
-// the feed's series go past the expansion limits.
+// expand_window flattens events (recurring masters, their per-occurrence
+// overrides and single events) into the occurrences that overlap
+// [from, until], i.e. that end after from and start no later than until,
+// deduplicated by UID and start. Single events are passed through untouched.
+// It fails with ErrFeedTooComplex when the feed's series go past the
+// expansion limits.
 func expand_window(events []raw_event, from, until time.Time) ([]raw_event, error) {
 	budget := new_expansion_budget()
 	// Separate masters (they have an RRULE or RDATEs) from overrides (they
 	// have a RECURRENCE-ID).
-	type masterKey struct{ uid string }
-	masters := map[masterKey]raw_event{}
+	masters := map[string]raw_event{}     // keyed by uid
 	overrides := map[string][]raw_event{} // keyed by uid
 	singles := []raw_event{}
 
@@ -136,7 +121,7 @@ func expand_window(events []raw_event, from, until time.Time) ([]raw_event, erro
 			continue
 		}
 		if ev.rrule != "" || len(ev.rdates) > 0 {
-			masters[masterKey{ev.uid}] = ev
+			masters[ev.uid] = ev
 			continue
 		}
 		singles = append(singles, ev)
@@ -180,24 +165,14 @@ func expand_window(events []raw_event, from, until time.Time) ([]raw_event, erro
 	}
 
 	// Also emit overrides whose master we didn't see (edge case).
-	seen := map[string]bool{}
-	for _, ev := range masters {
-		seen[ev.uid] = true
-	}
 	for uid, ovs := range overrides {
-		if !seen[uid] {
+		if _, ok := masters[uid]; !ok {
 			out = append(out, ovs...)
 		}
 	}
 
 	dedup(&out)
 	return out, nil
-}
-
-// expandMaster is expand_master with a budget of its own.
-func expandMaster(master raw_event, from, until time.Time) []raw_event {
-	out, _ := expand_master(master, from, until, new_expansion_budget())
-	return out
 }
 
 // expand_master lists the occurrences of master that start in [from, until],

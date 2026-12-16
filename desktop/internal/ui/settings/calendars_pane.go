@@ -210,7 +210,6 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 
 	flow := w.NewFlow(6, 270)
 	for _, m := range values {
-		m := m
 		var chip *w.Chip
 		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), contains(cal.ReminderMinutes, m), func(on bool) {
 			if on {
@@ -489,7 +488,6 @@ func (s *state) free_busy_section(i int) fyne.CanvasObject {
 	flow := w.NewFlow(6, 270)
 	var chips []*w.Chip
 	for _, m := range free_busy_modes {
-		m := m
 		chip := w.NewChip(m.label, nil)
 		chip.Selected = free_busy_or_auto(cal.FreeBusy) == m.mode
 		chip.OnTapped = func() {

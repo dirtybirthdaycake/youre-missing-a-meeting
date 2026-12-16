@@ -59,7 +59,7 @@ func TestIsNewer_EmptyCurrent(t *testing.T) {
 	}
 }
 
-func TestLatestTag_OK(t *testing.T) {
+func TestLatestRelease_OK(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal(map[string]string{"tag_name": "v1.0.0"})
 		w.Header().Set("Content-Type", "application/json")
@@ -71,41 +71,41 @@ func TestLatestTag_OK(t *testing.T) {
 	releases_api = srv.URL
 	defer func() { releases_api = orig }()
 
-	got, err := LatestTag()
+	got, err := LatestRelease(context.Background())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "v1.0.0" {
-		t.Errorf("want v1.0.0, got %q", got)
+	if got.Tag != "v1.0.0" {
+		t.Errorf("want v1.0.0, got %q", got.Tag)
 	}
 }
 
-func TestLatestTag_NonOKStatus(t *testing.T) {
+func TestLatestRelease_NonOKStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
 
-	_, err := latest_tag_from_url(srv.URL)
+	_, err := fetch_release(context.Background(), srv.URL)
 	if err == nil {
 		t.Error("expected error for 404 response")
 	}
 }
 
-func TestLatestTag_InvalidJSON(t *testing.T) {
+func TestLatestRelease_InvalidJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("not json"))
 	}))
 	defer srv.Close()
 
-	_, err := latest_tag_from_url(srv.URL)
+	_, err := fetch_release(context.Background(), srv.URL)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
 	}
 }
 
-func TestLatestTag_NetworkError(t *testing.T) {
-	_, err := latest_tag_from_url("http://127.0.0.1:1")
+func TestLatestRelease_NetworkError(t *testing.T) {
+	_, err := fetch_release(context.Background(), "http://127.0.0.1:1")
 	if err == nil {
 		t.Error("expected error for unreachable server")
 	}

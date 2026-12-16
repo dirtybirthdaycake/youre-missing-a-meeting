@@ -98,7 +98,7 @@ func TestSettingsFromEnv_AuthFields(t *testing.T) {
 		"OUTLOOK_ALERTS_CALENDAR_USERNAME=alice\n" +
 		"OUTLOOK_ALERTS_CALENDAR_PASSWORD=secret\n"
 	ef, _ := parse_env_file(strings.NewReader(src))
-	s := settings_from_env(ef)
+	s := SettingsFromEnvFile(ef)
 	if len(s.Calendars) != 1 {
 		t.Fatal("expected 1 calendar")
 	}
@@ -137,7 +137,7 @@ func TestSettingsFromEnv_DailyAgenda(t *testing.T) {
 		"OUTLOOK_ALERTS_DAILY_AGENDA=true\n" +
 		"OUTLOOK_ALERTS_DAILY_AGENDA_TIME=8:30\n"
 	ef, _ := parse_env_file(strings.NewReader(src))
-	s := settings_from_env(ef)
+	s := SettingsFromEnvFile(ef)
 	if !s.DailyAgendaEnabled {
 		t.Error("DailyAgendaEnabled should be true")
 	}

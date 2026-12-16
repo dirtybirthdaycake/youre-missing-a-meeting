@@ -108,7 +108,7 @@ func TestPrune_LongLeadReminderStaysSent(t *testing.T) {
 	}
 	s, _ := LoadState(t.TempDir())
 	key := meetings[0].Key()
-	if err := s.MarkSent(key, start, 4320, t0); err != nil {
+	if err := mark_sent(s, key, start, 4320, t0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -199,7 +199,7 @@ func TestMarkSent_RoundTrip(t *testing.T) {
 	now := time.Now()
 	start := now.Add(time.Hour)
 
-	if err := s.MarkSent("uid1", start, 5, now); err != nil {
+	if err := mark_sent(s, "uid1", start, 5, now); err != nil {
 		t.Fatal(err)
 	}
 	if !s.HasSent("uid1", 5) {
@@ -218,7 +218,7 @@ func TestMarkSent_Persistence(t *testing.T) {
 	s, _ := LoadState(dir)
 	now := time.Now()
 	start := now.Add(time.Hour)
-	if err := s.MarkSent("uid1", start, 5, now); err != nil {
+	if err := mark_sent(s, "uid1", start, 5, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -240,7 +240,7 @@ func TestPrune_RemovesOldEntries(t *testing.T) {
 	s, _ := LoadState(dir)
 	now := time.Now()
 	// An entry from a file written before meeting starts were recorded.
-	_ = s.MarkSent("old", time.Time{}, 5, now.Add(-state_prune_age-time.Hour))
+	_ = mark_sent(s, "old", time.Time{}, 5, now.Add(-state_prune_age-time.Hour))
 
 	if err := s.Prune(now); err != nil {
 		t.Fatal(err)
@@ -277,7 +277,7 @@ func TestPrune_WritesOnlyWhenItRemoves(t *testing.T) {
 	}
 
 	past := now.Add(-state_prune_age - time.Hour)
-	if err := s.MarkSent("past", time.Time{}, 5, past); err != nil {
+	if err := mark_sent(s, "past", time.Time{}, 5, past); err != nil {
 		t.Fatal(err)
 	}
 	*writes = 0
@@ -337,7 +337,7 @@ func TestPrune_KeepsRecentEntries(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := LoadState(dir)
 	now := time.Now()
-	_ = s.MarkSent("recent", now.Add(time.Hour), 5, now)
+	_ = mark_sent(s, "recent", now.Add(time.Hour), 5, now)
 
 	if err := s.Prune(now); err != nil {
 		t.Fatal(err)
@@ -406,7 +406,7 @@ func TestStateKey(t *testing.T) {
 func TestLoadState_PrunesOnLoad(t *testing.T) {
 	dir := t.TempDir()
 	s, _ := LoadState(dir)
-	_ = s.MarkSent("old", time.Time{}, 5, time.Now().Add(-state_prune_age-time.Hour))
+	_ = mark_sent(s, "old", time.Time{}, 5, time.Now().Add(-state_prune_age-time.Hour))
 
 	s2, err := LoadState(dir)
 	if err != nil {
@@ -499,4 +499,9 @@ func TestLoadState_CorruptFileIsLoggedAndSetAside(t *testing.T) {
 	if _, err = os.Stat(path + ".corrupt"); err != nil {
 		t.Errorf("corrupt file was not kept: %v", err)
 	}
+}
+
+// mark_sent records one reminder as sent at now.
+func mark_sent(s *State, key string, start time.Time, minutes_before int, now time.Time) error {
+	return s.MarkSentBatch([]Sent{{Key: key, Start: start, MinutesBefore: minutes_before}}, now)
 }

@@ -43,6 +43,7 @@ func TestFormatDisplayName_KnownFormats(t *testing.T) {
 		{config.FormatDiscord, "Discord"},
 		{config.FormatSlack, "Slack"},
 		{config.FormatNtfy, "ntfy"},
+		{config.FormatApprise, "Apprise"},
 	}
 	for _, c := range cases {
 		got := format_display_name(c.format)
@@ -59,30 +60,26 @@ func TestFormatDisplayName_Unknown(t *testing.T) {
 	}
 }
 
-// ---- display_name_to_format ----
+// ---- webhook_formats ----
 
-func TestDisplayNameToFormat_KnownNames(t *testing.T) {
-	cases := []struct {
-		name string
-		want config.WebhookFormat
-	}{
-		{"JSON", config.FormatJSON},
-		{"Discord", config.FormatDiscord},
-		{"Slack", config.FormatSlack},
-		{"ntfy", config.FormatNtfy},
+func TestWebhookFormats_EachFormatOnceWithItsOwnLabel(t *testing.T) {
+	want := []config.WebhookFormat{config.FormatJSON, config.FormatDiscord, config.FormatSlack, config.FormatNtfy, config.FormatApprise}
+	seen_format := map[config.WebhookFormat]bool{}
+	seen_label := map[string]bool{}
+	for _, opt := range webhook_formats {
+		if seen_format[opt.format] || seen_label[opt.label] {
+			t.Errorf("%q / %q listed twice", opt.format, opt.label)
+		}
+		seen_format[opt.format] = true
+		seen_label[opt.label] = true
 	}
-	for _, c := range cases {
-		got := display_name_to_format(c.name)
-		if got != c.want {
-			t.Errorf("display_name_to_format(%q) = %q, want %q", c.name, got, c.want)
+	for _, f := range want {
+		if !seen_format[f] {
+			t.Errorf("format %q has no chip", f)
 		}
 	}
-}
-
-func TestDisplayNameToFormat_UnknownDefaultsJSON(t *testing.T) {
-	got := display_name_to_format("something-else")
-	if got != config.FormatJSON {
-		t.Errorf("display_name_to_format(unknown) = %q, want %q", got, config.FormatJSON)
+	if len(webhook_formats) != len(want) {
+		t.Errorf("%d formats listed, want %d", len(webhook_formats), len(want))
 	}
 }
 
