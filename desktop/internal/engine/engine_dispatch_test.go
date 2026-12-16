@@ -185,13 +185,13 @@ func TestFetchAll_FailedCalendarKeepsLastGoodMeetings(t *testing.T) {
 	}
 	e := New(settings, nil, nil, "")
 
-	first, err := e.fetchAll(context.Background())
+	first, err := e.fetch_all(context.Background())
 	if err != nil || len(first) != 1 {
 		t.Fatalf("first fetch: %d meetings, err %v", len(first), err)
 	}
 
 	failing = true
-	second, err := e.fetchAll(context.Background())
+	second, err := e.fetch_all(context.Background())
 	if err == nil {
 		t.Error("expected an error when the feed fails")
 	}

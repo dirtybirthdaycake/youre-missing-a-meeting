@@ -19,9 +19,9 @@ var ErrNotWritable = errors.New("the installed app can't be replaced from here; 
 // ErrUnsupported means in-app install is not available for this build.
 var ErrUnsupported = errors.New("in-app install isn't available for this build")
 
-// errUnsupportedEntry means the archive holds an entry that is neither a
+// err_unsupported_entry means the archive holds an entry that is neither a
 // plain file nor a folder.
-var errUnsupportedEntry = errors.New("update archive holds a link or special file")
+var err_unsupported_entry = errors.New("update archive holds a link or special file")
 
 // RelaunchFunc finishes an install once the app has quit and released its
 // single-instance lock: it starts the new version or its installer.
@@ -103,7 +103,7 @@ func extract_tar_gz(archive, dest string) error {
 			// special file is refused, not skipped: checking where a link
 			// points as text is not enough, because an entry that follows
 			// is written through the link, wherever it leads.
-			return fmt.Errorf("%w: %q", errUnsupportedEntry, hdr.Name)
+			return fmt.Errorf("%w: %q", err_unsupported_entry, hdr.Name)
 		}
 	}
 }

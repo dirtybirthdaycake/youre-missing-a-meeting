@@ -67,9 +67,9 @@ func TestLatestTag_OK(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	orig := releasesAPI
-	releasesAPI = srv.URL
-	defer func() { releasesAPI = orig }()
+	orig := releases_api
+	releases_api = srv.URL
+	defer func() { releases_api = orig }()
 
 	got, err := LatestTag()
 	if err != nil {
@@ -86,7 +86,7 @@ func TestLatestTag_NonOKStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := latestTagFromURL(srv.URL)
+	_, err := latest_tag_from_url(srv.URL)
 	if err == nil {
 		t.Error("expected error for 404 response")
 	}
@@ -98,14 +98,14 @@ func TestLatestTag_InvalidJSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := latestTagFromURL(srv.URL)
+	_, err := latest_tag_from_url(srv.URL)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
 	}
 }
 
 func TestLatestTag_NetworkError(t *testing.T) {
-	_, err := latestTagFromURL("http://127.0.0.1:1")
+	_, err := latest_tag_from_url("http://127.0.0.1:1")
 	if err == nil {
 		t.Error("expected error for unreachable server")
 	}
@@ -139,9 +139,9 @@ func TestLatestRelease(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	old := releasesAPI
-	releasesAPI = srv.URL
-	defer func() { releasesAPI = old }()
+	old := releases_api
+	releases_api = srv.URL
+	defer func() { releases_api = old }()
 	rel, err := LatestRelease(t.Context())
 	if err != nil || rel.Tag != "v2.0.0" || rel.URL == "" || len(rel.Assets) != 1 || rel.Assets[0].Size != 3 {
 		t.Errorf("LatestRelease = %+v, %v", rel, err)

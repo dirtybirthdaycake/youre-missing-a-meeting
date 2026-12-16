@@ -8,10 +8,10 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
-// minLateWindow keeps a "0 minutes before" reminder deliverable even when the
+// min_late_window keeps a "0 minutes before" reminder deliverable even when the
 // late window is configured as 0: the engine can only ever wake at or just
 // after the fire time, never exactly on it.
-const minLateWindow = time.Minute
+const min_late_window = time.Minute
 
 // Reminder is one pending alert for one meeting at one advance-warning time.
 type Reminder struct {
@@ -111,58 +111,58 @@ func PendingReminders(
 	meetings []Meeting,
 	now time.Time,
 	settings config.Settings,
-	alreadySent func(key string, minutesBefore int) bool,
+	already_sent func(key string, minutesBefore int) bool,
 ) []Reminder {
-	lateWindow := time.Duration(settings.LateWindowMinutes) * time.Minute
-	if lateWindow < minLateWindow {
-		lateWindow = minLateWindow
+	late_window := time.Duration(settings.LateWindowMinutes) * time.Minute
+	if late_window < min_late_window {
+		late_window = min_late_window
 	}
 
 	var out []Reminder
 
 	for _, m := range meetings {
-		if now.After(m.Start.Add(lateWindow)) {
+		if now.After(m.Start.Add(late_window)) {
 			continue
 		}
 
-		calCfg := calendarConfig(settings, m.CalendarIdx)
+		cal_cfg := calendar_config(settings, m.CalendarIdx)
 
-		if !IsRemindable(m, calCfg) {
+		if !IsRemindable(m, cal_cfg) {
 			continue
 		}
 
 		// Collect all reminders that are due for this meeting.
 		key := m.Key()
-		var dueMinutes []int
-		for _, mins := range calCfg.ReminderMinutes {
-			fireAt := m.Start.Add(-time.Duration(mins) * time.Minute)
-			if now.Before(fireAt) {
+		var due_minutes []int
+		for _, mins := range cal_cfg.ReminderMinutes {
+			fire_at := m.Start.Add(-time.Duration(mins) * time.Minute)
+			if now.Before(fire_at) {
 				continue
 			}
-			if alreadySent(key, mins) {
+			if already_sent(key, mins) {
 				continue
 			}
-			dueMinutes = append(dueMinutes, mins)
+			due_minutes = append(due_minutes, mins)
 		}
 
-		if len(dueMinutes) == 0 {
+		if len(due_minutes) == 0 {
 			continue
 		}
 		// Checked only for a meeting with a reminder due: the scan is over
 		// every meeting, and doing it for each one made a tick quadratic in
 		// the calendar.
-		if m.IsFreeBusy && calCfg.FirstOfBackToBack && follows_back_to_back(m, meetings, calCfg) {
+		if m.IsFreeBusy && cal_cfg.FirstOfBackToBack && follows_back_to_back(m, meetings, cal_cfg) {
 			continue
 		}
 
 		// Keep only the most urgent (smallest minutes before = closest to start).
-		sort.Ints(dueMinutes)
-		mins := dueMinutes[0]
+		sort.Ints(due_minutes)
+		mins := due_minutes[0]
 		out = append(out, Reminder{
 			Meeting:       m,
 			MinutesBefore: mins,
 			FireAt:        m.Start.Add(-time.Duration(mins) * time.Minute),
-			Superseded:    dueMinutes[1:],
+			Superseded:    due_minutes[1:],
 			Overlaps:      remindable_overlaps(m, meetings, settings),
 		})
 	}
@@ -177,10 +177,10 @@ func NextCheckTime(meetings []Meeting, now time.Time, settings config.Settings) 
 	next := now.Add(interval)
 
 	for _, m := range meetings {
-		for _, mins := range calendarConfig(settings, m.CalendarIdx).ReminderMinutes {
-			fireAt := m.Start.Add(-time.Duration(mins) * time.Minute)
-			if fireAt.After(now) && fireAt.Before(next) {
-				next = fireAt
+		for _, mins := range calendar_config(settings, m.CalendarIdx).ReminderMinutes {
+			fire_at := m.Start.Add(-time.Duration(mins) * time.Minute)
+			if fire_at.After(now) && fire_at.Before(next) {
+				next = fire_at
 			}
 		}
 	}
@@ -212,14 +212,14 @@ func IsRemindable(m Meeting, cal config.CalendarConfig) bool {
 func remindable_overlaps(m Meeting, all []Meeting, settings config.Settings) []Meeting {
 	var out []Meeting
 	for _, o := range Overlapping(m, all) {
-		if IsRemindable(o, calendarConfig(settings, o.CalendarIdx)) {
+		if IsRemindable(o, calendar_config(settings, o.CalendarIdx)) {
 			out = append(out, o)
 		}
 	}
 	return out
 }
 
-func calendarConfig(s config.Settings, idx int) config.CalendarConfig {
+func calendar_config(s config.Settings, idx int) config.CalendarConfig {
 	if idx >= 0 && idx < len(s.Calendars) {
 		return s.Calendars[idx]
 	}

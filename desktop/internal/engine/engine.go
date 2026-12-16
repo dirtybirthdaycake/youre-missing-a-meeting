@@ -57,15 +57,15 @@ type Engine struct {
 	// loc is the display zone from the Timezone setting. Meeting times are
 	// kept in it and wall-clock rules (the daily agenda, "today") use it.
 	// Readable from any goroutine; see Location.
-	loc        atomic.Pointer[time.Location]
-	state      *calendar.State
-	notify     NotifyFunc
-	statusMu   sync.RWMutex
-	status     Status
-	lastError  error
-	last_fetch time.Time // see LastFetch
-	meetings   []calendar.Meeting
-	meetingsMu sync.RWMutex
+	loc         atomic.Pointer[time.Location]
+	state       *calendar.State
+	notify      NotifyFunc
+	status_mu   sync.RWMutex
+	status      Status
+	last_error  error
+	last_fetch  time.Time // see LastFetch
+	meetings    []calendar.Meeting
+	meetings_mu sync.RWMutex
 	// by_calendar is the last successful fetch of each calendar, so one feed
 	// being down does not blank out the others (or itself). Loop goroutine only.
 	by_calendar [][]calendar.Meeting
@@ -81,7 +81,7 @@ type Engine struct {
 	// refresh_open is true while the loop runs and can answer a Refresh.
 	// Guarded by refresh_mu.
 	refresh_open bool
-	runMu        sync.Mutex // guards cancel and the Start/Stop lifecycle
+	run_mu       sync.Mutex // guards cancel and the Start/Stop lifecycle
 	cancel       context.CancelFunc
 	wg           sync.WaitGroup
 	wake         chan struct{} // nudges the loop to re-evaluate its sleep
@@ -102,12 +102,12 @@ type Engine struct {
 	snooze_save_mu sync.Mutex // orders snooze file writes
 	// pause_saves and snooze_saves write the files for PauseUntil and
 	// Snooze, which the UI goroutine calls, in the background.
-	pause_saves   background_save
-	snooze_saves  background_save
-	snoozeMu      sync.Mutex
-	snoozed       map[string]time.Time // Meeting.Key() → remind again at
-	snooze_file   string               // path for persistent snooze state; "" = no persistence
-	agendaSentDay int                  // day-of-year when daily agenda was last sent
+	pause_saves     background_save
+	snooze_saves    background_save
+	snoozeMu        sync.Mutex
+	snoozed         map[string]time.Time // Meeting.Key() → remind again at
+	snooze_file     string               // path for persistent snooze state; "" = no persistence
+	agenda_sent_day int                  // day-of-year when daily agenda was last sent
 	// now_fn is the wall clock the engine reasons with; tests replace it to
 	// make the clock jump the way a machine waking from sleep does.
 	now_fn func() time.Time
@@ -156,8 +156,8 @@ func New(settings config.Settings, state *calendar.State, notify NotifyFunc, sno
 // Start launches the background loop. Call Stop to shut it down cleanly.
 // Starting an engine that is already running is a no-op.
 func (e *Engine) Start() {
-	e.runMu.Lock()
-	defer e.runMu.Unlock()
+	e.run_mu.Lock()
+	defer e.run_mu.Unlock()
 	if e.cancel != nil {
 		return
 	}
@@ -191,8 +191,8 @@ func (e *Engine) Start() {
 func (e *Engine) Stop() {
 	// A pause or snooze made just before this is still written.
 	e.wait_for_saves()
-	e.runMu.Lock()
-	defer e.runMu.Unlock()
+	e.run_mu.Lock()
+	defer e.run_mu.Unlock()
 	if e.cancel == nil {
 		return
 	}
@@ -213,8 +213,8 @@ func (e *Engine) Stop() {
 
 // UpdateSettings replaces the configuration. The engine must be stopped.
 func (e *Engine) UpdateSettings(s config.Settings) {
-	e.runMu.Lock()
-	defer e.runMu.Unlock()
+	e.run_mu.Lock()
+	defer e.run_mu.Unlock()
 	if e.cancel != nil {
 		log.Printf("engine: UpdateSettings called while running; ignored")
 		return
@@ -234,10 +234,10 @@ func (e *Engine) UpdateSettings(s config.Settings) {
 	// Calendar indices may have changed, so cached meetings are stale.
 	e.by_calendar = nil
 	e.parsed = nil
-	e.meetingsMu.Lock()
+	e.meetings_mu.Lock()
 	e.meetings = nil
-	e.meetingsMu.Unlock()
-	e.setStatus(StatusIdle, nil)
+	e.meetings_mu.Unlock()
+	e.set_status(StatusIdle, nil)
 }
 
 // Location returns the zone meeting times are shown in.
@@ -267,12 +267,12 @@ func (e *Engine) set_location(loc *time.Location) {
 	for _, meetings := range e.by_calendar {
 		in_location(meetings, loc)
 	}
-	e.meetingsMu.Lock()
+	e.meetings_mu.Lock()
 	moved := make([]calendar.Meeting, len(e.meetings))
 	copy(moved, e.meetings)
 	in_location(moved, loc)
 	e.meetings = moved
-	e.meetingsMu.Unlock()
+	e.meetings_mu.Unlock()
 }
 
 // in_location puts each meeting's times in loc, in place.
@@ -378,15 +378,15 @@ func (e *Engine) save_snooze() {
 
 // Status returns the current engine status.
 func (e *Engine) Status() (Status, error) {
-	e.statusMu.RLock()
-	defer e.statusMu.RUnlock()
-	return e.status, e.lastError
+	e.status_mu.RLock()
+	defer e.status_mu.RUnlock()
+	return e.status, e.last_error
 }
 
 // UpcomingMeetings returns a snapshot of all known meetings, sorted by start.
 func (e *Engine) UpcomingMeetings() []calendar.Meeting {
-	e.meetingsMu.RLock()
-	defer e.meetingsMu.RUnlock()
+	e.meetings_mu.RLock()
+	defer e.meetings_mu.RUnlock()
 	out := make([]calendar.Meeting, len(e.meetings))
 	copy(out, e.meetings)
 	return out
@@ -478,27 +478,27 @@ func (e *Engine) tick(ctx context.Context) {
 		e.fire_due(ctx, before, now)
 	}
 
-	e.setStatus(StatusFetching, nil)
+	e.set_status(StatusFetching, nil)
 	e.fetch_started = e.Now()
 
-	meetings, err := e.fetchAll(ctx)
+	meetings, err := e.fetch_all(ctx)
 	if ctx.Err() != nil {
 		// Shutting down: don't act on a fetch that was cut short.
 		if err != nil {
-			e.setStatus(StatusFetchFail, err)
+			e.set_status(StatusFetchFail, err)
 		}
 		return
 	}
 
-	e.meetingsMu.Lock()
+	e.meetings_mu.Lock()
 	e.meetings = meetings
-	e.meetingsMu.Unlock()
+	e.meetings_mu.Unlock()
 
 	if err != nil {
 		// Keep going: reminders still fire from the last good copy.
-		e.setStatus(StatusFetchFail, err)
+		e.set_status(StatusFetchFail, err)
 	} else {
-		e.setStatus(StatusOK, nil)
+		e.set_status(StatusOK, nil)
 	}
 
 	now := e.Now()
@@ -522,10 +522,10 @@ func (e *Engine) fire_due(ctx context.Context, meetings []calendar.Meeting, now 
 	e.fire_expired_snoozes(ctx, meetings, now)
 }
 
-// fetchAll refreshes every calendar. A calendar that fails keeps its
+// fetch_all refreshes every calendar. A calendar that fails keeps its
 // previously fetched meetings; the first failure is returned alongside the
 // merged list.
-func (e *Engine) fetchAll(ctx context.Context) ([]calendar.Meeting, error) {
+func (e *Engine) fetch_all(ctx context.Context) ([]calendar.Meeting, error) {
 	if len(e.by_calendar) != len(e.settings.Calendars) {
 		e.by_calendar = make([][]calendar.Meeting, len(e.settings.Calendars))
 	}
@@ -754,7 +754,7 @@ func (e *Engine) deliver(ctx context.Context, a calendar.Alert) {
 	for _, wh := range e.settings.Webhooks {
 		var mine []calendar.Reminder
 		for _, r := range a.Reminders {
-			if webhookAppliesToCalendar(wh, r.Meeting.CalendarIdx) {
+			if webhook_applies_to_calendar(wh, r.Meeting.CalendarIdx) {
 				mine = append(mine, r)
 			}
 		}
@@ -854,11 +854,11 @@ func (e *Engine) fire_expired_snoozes(ctx context.Context, meetings []calendar.M
 	}
 }
 
-func (e *Engine) setStatus(s Status, err error) {
-	e.statusMu.Lock()
-	defer e.statusMu.Unlock()
+func (e *Engine) set_status(s Status, err error) {
+	e.status_mu.Lock()
+	defer e.status_mu.Unlock()
 	e.status = s
-	e.lastError = err
+	e.last_error = err
 	if s == StatusOK || s == StatusFetchFail {
 		e.last_fetch = time.Now()
 	}
@@ -867,8 +867,8 @@ func (e *Engine) setStatus(s Status, err error) {
 // LastFetch returns when the last fetch finished, successfully or not, or
 // the zero time before the first one.
 func (e *Engine) LastFetch() time.Time {
-	e.statusMu.RLock()
-	defer e.statusMu.RUnlock()
+	e.status_mu.RLock()
+	defer e.status_mu.RUnlock()
 	return e.last_fetch
 }
 
@@ -910,10 +910,10 @@ func (e *Engine) run_daily_agenda(ctx context.Context) {
 			continue
 		}
 		// Guard against double-fire within the same day.
-		if e.agendaSentDay == now.YearDay() {
+		if e.agenda_sent_day == now.YearDay() {
 			continue
 		}
-		e.agendaSentDay = now.YearDay()
+		e.agenda_sent_day = now.YearDay()
 
 		if e.paused_at(now) || !e.settings.DesktopNotifications || e.notify == nil {
 			continue
@@ -1031,14 +1031,14 @@ func (e *Engine) SetCalendarMuted(cal_idx int, muted bool) {
 // CalendarMuted reports whether calendar cal_idx (0-indexed) is muted.
 func (e *Engine) CalendarMuted(cal_idx int) bool { return e.is_muted(cal_idx) }
 
-// webhookAppliesToCalendar returns true when the webhook should fire for
+// webhook_applies_to_calendar returns true when the webhook should fire for
 // calendar calIdx (0-indexed). An empty Calendars list means "all".
-func webhookAppliesToCalendar(wh config.WebhookConfig, calIdx int) bool {
+func webhook_applies_to_calendar(wh config.WebhookConfig, cal_idx int) bool {
 	if len(wh.Calendars) == 0 {
 		return true
 	}
 	for _, c := range wh.Calendars {
-		if c-1 == calIdx { // wh.Calendars is 1-indexed
+		if c-1 == cal_idx { // wh.Calendars is 1-indexed
 			return true
 		}
 	}

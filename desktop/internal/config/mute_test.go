@@ -33,16 +33,16 @@ func TestMuted_RoundTrips(t *testing.T) {
 		{URL: "https://cal1.example.com/cal.ics", ReminderMinutes: []int{5}},
 		{URL: "https://cal2.example.com/cal.ics", ReminderMinutes: []int{5}, Muted: true},
 	}
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_2_MUTED"); got != "true" {
 		t.Errorf("calendar 2 MUTED = %q, want true", got)
 	}
-	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_MUTED"); parseBool(got) {
+	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_MUTED"); parse_bool(got) {
 		t.Errorf("calendar 1 MUTED = %q, want false", got)
 	}
 
-	loaded := settingsFromEnv(ef)
+	loaded := settings_from_env(ef)
 	if loaded.Calendars[0].Muted || !loaded.Calendars[1].Muted {
 		t.Errorf("round trip lost mute: %+v", loaded.Calendars)
 	}
@@ -56,8 +56,8 @@ func TestMuted_UnmuteWritesFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Calendars[0].Muted = false
-	applySettingsToEnv(ef, s)
-	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_MUTED"); parseBool(got) {
+	apply_settings_to_env(ef, s)
+	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_MUTED"); parse_bool(got) {
 		t.Errorf("MUTED = %q after unmute, want false", got)
 	}
 }
@@ -71,7 +71,7 @@ func TestMuted_RemovedCalendarClearsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Calendars = s.Calendars[:1]
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if got := ef.get("OUTLOOK_ALERTS_CALENDAR_2_MUTED"); got != "" {
 		t.Errorf("removed calendar's MUTED should be cleared, got %q", got)
 	}

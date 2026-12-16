@@ -59,7 +59,7 @@ func TestMovedOccurrence(t *testing.T) {
 
 // expandMaster with an unparseable RRULE returns the master as a single event.
 func TestExpandMaster_InvalidRRule(t *testing.T) {
-	master := rawEvent{
+	master := raw_event{
 		uid:     "bad-rrule@test",
 		summary: "Bad RRule",
 		rrule:   "FREQ=NOTAFREQ",
@@ -75,17 +75,17 @@ func TestExpandMaster_InvalidRRule(t *testing.T) {
 	}
 }
 
-// expandRecurrences emits overrides whose master was not present in the feed.
+// expand_recurrences emits overrides whose master was not present in the feed.
 func TestExpandRecurrences_OrphanOverride(t *testing.T) {
 	start := time.Now().Add(time.Hour)
-	orphan := rawEvent{
-		uid:          "orphan@test",
-		summary:      "Orphan Override",
-		start:        start.Add(7 * 24 * time.Hour),
-		end:          start.Add(7*24*time.Hour + time.Hour),
-		recurrenceID: start,
+	orphan := raw_event{
+		uid:           "orphan@test",
+		summary:       "Orphan Override",
+		start:         start.Add(7 * 24 * time.Hour),
+		end:           start.Add(7*24*time.Hour + time.Hour),
+		recurrence_id: start,
 	}
-	result := expandRecurrences([]rawEvent{orphan})
+	result := expand_recurrences([]raw_event{orphan})
 	found := false
 	for _, ev := range result {
 		if ev.uid == "orphan@test" {
@@ -99,7 +99,7 @@ func TestExpandRecurrences_OrphanOverride(t *testing.T) {
 
 func TestDedup(t *testing.T) {
 	t0 := mustParseTime(time.RFC3339, "2024-03-01T10:00:00Z")
-	events := []rawEvent{
+	events := []raw_event{
 		{uid: "a", start: t0, sequence: 0},
 		{uid: "a", start: t0, sequence: 1}, // higher sequence wins
 		{uid: "b", start: t0},
@@ -193,7 +193,7 @@ func TestParseExdates_SkipsBadValues(t *testing.T) {
 		IANAToken: "EXDATE",
 		Value:     "20261103T100000Z, nonsense ,,20261104T100000Z",
 	}}
-	got := parseDateList(p, nil, nil)
+	got := parse_date_list(p, nil, nil)
 	if len(got) != 2 {
 		t.Fatalf("got %v, want 2 dates", got)
 	}
@@ -246,24 +246,24 @@ func TestExpandRecurrencesIn_OverrideWindowEdges(t *testing.T) {
 	base := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	from, until := base, base.Add(10*day)
-	master := rawEvent{
+	master := raw_event{
 		uid: "weekly@test", summary: "Weekly",
 		start: base, end: base.Add(time.Hour),
 		rrule: "FREQ=WEEKLY;COUNT=4", // base, +7d, +14d, +21d
 	}
-	inside := rawEvent{ // matched: +7d moved to +8d
-		uid: "weekly@test", summary: "inside", recurrenceID: base.Add(7 * day),
+	inside := raw_event{ // matched: +7d moved to +8d
+		uid: "weekly@test", summary: "inside", recurrence_id: base.Add(7 * day),
 		start: base.Add(8 * day), end: base.Add(8*day + time.Hour),
 	}
-	movedIn := rawEvent{ // +14d (outside) moved to +3d (inside)
-		uid: "weekly@test", summary: "moved-in", recurrenceID: base.Add(14 * day),
+	movedIn := raw_event{ // +14d (outside) moved to +3d (inside)
+		uid: "weekly@test", summary: "moved-in", recurrence_id: base.Add(14 * day),
 		start: base.Add(3 * day), end: base.Add(3*day + time.Hour),
 	}
-	stillOut := rawEvent{ // +21d (outside) moved to +20d (outside)
-		uid: "weekly@test", summary: "still-out", recurrenceID: base.Add(21 * day),
+	stillOut := raw_event{ // +21d (outside) moved to +20d (outside)
+		uid: "weekly@test", summary: "still-out", recurrence_id: base.Add(21 * day),
 		start: base.Add(20 * day), end: base.Add(20*day + time.Hour),
 	}
-	got := expandRecurrencesIn([]rawEvent{master, inside, movedIn, stillOut}, from, until)
+	got := expand_recurrences_in([]raw_event{master, inside, movedIn, stillOut}, from, until)
 
 	var summaries []string
 	for _, ev := range got {
@@ -324,14 +324,14 @@ func TestParseWindow_BoundsExpansion(t *testing.T) {
 // start is kept; one that ended before it is not.
 func TestExpandRecurrencesIn_KeepsOccurrenceRunningAtFrom(t *testing.T) {
 	base := time.Date(2026, 1, 5, 22, 0, 0, 0, time.UTC)
-	master := rawEvent{
+	master := raw_event{
 		uid: "night@test", summary: "Night shift",
 		start: base, end: base.Add(10 * time.Hour), // 22:00-08:00
 		rrule: "FREQ=DAILY;COUNT=10",
 	}
 	from := base.Add(3*24*time.Hour + 5*time.Hour) // 03:00 during the 4th shift
 	until := from.Add(24 * time.Hour)
-	got := expandRecurrencesIn([]rawEvent{master}, from, until)
+	got := expand_recurrences_in([]raw_event{master}, from, until)
 	var starts []time.Time
 	for _, ev := range got {
 		starts = append(starts, ev.start)
@@ -415,7 +415,7 @@ func BenchmarkParseDailySeries(b *testing.B) {
 func TestDedupOrdersEqualStartsByUID(t *testing.T) {
 	start := time.Date(2030, 1, 1, 9, 0, 0, 0, time.UTC)
 	for i := 0; i < 20; i++ {
-		events := []rawEvent{{uid: "c", start: start}, {uid: "a", start: start}, {uid: "b", start: start}}
+		events := []raw_event{{uid: "c", start: start}, {uid: "a", start: start}, {uid: "b", start: start}}
 		dedup(&events)
 		if events[0].uid != "a" || events[1].uid != "b" || events[2].uid != "c" {
 			t.Fatalf("order = %s %s %s, want a b c", events[0].uid, events[1].uid, events[2].uid)

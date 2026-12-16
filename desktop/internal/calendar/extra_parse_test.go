@@ -7,11 +7,11 @@ import (
 	"unicode/utf8"
 )
 
-// ---- extractConferenceURL ----
+// ---- extract_conference_url ----
 
 func TestExtractConferenceURL_Teams(t *testing.T) {
 	text := "Join the meeting at https://teams.microsoft.com/l/meetup-join/abc123 or later."
-	got := extractConferenceURL(text)
+	got := extract_conference_url(text)
 	if got != "https://teams.microsoft.com/l/meetup-join/abc123" {
 		t.Errorf("unexpected URL: %q", got)
 	}
@@ -19,7 +19,7 @@ func TestExtractConferenceURL_Teams(t *testing.T) {
 
 func TestExtractConferenceURL_Zoom(t *testing.T) {
 	text := "https://zoom.us/j/12345?pwd=abc"
-	got := extractConferenceURL(text)
+	got := extract_conference_url(text)
 	if got != "https://zoom.us/j/12345?pwd=abc" {
 		t.Errorf("unexpected URL: %q", got)
 	}
@@ -27,7 +27,7 @@ func TestExtractConferenceURL_Zoom(t *testing.T) {
 
 func TestExtractConferenceURL_FallbackGeneric(t *testing.T) {
 	text := "See https://example.com/meeting for details."
-	got := extractConferenceURL(text)
+	got := extract_conference_url(text)
 	if got != "https://example.com/meeting" {
 		t.Errorf("unexpected URL: %q", got)
 	}
@@ -35,14 +35,14 @@ func TestExtractConferenceURL_FallbackGeneric(t *testing.T) {
 
 func TestExtractConferenceURL_PreferConferenceOverGeneric(t *testing.T) {
 	text := "https://example.com/page https://meet.google.com/abc-def-ghi"
-	got := extractConferenceURL(text)
+	got := extract_conference_url(text)
 	if got != "https://meet.google.com/abc-def-ghi" {
 		t.Errorf("conference URL should be preferred: %q", got)
 	}
 }
 
 func TestExtractConferenceURL_Empty(t *testing.T) {
-	got := extractConferenceURL("No link here.")
+	got := extract_conference_url("No link here.")
 	if got != "" {
 		t.Errorf("expected empty, got %q", got)
 	}
@@ -54,14 +54,14 @@ func TestExtractConferenceURL_AllConferenceHosts(t *testing.T) {
 	}
 	for _, host := range hosts {
 		text := "join at https://" + host + "/room/123"
-		got := extractConferenceURL(text)
+		got := extract_conference_url(text)
 		if got == "" {
 			t.Errorf("expected match for %s", host)
 		}
 	}
 }
 
-// ---- parseShowAs ----
+// ---- parse_show_as ----
 
 func TestParseShowAs_XMicrosoftBusyStatus(t *testing.T) {
 	cases := []struct {
@@ -97,7 +97,7 @@ func busyStatusICS(status string) string {
 		"END:VCALENDAR\r\n"
 }
 
-// ---- parseStatus ----
+// ---- parse_status ----
 
 func TestParseStatus_Tentative(t *testing.T) {
 	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
@@ -180,7 +180,7 @@ func TestDuration_DaysAreNominalAcrossDST(t *testing.T) {
 	}
 }
 
-// ---- parseDT with VALUE=DATE ----
+// ---- parse_dt with VALUE=DATE ----
 
 func TestParseDT_AllDay(t *testing.T) {
 	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
@@ -434,14 +434,14 @@ func TestClipText(t *testing.T) {
 // organizer is clipped like the title.
 func TestJoinLink_TooLongIsSkipped(t *testing.T) {
 	huge := "https://zoom.us/j/1?pwd=" + strings.Repeat("a", max_url_bytes)
-	if got := extractURL(huge + " https://example.com/ok"); got != "https://example.com/ok" {
-		t.Errorf("extractURL = %q, want the short link", got)
+	if got := extract_url(huge + " https://example.com/ok"); got != "https://example.com/ok" {
+		t.Errorf("extract_url = %q, want the short link", got)
 	}
-	if got := extractConferenceURL(huge + " https://teams.microsoft.com/l/1"); got != "https://teams.microsoft.com/l/1" {
-		t.Errorf("extractConferenceURL = %q, want the Teams link", got)
+	if got := extract_conference_url(huge + " https://teams.microsoft.com/l/1"); got != "https://teams.microsoft.com/l/1" {
+		t.Errorf("extract_conference_url = %q, want the Teams link", got)
 	}
 	at_limit := "https://zoom.us/j/" + strings.Repeat("1", max_url_bytes-18)
-	if len(at_limit) != max_url_bytes || extractURL(at_limit) != at_limit {
+	if len(at_limit) != max_url_bytes || extract_url(at_limit) != at_limit {
 		t.Errorf("a link of exactly %d bytes should be kept", max_url_bytes)
 	}
 

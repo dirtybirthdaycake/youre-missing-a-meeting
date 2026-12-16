@@ -16,8 +16,8 @@ const (
 	FreeBusyOff  FreeBusyMode = "off"
 )
 
-// parseFreeBusyMode reads an env value; anything unrecognised is auto.
-func parseFreeBusyMode(v string) FreeBusyMode {
+// parse_free_busy_mode reads an env value; anything unrecognised is auto.
+func parse_free_busy_mode(v string) FreeBusyMode {
 	switch FreeBusyMode(strings.ToLower(strings.TrimSpace(v))) {
 	case FreeBusyOn:
 		return FreeBusyOn
@@ -28,8 +28,8 @@ func parseFreeBusyMode(v string) FreeBusyMode {
 	}
 }
 
-// formatFreeBusyMode writes auto as "" so the default leaves no key behind.
-func formatFreeBusyMode(m FreeBusyMode) string {
+// format_free_busy_mode writes auto as "" so the default leaves no key behind.
+func format_free_busy_mode(m FreeBusyMode) string {
 	if m == FreeBusyOn || m == FreeBusyOff {
 		return string(m)
 	}
@@ -47,23 +47,23 @@ type LabelRule struct {
 
 var weekday_names = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 
-// parseLabelRules reads "Tue 10:00=Sprint planning; Mon 09:30/15=Standup".
+// parse_label_rules reads "Tue 10:00=Sprint planning; Mon 09:30/15=Standup".
 // Each rule is a three-letter weekday, a 24-hour start time, an optional
 // "/minutes" duration, then "=" and the label. The rule is split at the
 // first "=", so a label may itself contain "=". A ";" inside a label is
-// written as `\;` (see formatLabelRules). Rules that do not parse are
+// written as `\;` (see format_label_rules). Rules that do not parse are
 // skipped.
-func parseLabelRules(v string) []LabelRule {
+func parse_label_rules(v string) []LabelRule {
 	var out []LabelRule
-	for _, part := range splitLabelRules(v) {
-		if r, ok := parseLabelRule(part); ok {
+	for _, part := range split_label_rules(v) {
+		if r, ok := parse_label_rule(part); ok {
 			out = append(out, r)
 		}
 	}
 	return out
 }
 
-func parseLabelRule(s string) (LabelRule, bool) {
+func parse_label_rule(s string) (LabelRule, bool) {
 	slot, label, found := strings.Cut(s, "=")
 	label = strings.TrimSpace(label)
 	if !found || label == "" {
@@ -98,14 +98,14 @@ func parseLabelRule(s string) (LabelRule, bool) {
 	return r, true
 }
 
-// splitLabelRules splits v at unescaped semicolons and removes the escapes.
+// split_label_rules splits v at unescaped semicolons and removes the escapes.
 // Backslashes only act as escapes in a run directly before a ";": each `\\`
 // in the run stands for one backslash, and an odd backslash left over
 // escapes the ";" itself. Any other backslash is kept as written, so files
 // saved before the escaping was introduced load unchanged (the only
 // exception is a label that ended in a backslash with another rule after
 // it, which is now read as an escaped ";").
-func splitLabelRules(v string) []string {
+func split_label_rules(v string) []string {
 	var parts []string
 	var cur strings.Builder
 	for i := 0; i < len(v); i++ {
@@ -137,11 +137,11 @@ func splitLabelRules(v string) []string {
 	return append(parts, cur.String())
 }
 
-// escapeLabel escapes label for formatLabelRules: a ";" becomes `\;` and
+// escape_label escapes label for format_label_rules: a ";" becomes `\;` and
 // every backslash in a run directly before a ";" is doubled. When more
 // rules follow, the label is followed by the ";" separator, so a trailing
 // run of backslashes is doubled too.
-func escapeLabel(label string, last bool) string {
+func escape_label(label string, last bool) string {
 	var b strings.Builder
 	run := 0
 	for i := 0; i < len(label); i++ {
@@ -167,9 +167,9 @@ func escapeLabel(label string, last bool) string {
 	return b.String()
 }
 
-// formatLabelRules writes rules in the form parseLabelRules reads, escaping
+// format_label_rules writes rules in the form parse_label_rules reads, escaping
 // semicolons in labels so they round-trip.
-func formatLabelRules(rules []LabelRule) string {
+func format_label_rules(rules []LabelRule) string {
 	parts := make([]string, 0, len(rules))
 	for i, r := range rules {
 		day := weekday_names[r.Weekday]
@@ -177,7 +177,7 @@ func formatLabelRules(rules []LabelRule) string {
 		if r.DurationMinutes > 0 {
 			slot += "/" + strconv.Itoa(r.DurationMinutes)
 		}
-		parts = append(parts, slot+"="+escapeLabel(r.Label, i == len(rules)-1))
+		parts = append(parts, slot+"="+escape_label(r.Label, i == len(rules)-1))
 	}
 	return strings.Join(parts, "; ")
 }

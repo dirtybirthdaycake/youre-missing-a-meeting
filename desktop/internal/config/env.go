@@ -15,8 +15,8 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 )
 
-// envLine is one line from a .env file.
-type envLine struct {
+// env_line is one line from a .env file.
+type env_line struct {
 	raw   string // preserved verbatim (comments, blanks)
 	key   string // non-empty only for KEY=VALUE lines
 	value string
@@ -24,10 +24,10 @@ type envLine struct {
 
 // EnvFile is a parsed .env file that preserves every line, including comments.
 type EnvFile struct {
-	lines []envLine
+	lines []env_line
 }
 
-func parseEnvFile(r io.Reader) (*EnvFile, error) {
+func parse_env_file(r io.Reader) (*EnvFile, error) {
 	f := &EnvFile{}
 	// A UTF-8 byte order mark would become part of the first key, so a file
 	// saved by PowerShell 5.1 (-Encoding UTF8) would load with no first
@@ -44,36 +44,36 @@ func parseEnvFile(r io.Reader) (*EnvFile, error) {
 	scanner := bufio.NewScanner(buffered)
 	// Hand-edited files can hold long lines; the limit matches what the
 	// start-up error message says (1 MB).
-	scanner.Buffer(make([]byte, 0, 64*1024), maxEnvLineBytes)
+	scanner.Buffer(make([]byte, 0, 64*1024), max_env_line_bytes)
 	for scanner.Scan() {
 		raw := scanner.Text()
 		trimmed := strings.TrimSpace(raw)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			f.lines = append(f.lines, envLine{raw: raw})
+			f.lines = append(f.lines, env_line{raw: raw})
 			continue
 		}
 		idx := strings.IndexByte(raw, '=')
 		if idx < 0 {
 			// not a key=value line; keep as-is
-			f.lines = append(f.lines, envLine{raw: raw})
+			f.lines = append(f.lines, env_line{raw: raw})
 			continue
 		}
 		key := strings.TrimSpace(raw[:idx])
 		val := raw[idx+1:]
-		val = unquoteEnvValue(val)
-		f.lines = append(f.lines, envLine{raw: raw, key: key, value: val})
+		val = unquote_env_value(val)
+		f.lines = append(f.lines, env_line{raw: raw, key: key, value: val})
 	}
 	return f, scanner.Err()
 }
 
-// unquoteEnvValue strips a single or double quote pair from a value. Inside
-// double quotes it undoes the escaping applied by quoteEnvValue; any other
+// unquote_env_value strips a single or double quote pair from a value. Inside
+// double quotes it undoes the escaping applied by quote_env_value; any other
 // backslash (e.g. a hand-written Windows path) is left alone.
-func unquoteEnvValue(v string) string {
+func unquote_env_value(v string) string {
 	v = strings.TrimSpace(v)
 	if len(v) >= 2 {
 		if v[0] == '"' && v[len(v)-1] == '"' {
-			return envUnescaper.Replace(v[1 : len(v)-1])
+			return env_unescaper.Replace(v[1 : len(v)-1])
 		}
 		if v[0] == '\'' && v[len(v)-1] == '\'' {
 			return v[1 : len(v)-1]
@@ -83,9 +83,9 @@ func unquoteEnvValue(v string) string {
 }
 
 var (
-	envEscaper    = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-	envUnescaper  = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
-	envLineBreaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
+	env_escaper     = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	env_unescaper   = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
+	env_line_breaks = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ")
 )
 
 func (f *EnvFile) get(key string) string {
@@ -106,20 +106,20 @@ func (f *EnvFile) get(key string) string {
 // one, so every line with the key is updated: changing only the first left
 // the stale later line to win on the next load, losing the edit.
 func (f *EnvFile) set(key, value string) {
-	value = envLineBreaks.Replace(value)
+	value = env_line_breaks.Replace(value)
 	found := false
 	for i := range f.lines {
 		if f.lines[i].key == key {
 			f.lines[i].value = value
-			f.lines[i].raw = key + "=" + quoteEnvValue(value)
+			f.lines[i].raw = key + "=" + quote_env_value(value)
 			found = true
 		}
 	}
 	if found {
 		return
 	}
-	f.lines = append(f.lines, envLine{
-		raw:   key + "=" + quoteEnvValue(value),
+	f.lines = append(f.lines, env_line{
+		raw:   key + "=" + quote_env_value(value),
 		key:   key,
 		value: value,
 	})
@@ -136,17 +136,17 @@ func (f *EnvFile) delete(key string) {
 	f.lines = out
 }
 
-// quoteEnvValue writes v so that unquoteEnvValue reads it back: in double
+// quote_env_value writes v so that unquote_env_value reads it back: in double
 // quotes when it holds a space, quote, backslash or #, or when it starts or
 // ends with any space the reader would trim (a tab, a no-break space).
-func quoteEnvValue(v string) string {
+func quote_env_value(v string) string {
 	if strings.ContainsAny(v, " \t\"'\\#") || strings.TrimSpace(v) != v {
-		return `"` + envEscaper.Replace(v) + `"`
+		return `"` + env_escaper.Replace(v) + `"`
 	}
 	return v
 }
 
-func (f *EnvFile) writeTo(w io.Writer) error {
+func (f *EnvFile) write_to(w io.Writer) error {
 	for _, l := range f.lines {
 		if _, err := fmt.Fprintln(w, l.raw); err != nil {
 			return err
@@ -155,25 +155,25 @@ func (f *EnvFile) writeTo(w io.Writer) error {
 	return nil
 }
 
-// maxEnvLineBytes is the longest .env line the parser accepts. It matches
+// max_env_line_bytes is the longest .env line the parser accepts. It matches
 // what the start-up error message says (1 MB).
-const maxEnvLineBytes = 1 << 20
+const max_env_line_bytes = 1 << 20
 
-// maxListEntries is how many calendars and webhooks the numbered .env keys
+// max_list_entries is how many calendars and webhooks the numbered .env keys
 // hold; it is the ceiling the read loop and Validate agree on.
-const maxListEntries = 20
+const max_list_entries = 20
 
-// saveAtomic writes the file to a temp path in the same directory, then
+// save_atomic writes the file to a temp path in the same directory, then
 // renames it over the destination so a crash mid-write cannot corrupt it.
 // The file holds feed and webhook credentials, so it is private to the user.
-func (f *EnvFile) saveAtomic(path string) error {
+func (f *EnvFile) save_atomic(path string) error {
 	// A .env may be a symlink into a managed location (dotfiles): replace
 	// the target, not the link. A missing file leaves path alone.
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
 	var buf bytes.Buffer
-	_ = f.writeTo(&buf) // a bytes.Buffer write does not fail
+	_ = f.write_to(&buf) // a bytes.Buffer write does not fail
 	return atomicfile.WriteFile(path, buf.Bytes(), 0o600)
 }
 
@@ -196,17 +196,17 @@ func NewEnvFile() *EnvFile {
 // LoadSettingsFromReader parses an io.Reader as a .env file and returns
 // a Settings value. Useful for importing a .env without a filesystem path.
 func LoadSettingsFromReader(r io.Reader) (*EnvFile, Settings, error) {
-	ef, err := parseEnvFile(r)
+	ef, err := parse_env_file(r)
 	if err != nil {
 		return nil, Settings{}, err
 	}
-	return ef, settingsFromEnv(ef), nil
+	return ef, settings_from_env(ef), nil
 }
 
 // SaveSettingsToWriter writes settings to w using ef for comment preservation.
 func SaveSettingsToWriter(ef *EnvFile, s Settings, w io.Writer) error {
-	applySettingsToEnv(ef, s)
-	return ef.writeTo(w)
+	apply_settings_to_env(ef, s)
+	return ef.write_to(w)
 }
 
 // LoadSettings reads path and builds a Settings from its values.
@@ -221,19 +221,19 @@ func LoadSettings(path string) (*EnvFile, Settings, error) {
 	}
 	defer fh.Close()
 
-	ef, err := parseEnvFile(fh)
+	ef, err := parse_env_file(fh)
 	if err != nil {
 		return nil, Settings{}, err
 	}
-	s := settingsFromEnv(ef)
+	s := settings_from_env(ef)
 	return ef, s, nil
 }
 
 // SaveSettings writes settings back to path, preserving comments and
 // unrecognised lines from ef.
 func SaveSettings(ef *EnvFile, s Settings, path string) error {
-	applySettingsToEnv(ef, s)
-	return ef.saveAtomic(path)
+	apply_settings_to_env(ef, s)
+	return ef.save_atomic(path)
 }
 
 // ---- mapping between Settings and env keys ----
@@ -299,11 +299,11 @@ func (k calendar_env_keys) all() []string {
 	}
 }
 
-func settingsFromEnv(ef *EnvFile) Settings {
+func settings_from_env(ef *EnvFile) Settings {
 	s := DefaultSettings()
 
 	// First calendar/webhook use the OUTLOOK_ALERTS_ prefix directly.
-	addCalendar := func(k calendar_env_keys) {
+	add_calendar := func(k calendar_env_keys) {
 		url := ef.get(k.url)
 		if url == "" {
 			return
@@ -311,56 +311,56 @@ func settingsFromEnv(ef *EnvFile) Settings {
 		c := CalendarConfig{
 			URL:          url,
 			Name:         ef.get(k.name),
-			SkipFree:     parseBool(ef.get(k.skip_free)),
-			SkipAllDay:   parseBool(ef.get(k.skip_all_day)),
-			OnlyAccepted: parseBool(ef.get(k.only_accepted)),
+			SkipFree:     parse_bool(ef.get(k.skip_free)),
+			SkipAllDay:   parse_bool(ef.get(k.skip_all_day)),
+			OnlyAccepted: parse_bool(ef.get(k.only_accepted)),
 			MyEmail:      strings.TrimSpace(ef.get(k.my_email)),
-			Muted:        parseBool(ef.get(k.muted)),
+			Muted:        parse_bool(ef.get(k.muted)),
 			BearerToken:  ef.get(k.bearer),
 			Username:     ef.get(k.username),
 			Password:     ef.get(k.password),
 
-			FreeBusy:          parseFreeBusyMode(ef.get(k.free_busy)),
-			IncludeAway:       parseBool(ef.get(k.free_busy_include_away)),
-			FirstOfBackToBack: parseBool(ef.get(k.free_busy_first_only)),
-			Labels:            parseLabelRules(ef.get(k.labels)),
+			FreeBusy:          parse_free_busy_mode(ef.get(k.free_busy)),
+			IncludeAway:       parse_bool(ef.get(k.free_busy_include_away)),
+			FirstOfBackToBack: parse_bool(ef.get(k.free_busy_first_only)),
+			Labels:            parse_label_rules(ef.get(k.labels)),
 			// On unless explicitly turned off.
-			NoChangeAlerts: ef.get(k.change_alerts) != "" && !parseBool(ef.get(k.change_alerts)),
+			NoChangeAlerts: ef.get(k.change_alerts) != "" && !parse_bool(ef.get(k.change_alerts)),
 		}
 		if rem := ef.get(k.reminder); rem != "" {
-			c.ReminderMinutes = parseIntList(k.reminder, rem)
+			c.ReminderMinutes = parse_int_list(k.reminder, rem)
 		} else {
 			c.ReminderMinutes = []int{5}
 		}
 		s.Calendars = append(s.Calendars, c)
 	}
 
-	addWebhook := func(urlKey, fmtKey, headersKey, calsKey string) {
+	add_webhook := func(urlKey, fmtKey, headersKey, calsKey string) {
 		url := ef.get(urlKey)
 		if url == "" {
 			return
 		}
 		w := WebhookConfig{
 			URL:       url,
-			Format:    parseFormat(ef.get(fmtKey)),
-			Headers:   parseHeaders(ef.get(headersKey)),
-			Calendars: parseIntList(calsKey, ef.get(calsKey)),
+			Format:    parse_format(ef.get(fmtKey)),
+			Headers:   parse_headers(ef.get(headersKey)),
+			Calendars: parse_int_list(calsKey, ef.get(calsKey)),
 		}
 		s.Webhooks = append(s.Webhooks, w)
 	}
 
-	addCalendar(calendar_keys(1))
-	addWebhook(
+	add_calendar(calendar_keys(1))
+	add_webhook(
 		"OUTLOOK_ALERTS_WEBHOOK_URL",
 		"OUTLOOK_ALERTS_WEBHOOK_FORMAT",
 		"OUTLOOK_ALERTS_WEBHOOK_HEADERS",
 		"OUTLOOK_ALERTS_WEBHOOK_CALENDARS",
 	)
 
-	for n := 2; n <= maxListEntries; n++ {
-		addCalendar(calendar_keys(n))
+	for n := 2; n <= max_list_entries; n++ {
+		add_calendar(calendar_keys(n))
 		wp := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", n)
-		addWebhook(wp+"URL", wp+"FORMAT", wp+"HEADERS", wp+"CALENDARS")
+		add_webhook(wp+"URL", wp+"FORMAT", wp+"HEADERS", wp+"CALENDARS")
 	}
 
 	if v := ef.get("OUTLOOK_ALERTS_TIMEZONE"); v != "" {
@@ -377,13 +377,13 @@ func settingsFromEnv(ef *EnvFile) Settings {
 		}
 	}
 	if v := ef.get("OUTLOOK_ALERTS_DESKTOP_NOTIFICATIONS"); v != "" {
-		s.DesktopNotifications = parseBool(v)
+		s.DesktopNotifications = parse_bool(v)
 	}
 	if v := ef.get("OUTLOOK_ALERTS_START_AT_LOGIN"); v != "" {
-		s.StartAtLogin = parseBool(v)
+		s.StartAtLogin = parse_bool(v)
 	}
 	if v := ef.get("OUTLOOK_ALERTS_DAILY_AGENDA"); v != "" {
-		s.DailyAgendaEnabled = parseBool(v)
+		s.DailyAgendaEnabled = parse_bool(v)
 	}
 	if v := ef.get("OUTLOOK_ALERTS_DAILY_AGENDA_TIME"); v != "" {
 		s.DailyAgendaTime = v
@@ -393,20 +393,20 @@ func settingsFromEnv(ef *EnvFile) Settings {
 			s.ChangeWindowHours = n
 		}
 	}
-	s.ChangeAlertDetails = parseBool(ef.get("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS"))
+	s.ChangeAlertDetails = parse_bool(ef.get("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS"))
 	if v := ef.get("OUTLOOK_ALERTS_UPDATE_CHECK"); v != "" {
-		s.AutoCheckUpdates = parseBool(v)
+		s.AutoCheckUpdates = parse_bool(v)
 	}
-	s.AutoDownloadUpdates = parseBool(ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD"))
+	s.AutoDownloadUpdates = parse_bool(ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD"))
 	if v := ef.get("OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL"); v != "" {
-		s.AutoInstallUpdates = parseBool(v)
+		s.AutoInstallUpdates = parse_bool(v)
 	}
-	s.ReopenIfClosed = parseBool(ef.get("OUTLOOK_ALERTS_REOPEN_IF_CLOSED"))
+	s.ReopenIfClosed = parse_bool(ef.get("OUTLOOK_ALERTS_REOPEN_IF_CLOSED"))
 	return s
 }
 
-func applySettingsToEnv(ef *EnvFile, s Settings) {
-	setOrDelete := func(key, value string) {
+func apply_settings_to_env(ef *EnvFile, s Settings) {
+	set_or_delete := func(key, value string) {
 		if value == "" {
 			ef.delete(key)
 		} else {
@@ -414,38 +414,38 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 		}
 	}
 
-	writeCalendar := func(k calendar_env_keys, c CalendarConfig) {
-		setOrDelete(k.url, c.URL)
-		setOrDelete(k.name, c.Name)
-		setOrDelete(k.reminder, formatIntList(c.ReminderMinutes))
-		setOrDelete(k.skip_free, formatBool(c.SkipFree))
-		setOrDelete(k.skip_all_day, formatBool(c.SkipAllDay))
-		setOrDelete(k.only_accepted, format_optional_bool(c.OnlyAccepted))
-		setOrDelete(k.my_email, c.MyEmail)
-		setOrDelete(k.muted, formatBool(c.Muted))
-		setOrDelete(k.bearer, c.BearerToken)
-		setOrDelete(k.username, c.Username)
-		setOrDelete(k.password, c.Password)
-		setOrDelete(k.free_busy, formatFreeBusyMode(c.FreeBusy))
-		setOrDelete(k.free_busy_include_away, format_optional_bool(c.IncludeAway))
-		setOrDelete(k.free_busy_first_only, format_optional_bool(c.FirstOfBackToBack))
-		setOrDelete(k.labels, formatLabelRules(c.Labels))
+	write_calendar := func(k calendar_env_keys, c CalendarConfig) {
+		set_or_delete(k.url, c.URL)
+		set_or_delete(k.name, c.Name)
+		set_or_delete(k.reminder, format_int_list(c.ReminderMinutes))
+		set_or_delete(k.skip_free, format_bool(c.SkipFree))
+		set_or_delete(k.skip_all_day, format_bool(c.SkipAllDay))
+		set_or_delete(k.only_accepted, format_optional_bool(c.OnlyAccepted))
+		set_or_delete(k.my_email, c.MyEmail)
+		set_or_delete(k.muted, format_bool(c.Muted))
+		set_or_delete(k.bearer, c.BearerToken)
+		set_or_delete(k.username, c.Username)
+		set_or_delete(k.password, c.Password)
+		set_or_delete(k.free_busy, format_free_busy_mode(c.FreeBusy))
+		set_or_delete(k.free_busy_include_away, format_optional_bool(c.IncludeAway))
+		set_or_delete(k.free_busy_first_only, format_optional_bool(c.FirstOfBackToBack))
+		set_or_delete(k.labels, format_label_rules(c.Labels))
 		change_alerts := ""
 		if c.NoChangeAlerts {
 			change_alerts = "false"
 		}
-		setOrDelete(k.change_alerts, change_alerts)
+		set_or_delete(k.change_alerts, change_alerts)
 	}
 
-	writeWebhook := func(urlKey, fmtKey, headersKey, calsKey string, w WebhookConfig) {
-		setOrDelete(urlKey, w.URL)
-		setOrDelete(fmtKey, string(w.Format))
-		setOrDelete(headersKey, formatHeaders(w.Headers))
-		setOrDelete(calsKey, formatIntList(w.Calendars))
+	write_webhook := func(urlKey, fmtKey, headersKey, calsKey string, w WebhookConfig) {
+		set_or_delete(urlKey, w.URL)
+		set_or_delete(fmtKey, string(w.Format))
+		set_or_delete(headersKey, format_headers(w.Headers))
+		set_or_delete(calsKey, format_int_list(w.Calendars))
 	}
 
 	// Clear numbered entries that no longer exist before writing.
-	for n := 2; n <= maxListEntries; n++ {
+	for n := 2; n <= max_list_entries; n++ {
 		wp := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", n)
 		for _, key := range calendar_keys(n).all() {
 			ef.delete(key)
@@ -474,12 +474,12 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 	}
 
 	for i, c := range s.Calendars {
-		writeCalendar(calendar_keys(i+1), c)
+		write_calendar(calendar_keys(i+1), c)
 	}
 
 	for i, w := range s.Webhooks {
 		if i == 0 {
-			writeWebhook(
+			write_webhook(
 				"OUTLOOK_ALERTS_WEBHOOK_URL",
 				"OUTLOOK_ALERTS_WEBHOOK_FORMAT",
 				"OUTLOOK_ALERTS_WEBHOOK_HEADERS",
@@ -488,47 +488,47 @@ func applySettingsToEnv(ef *EnvFile, s Settings) {
 			)
 		} else {
 			p := fmt.Sprintf("OUTLOOK_ALERTS_WEBHOOK_%d_", i+1)
-			writeWebhook(p+"URL", p+"FORMAT", p+"HEADERS", p+"CALENDARS", w)
+			write_webhook(p+"URL", p+"FORMAT", p+"HEADERS", p+"CALENDARS", w)
 		}
 	}
 
-	setOrDelete("OUTLOOK_ALERTS_TIMEZONE", s.Timezone)
+	set_or_delete("OUTLOOK_ALERTS_TIMEZONE", s.Timezone)
 	ef.set("OUTLOOK_ALERTS_CHECK_INTERVAL", strconv.Itoa(s.CheckIntervalSeconds))
 	ef.set("OUTLOOK_ALERTS_LATE_WINDOW_MINUTES", strconv.Itoa(s.LateWindowMinutes))
-	ef.set("OUTLOOK_ALERTS_DESKTOP_NOTIFICATIONS", formatBool(s.DesktopNotifications))
-	ef.set("OUTLOOK_ALERTS_START_AT_LOGIN", formatBool(s.StartAtLogin))
-	ef.set("OUTLOOK_ALERTS_DAILY_AGENDA", formatBool(s.DailyAgendaEnabled))
-	setOrDelete("OUTLOOK_ALERTS_DAILY_AGENDA_TIME", s.DailyAgendaTime)
+	ef.set("OUTLOOK_ALERTS_DESKTOP_NOTIFICATIONS", format_bool(s.DesktopNotifications))
+	ef.set("OUTLOOK_ALERTS_START_AT_LOGIN", format_bool(s.StartAtLogin))
+	ef.set("OUTLOOK_ALERTS_DAILY_AGENDA", format_bool(s.DailyAgendaEnabled))
+	set_or_delete("OUTLOOK_ALERTS_DAILY_AGENDA_TIME", s.DailyAgendaTime)
 	change_window := ""
 	if s.ChangeWindowHours > 0 && s.ChangeWindowHours != DefaultChangeWindowHours {
 		change_window = strconv.Itoa(s.ChangeWindowHours)
 	}
-	setOrDelete("OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS", change_window)
-	setOrDelete("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS", format_optional_bool(s.ChangeAlertDetails))
+	set_or_delete("OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS", change_window)
+	set_or_delete("OUTLOOK_ALERTS_CHANGE_ALERT_DETAILS", format_optional_bool(s.ChangeAlertDetails))
 	// Update checks are on unless turned off, so only "false" is written.
 	update_check := ""
 	if !s.AutoCheckUpdates {
 		update_check = "false"
 	}
-	setOrDelete("OUTLOOK_ALERTS_UPDATE_CHECK", update_check)
-	setOrDelete("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD", format_optional_bool(s.AutoDownloadUpdates))
+	set_or_delete("OUTLOOK_ALERTS_UPDATE_CHECK", update_check)
+	set_or_delete("OUTLOOK_ALERTS_UPDATE_AUTO_DOWNLOAD", format_optional_bool(s.AutoDownloadUpdates))
 	// Installing updates on its own is on unless turned off, like checks.
 	auto_install := ""
 	if !s.AutoInstallUpdates {
 		auto_install = "false"
 	}
-	setOrDelete("OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL", auto_install)
-	setOrDelete("OUTLOOK_ALERTS_REOPEN_IF_CLOSED", format_optional_bool(s.ReopenIfClosed))
+	set_or_delete("OUTLOOK_ALERTS_UPDATE_AUTO_INSTALL", auto_install)
+	set_or_delete("OUTLOOK_ALERTS_REOPEN_IF_CLOSED", format_optional_bool(s.ReopenIfClosed))
 }
 
 // ---- parse helpers ----
 
-func parseBool(v string) bool {
+func parse_bool(v string) bool {
 	v = strings.ToLower(strings.TrimSpace(v))
 	return v == "true" || v == "1" || v == "yes"
 }
 
-func formatBool(b bool) string {
+func format_bool(b bool) string {
 	if b {
 		return "true"
 	}
@@ -544,10 +544,10 @@ func format_optional_bool(b bool) string {
 	return ""
 }
 
-// parseIntList reads a comma-separated list of whole numbers. Entries that
+// parse_int_list reads a comma-separated list of whole numbers. Entries that
 // are not numbers (a typo in a hand-edited file, such as "5,1o") are dropped
 // and logged with the key they came from; empty entries are skipped quietly.
-func parseIntList(key, v string) []int {
+func parse_int_list(key, v string) []int {
 	var out []int
 	for _, part := range strings.Split(v, ",") {
 		part = strings.TrimSpace(part)
@@ -564,7 +564,7 @@ func parseIntList(key, v string) []int {
 	return out
 }
 
-func formatIntList(list []int) string {
+func format_int_list(list []int) string {
 	parts := make([]string, len(list))
 	for i, n := range list {
 		parts[i] = strconv.Itoa(n)
@@ -572,7 +572,7 @@ func formatIntList(list []int) string {
 	return strings.Join(parts, ",")
 }
 
-func parseFormat(v string) WebhookFormat {
+func parse_format(v string) WebhookFormat {
 	switch WebhookFormat(strings.ToLower(strings.TrimSpace(v))) {
 	case FormatDiscord:
 		return FormatDiscord
@@ -587,16 +587,16 @@ func parseFormat(v string) WebhookFormat {
 	}
 }
 
-// parseHeaders parses "Header-Name: value, Header-Name2: value2".
+// parse_headers parses "Header-Name: value, Header-Name2: value2".
 // A comma or backslash inside a name or value is escaped as `\,` or `\\`
-// (see formatHeaders). Any other backslash is kept as written, so files
+// (see format_headers). Any other backslash is kept as written, so files
 // saved before the escaping was introduced load unchanged.
-func parseHeaders(v string) map[string]string {
+func parse_headers(v string) map[string]string {
 	if v == "" {
 		return nil
 	}
 	out := map[string]string{}
-	for _, part := range splitHeaders(v) {
+	for _, part := range split_headers(v) {
 		idx := strings.IndexByte(part, ':')
 		if idx < 0 {
 			continue
@@ -613,9 +613,9 @@ func parseHeaders(v string) map[string]string {
 	return out
 }
 
-// splitHeaders splits v at unescaped commas and removes the `\,` and
+// split_headers splits v at unescaped commas and removes the `\,` and
 // `\\` escapes from each part.
-func splitHeaders(v string) []string {
+func split_headers(v string) []string {
 	var parts []string
 	var cur strings.Builder
 	for i := 0; i < len(v); i++ {
@@ -634,12 +634,12 @@ func splitHeaders(v string) []string {
 	return append(parts, cur.String())
 }
 
-var headerEscaper = strings.NewReplacer(`\`, `\\`, `,`, `\,`)
+var header_escaper = strings.NewReplacer(`\`, `\\`, `,`, `\,`)
 
-// formatHeaders writes h on one line as "Name: value, Name2: value2",
+// format_headers writes h on one line as "Name: value, Name2: value2",
 // sorted by name. Commas and backslashes in names and values are escaped
-// so parseHeaders reads the same map back.
-func formatHeaders(h map[string]string) string {
+// so parse_headers reads the same map back.
+func format_headers(h map[string]string) string {
 	if len(h) == 0 {
 		return ""
 	}
@@ -650,7 +650,7 @@ func formatHeaders(h map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(h))
 	for _, k := range keys {
-		parts = append(parts, headerEscaper.Replace(k)+": "+headerEscaper.Replace(h[k]))
+		parts = append(parts, header_escaper.Replace(k)+": "+header_escaper.Replace(h[k]))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -673,5 +673,5 @@ func OverlayEnviron(ef *EnvFile, environ []string) {
 
 // SettingsFromEnvFile builds Settings from the values in ef.
 func SettingsFromEnvFile(ef *EnvFile) Settings {
-	return settingsFromEnv(ef)
+	return settings_from_env(ef)
 }

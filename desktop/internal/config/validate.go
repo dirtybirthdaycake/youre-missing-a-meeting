@@ -35,10 +35,10 @@ func Validate(s Settings) []error {
 	}
 
 	for i, c := range s.Calendars {
-		label := calendarLabel(i)
+		label := calendar_label(i)
 		if c.URL == "" {
 			add("%s: URL is required", label)
-		} else if err := validateCalendarURL(c.URL); err != nil {
+		} else if err := validate_calendar_url(c.URL); err != nil {
 			add("%s: URL: %w", label, err)
 		}
 		if len(c.ReminderMinutes) == 0 {
@@ -54,7 +54,7 @@ func Validate(s Settings) []error {
 	}
 
 	for i, w := range s.Webhooks {
-		label := webhookLabel(i)
+		label := webhook_label(i)
 		if w.URL == "" {
 			add("%s: URL is required", label)
 		} else if w.Format == FormatApprise {
@@ -84,11 +84,11 @@ func Validate(s Settings) []error {
 		}
 	}
 
-	if len(s.Calendars) > maxListEntries {
-		add("at most %d calendars are supported (numbered keys go up to %d)", maxListEntries, maxListEntries)
+	if len(s.Calendars) > max_list_entries {
+		add("at most %d calendars are supported (numbered keys go up to %d)", max_list_entries, max_list_entries)
 	}
-	if len(s.Webhooks) > maxListEntries {
-		add("at most %d webhooks are supported (numbered keys go up to %d)", maxListEntries, maxListEntries)
+	if len(s.Webhooks) > max_list_entries {
+		add("at most %d webhooks are supported (numbered keys go up to %d)", max_list_entries, max_list_entries)
 	}
 	if s.CheckIntervalSeconds < 10 {
 		add("check_interval must be at least 10 seconds")
@@ -117,7 +117,7 @@ func Validate(s Settings) []error {
 	return errs
 }
 
-func validateCalendarURL(raw string) error {
+func validate_calendar_url(raw string) error {
 	// Accept webcal:// by normalising to https:// for parsing.
 	normalised := raw
 	lower := strings.ToLower(normalised)
@@ -146,14 +146,14 @@ func validateCalendarURL(raw string) error {
 	return nil
 }
 
-func calendarLabel(i int) string {
+func calendar_label(i int) string {
 	if i == 0 {
 		return "calendar 1"
 	}
 	return fmt.Sprintf("calendar %d", i+1)
 }
 
-func webhookLabel(i int) string {
+func webhook_label(i int) string {
 	if i == 0 {
 		return "webhook 1"
 	}

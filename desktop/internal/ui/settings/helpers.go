@@ -140,7 +140,7 @@ func int_slice_to_str(nums []int) string {
 
 // format_headers_text serialises a headers map as newline-separated "Key: Value" lines
 // for the Headers field. Values may contain commas: the settings file escapes them
-// when it stores the headers on one line (see formatHeaders in internal/config).
+// when it stores the headers on one line (see format_headers in internal/config).
 // The lines are sorted by key: a map has no order, and the lines would
 // otherwise change places each time the editor is built.
 func format_headers_text(h map[string]string) string {

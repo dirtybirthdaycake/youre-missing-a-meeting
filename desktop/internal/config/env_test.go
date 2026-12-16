@@ -26,12 +26,12 @@ OUTLOOK_ALERTS_START_AT_LOGIN=false
 `
 
 func TestParseEnvPreservesComments(t *testing.T) {
-	ef, err := parseEnvFile(strings.NewReader(sampleEnv))
+	ef, err := parse_env_file(strings.NewReader(sampleEnv))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	if err = ef.writeTo(&buf); err != nil {
+	if err = ef.write_to(&buf); err != nil {
 		t.Fatal(err)
 	}
 	got := buf.String()
@@ -44,11 +44,11 @@ func TestParseEnvPreservesComments(t *testing.T) {
 }
 
 func TestSettingsRoundTrip(t *testing.T) {
-	ef, err := parseEnvFile(strings.NewReader(sampleEnv))
+	ef, err := parse_env_file(strings.NewReader(sampleEnv))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := settingsFromEnv(ef)
+	s := settings_from_env(ef)
 
 	if len(s.Calendars) != 1 {
 		t.Fatalf("want 1 calendar, got %d", len(s.Calendars))
@@ -77,12 +77,12 @@ func TestSaveAtomic(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".env")
 
-	ef, err := parseEnvFile(strings.NewReader(sampleEnv))
+	ef, err := parse_env_file(strings.NewReader(sampleEnv))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ef.set("OUTLOOK_ALERTS_TIMEZONE", "Europe/London")
-	if err = ef.saveAtomic(path); err != nil {
+	if err = ef.save_atomic(path); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,8 +104,8 @@ OUTLOOK_ALERTS_REMINDER_MINUTES=5
 OUTLOOK_ALERTS_CALENDAR_2_URL=webcal://b.example.com/cal.ics
 OUTLOOK_ALERTS_CALENDAR_2_REMINDER_MINUTES=10
 `
-	ef, _ := parseEnvFile(strings.NewReader(src))
-	s := settingsFromEnv(ef)
+	ef, _ := parse_env_file(strings.NewReader(src))
+	s := settings_from_env(ef)
 	if len(s.Calendars) != 2 {
 		t.Fatalf("want 2 calendars, got %d", len(s.Calendars))
 	}

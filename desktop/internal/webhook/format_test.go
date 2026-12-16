@@ -162,15 +162,15 @@ func free_busy_payload() Payload {
 }
 
 func TestBuildMessage_FreeBusy(t *testing.T) {
-	got := buildMessage(free_busy_payload())
+	got := build_message(free_busy_payload())
 	want := "Busy block on Work starts in 5 min (10:00 AM–10:30 AM, 30 min)"
 	if got != want {
-		t.Errorf("buildMessage = %q, want %q", got, want)
+		t.Errorf("build_message = %q, want %q", got, want)
 	}
 }
 
 func TestFormatNtfy_FreeBusy(t *testing.T) {
-	data, err := formatNtfy(free_busy_payload())
+	data, err := format_ntfy(free_busy_payload())
 	if err != nil {
 		t.Fatal(err)
 	}

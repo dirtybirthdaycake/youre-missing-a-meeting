@@ -19,11 +19,11 @@ func (e errWriter) Write(p []byte) (int, error) {
 
 func TestWriteTo_Error(t *testing.T) {
 	src := "KEY=value\n"
-	ef, _ := parseEnvFile(strings.NewReader(src))
+	ef, _ := parse_env_file(strings.NewReader(src))
 
-	err := ef.writeTo(errWriter{})
+	err := ef.write_to(errWriter{})
 	if err == nil {
-		t.Error("writeTo should return error when Write fails")
+		t.Error("write_to should return error when Write fails")
 	}
 }
 
@@ -56,30 +56,30 @@ func (e *errReader) Read(p []byte) (int, error) {
 }
 
 func TestParseHeaders_Empty(t *testing.T) {
-	h := parseHeaders("")
+	h := parse_headers("")
 	if h != nil {
-		t.Errorf("parseHeaders('') should return nil, got %v", h)
+		t.Errorf("parse_headers('') should return nil, got %v", h)
 	}
 }
 
 func TestParseHeaders_NoColon(t *testing.T) {
-	h := parseHeaders("bad-entry-no-colon")
+	h := parse_headers("bad-entry-no-colon")
 	if len(h) != 0 {
-		t.Errorf("parseHeaders with no colon should return empty/nil, got %v", h)
+		t.Errorf("parse_headers with no colon should return empty/nil, got %v", h)
 	}
 }
 
 func TestSaveAtomic_MissingDir(t *testing.T) {
 	ef := NewEnvFile()
 	// Try to save to a non-existent directory.
-	err := ef.saveAtomic("/tmp/nonexistent-dir-xyz/subdir/.env")
+	err := ef.save_atomic("/tmp/nonexistent-dir-xyz/subdir/.env")
 	if err == nil {
-		t.Error("saveAtomic to missing dir should fail")
+		t.Error("save_atomic to missing dir should fail")
 	}
 }
 
 func TestLoadSettings_ReadError(t *testing.T) {
-	// A file that exists but is a directory — os.Open succeeds but parseEnvFile will not error.
+	// A file that exists but is a directory — os.Open succeeds but parse_env_file will not error.
 	// Instead we test the missing-file path returns no error.
 	_, s, err := LoadSettings("/tmp/nonexistent-env-file-abc.env")
 	if err != nil {
@@ -106,7 +106,7 @@ func TestLoadSettings_PermissionError(t *testing.T) {
 	}
 }
 
-// saveAtomic fails when the directory is read-only (CreateTemp fails).
+// save_atomic fails when the directory is read-only (CreateTemp fails).
 func TestSaveAtomic_ReadOnlyDir(t *testing.T) {
 	skip_without_unix_permissions(t)
 	dir := t.TempDir()
@@ -116,7 +116,7 @@ func TestSaveAtomic_ReadOnlyDir(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
 	ef := NewEnvFile()
-	err := ef.saveAtomic(filepath.Join(dir, ".env"))
+	err := ef.save_atomic(filepath.Join(dir, ".env"))
 	if err == nil {
 		t.Error("expected error saving to read-only directory")
 	}

@@ -260,7 +260,7 @@ func TestFetchAll_KeepsHealthyCalendars(t *testing.T) {
 			{URL: good.URL, ReminderMinutes: []int{5}},
 		},
 	}, test_state(t), nil, "")
-	meetings, err := e.fetchAll(context.Background())
+	meetings, err := e.fetch_all(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "Broken") || !strings.Contains(err.Error(), "401") {
 		t.Errorf("want an error naming the broken calendar and its cause, got %v", err)
 	}

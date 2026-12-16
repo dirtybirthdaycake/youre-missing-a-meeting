@@ -15,8 +15,8 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// releasesAPI is the GitHub releases endpoint. Tests override this to use a local server.
-var releasesAPI = "https://api.github.com/repos/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
+// releases_api is the GitHub releases endpoint. Tests override this to use a local server.
+var releases_api = "https://api.github.com/repos/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
 
 // ReleasesPage is where people can download a release by hand.
 const ReleasesPage = "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
@@ -59,10 +59,10 @@ var download_client = &http.Client{}
 
 // LatestTag fetches the latest release tag (e.g. "v1.2.3") from GitHub.
 func LatestTag() (string, error) {
-	return latestTagFromURL(releasesAPI)
+	return latest_tag_from_url(releases_api)
 }
 
-func latestTagFromURL(api_url string) (string, error) {
+func latest_tag_from_url(api_url string) (string, error) {
 	rel, err := fetch_release(context.Background(), api_url)
 	if err != nil {
 		return "", err
@@ -73,7 +73,7 @@ func latestTagFromURL(api_url string) (string, error) {
 // LatestRelease fetches the latest published release. GitHub leaves drafts
 // and pre-releases out of this endpoint.
 func LatestRelease(ctx context.Context) (Release, error) {
-	return fetch_release(ctx, releasesAPI)
+	return fetch_release(ctx, releases_api)
 }
 
 func fetch_release(ctx context.Context, api_url string) (Release, error) {

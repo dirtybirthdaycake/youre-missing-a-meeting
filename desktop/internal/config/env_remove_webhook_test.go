@@ -46,7 +46,7 @@ func TestApplySettingsToEnv_NoCalendarsClearsCalendarOneKeys(t *testing.T) {
 	ef.set("OUTLOOK_ALERTS_CALENDAR_URL", "https://cal1.example.com/cal.ics")
 	s := DefaultSettings()
 	s.Calendars = nil
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_URL") != "" {
 		t.Error("calendar 1 URL should have been cleared")
 	}

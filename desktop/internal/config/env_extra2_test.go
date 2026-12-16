@@ -17,7 +17,7 @@ func TestApplySettingsToEnv_MultipleCalendarsAndWebhooks(t *testing.T) {
 		{URL: "https://hook1.example.com", Format: FormatJSON},
 		{URL: "https://hook2.example.com", Format: FormatDiscord},
 	}
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_URL") != "https://cal1.example.com/cal.ics" {
 		t.Error("calendar 1 URL not set")
@@ -41,7 +41,7 @@ func TestApplySettingsToEnv_ClearsOldNumberedEntries(t *testing.T) {
 	ef, s, _ := LoadSettingsFromReader(strings.NewReader(src))
 	// Now shrink to 1 calendar — the _2_ keys should be cleared.
 	s.Calendars = s.Calendars[:1]
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_2_URL") != "" {
 		t.Error("calendar 2 URL should have been cleared")
@@ -60,7 +60,7 @@ func TestApplySettingsToEnv_AuthFields(t *testing.T) {
 			Password:        "secret",
 		},
 	}
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN") != "mytoken" {
 		t.Errorf("bearer token not set, got %q", ef.get("OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN"))
@@ -83,7 +83,7 @@ func TestApplySettingsToEnv_WebhookWithHeaders(t *testing.T) {
 			Headers: map[string]string{"X-Token": "abc"},
 		},
 	}
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	headers_val := ef.get("OUTLOOK_ALERTS_WEBHOOK_HEADERS")
 	if !strings.Contains(headers_val, "X-Token") {
@@ -97,8 +97,8 @@ func TestSettingsFromEnv_AuthFields(t *testing.T) {
 		"OUTLOOK_ALERTS_CALENDAR_BEARER_TOKEN=mytoken\n" +
 		"OUTLOOK_ALERTS_CALENDAR_USERNAME=alice\n" +
 		"OUTLOOK_ALERTS_CALENDAR_PASSWORD=secret\n"
-	ef, _ := parseEnvFile(strings.NewReader(src))
-	s := settingsFromEnv(ef)
+	ef, _ := parse_env_file(strings.NewReader(src))
+	s := settings_from_env(ef)
 	if len(s.Calendars) != 1 {
 		t.Fatal("expected 1 calendar")
 	}
@@ -124,9 +124,9 @@ func TestParseFormat_AllValues(t *testing.T) {
 		{"", FormatJSON},
 	}
 	for _, c := range cases {
-		got := parseFormat(c.in)
+		got := parse_format(c.in)
 		if got != c.want {
-			t.Errorf("parseFormat(%q) = %q, want %q", c.in, got, c.want)
+			t.Errorf("parse_format(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -136,8 +136,8 @@ func TestSettingsFromEnv_DailyAgenda(t *testing.T) {
 		"OUTLOOK_ALERTS_REMINDER_MINUTES=5\n" +
 		"OUTLOOK_ALERTS_DAILY_AGENDA=true\n" +
 		"OUTLOOK_ALERTS_DAILY_AGENDA_TIME=8:30\n"
-	ef, _ := parseEnvFile(strings.NewReader(src))
-	s := settingsFromEnv(ef)
+	ef, _ := parse_env_file(strings.NewReader(src))
+	s := settings_from_env(ef)
 	if !s.DailyAgendaEnabled {
 		t.Error("DailyAgendaEnabled should be true")
 	}
@@ -161,14 +161,14 @@ func TestValidate_MultipleErrors(t *testing.T) {
 }
 
 func TestCalendarLabel_Second(t *testing.T) {
-	if calendarLabel(1) != "calendar 2" {
-		t.Errorf("calendarLabel(1) = %q", calendarLabel(1))
+	if calendar_label(1) != "calendar 2" {
+		t.Errorf("calendar_label(1) = %q", calendar_label(1))
 	}
 }
 
 func TestWebhookLabel_Second(t *testing.T) {
-	if webhookLabel(1) != "webhook 2" {
-		t.Errorf("webhookLabel(1) = %q", webhookLabel(1))
+	if webhook_label(1) != "webhook 2" {
+		t.Errorf("webhook_label(1) = %q", webhook_label(1))
 	}
 }
 
@@ -186,10 +186,10 @@ func TestEnvQuoting_RoundTrip(t *testing.T) {
 		ef := NewEnvFile()
 		ef.set("KEY", value)
 		var buf bytes.Buffer
-		if err := ef.writeTo(&buf); err != nil {
+		if err := ef.write_to(&buf); err != nil {
 			t.Fatal(err)
 		}
-		back, err := parseEnvFile(&buf)
+		back, err := parse_env_file(&buf)
 		if err != nil {
 			t.Fatal(err)
 		}

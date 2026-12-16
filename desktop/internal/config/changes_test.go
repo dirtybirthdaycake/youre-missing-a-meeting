@@ -33,17 +33,17 @@ func TestChangeAlertSettings_RoundTrip(t *testing.T) {
 		t.Errorf("window %d, details %v", s.ChangeWindowHours, s.ChangeAlertDetails)
 	}
 
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_2_CHANGE_ALERTS") != "" {
 		t.Error("the default (on) should not leave a key behind")
 	}
-	again := settingsFromEnv(ef)
+	again := settings_from_env(ef)
 	if !again.Calendars[0].NoChangeAlerts || again.ChangeWindowHours != 48 || !again.ChangeAlertDetails {
 		t.Errorf("round trip lost change settings: %+v", again)
 	}
 
 	s.ChangeWindowHours = DefaultChangeWindowHours
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CHANGE_WINDOW_HOURS") != "" {
 		t.Error("the default window should not leave a key behind")
 	}

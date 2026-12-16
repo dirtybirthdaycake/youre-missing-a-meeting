@@ -100,38 +100,38 @@ func default_window(now time.Time) (from, until time.Time) {
 	return now.Add(-default_lookback), now.Add(default_horizon)
 }
 
-// expandRecurrences takes the raw parsed events (which may include recurring
+// expand_recurrences takes the raw parsed events (which may include recurring
 // master events and per-occurrence overrides) and returns a flat list of
 // individual occurrences, deduplicated by UID+start-time. It expands within
 // the default window around the current time.
-func expandRecurrences(events []rawEvent) []rawEvent {
+func expand_recurrences(events []raw_event) []raw_event {
 	from, until := default_window(time.Now())
-	return expandRecurrencesIn(events, from, until)
+	return expand_recurrences_in(events, from, until)
 }
 
-// expandRecurrencesIn is expandRecurrences with an explicit window: it emits
+// expand_recurrences_in is expand_recurrences with an explicit window: it emits
 // the occurrences that overlap [from, until], i.e. that end after from and
 // start no later than until. Single events are passed through untouched.
 // A feed past the expansion limits yields nothing; ParseWindow reports it.
-func expandRecurrencesIn(events []rawEvent, from, until time.Time) []rawEvent {
+func expand_recurrences_in(events []raw_event, from, until time.Time) []raw_event {
 	out, _ := expand_window(events, from, until)
 	return out
 }
 
-// expand_window is expandRecurrencesIn, failing with ErrFeedTooComplex when
+// expand_window is expand_recurrences_in, failing with ErrFeedTooComplex when
 // the feed's series go past the expansion limits.
-func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error) {
+func expand_window(events []raw_event, from, until time.Time) ([]raw_event, error) {
 	budget := new_expansion_budget()
 	// Separate masters (they have an RRULE or RDATEs) from overrides (they
 	// have a RECURRENCE-ID).
 	type masterKey struct{ uid string }
-	masters := map[masterKey]rawEvent{}
-	overrides := map[string][]rawEvent{} // keyed by uid
-	singles := []rawEvent{}
+	masters := map[masterKey]raw_event{}
+	overrides := map[string][]raw_event{} // keyed by uid
+	singles := []raw_event{}
 
 	for _, ev := range events {
-		if !ev.recurrenceID.IsZero() {
-			ev.original_start = ev.recurrenceID
+		if !ev.recurrence_id.IsZero() {
+			ev.original_start = ev.recurrence_id
 			overrides[ev.uid] = append(overrides[ev.uid], ev)
 			continue
 		}
@@ -142,7 +142,7 @@ func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error)
 		singles = append(singles, ev)
 	}
 
-	var out []rawEvent
+	var out []raw_event
 	out = append(out, singles...)
 
 	// Expand each master.
@@ -153,7 +153,7 @@ func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error)
 		if d := master.end.Sub(master.start); d > 0 {
 			lo = from.Add(-d)
 		}
-		inWindow := func(t time.Time) bool {
+		in_window := func(t time.Time) bool {
 			return !t.Before(lo) && !t.After(until)
 		}
 		occurrences, err := expand_master(master, lo, until, budget)
@@ -162,7 +162,7 @@ func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error)
 		}
 		for _, occ := range occurrences {
 			// Apply override if one exists for this start time.
-			occ = applyOverride(occ, overrides[master.uid])
+			occ = apply_override(occ, overrides[master.uid])
 			out = append(out, occ)
 		}
 
@@ -173,7 +173,7 @@ func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error)
 		// swapped in above or point at an occurrence the rule does not
 		// produce (e.g. one removed by EXDATE), so they are left alone.
 		for _, ov := range overrides[master.uid] {
-			if !inWindow(ov.recurrenceID) && !ov.start.After(until) && !ov.end.Before(from) {
+			if !in_window(ov.recurrence_id) && !ov.start.After(until) && !ov.end.Before(from) {
 				out = append(out, ov)
 			}
 		}
@@ -195,7 +195,7 @@ func expand_window(events []rawEvent, from, until time.Time) ([]rawEvent, error)
 }
 
 // expandMaster is expand_master with a budget of its own.
-func expandMaster(master rawEvent, from, until time.Time) []rawEvent {
+func expandMaster(master raw_event, from, until time.Time) []raw_event {
 	out, _ := expand_master(master, from, until, new_expansion_budget())
 	return out
 }
@@ -204,7 +204,7 @@ func expandMaster(master rawEvent, from, until time.Time) []rawEvent {
 // within the expansion limits. A series that goes past its own limits is read
 // as its first occurrence alone; ErrFeedTooComplex means the feed as a whole
 // went past them.
-func expand_master(master rawEvent, from, until time.Time, budget *expansion_budget) (out []rawEvent, err error) {
+func expand_master(master raw_event, from, until time.Time, budget *expansion_budget) (out []raw_event, err error) {
 	// rrule-go panics on some rules a feed can hold: an index out of range
 	// for "the tenth Friday" of a month (FREQ=MONTHLY;BYDAY=10FR), or for a
 	// series that starts in the year 0. Nothing above recovers, so one
@@ -212,7 +212,7 @@ func expand_master(master rawEvent, from, until time.Time, budget *expansion_bud
 	// read as its first occurrence, as an unreadable one is.
 	defer func() {
 		if recover() != nil {
-			out, err = []rawEvent{master}, nil
+			out, err = []raw_event{master}, nil
 		}
 	}()
 	if budget.expired() {
@@ -224,7 +224,7 @@ func expand_master(master rawEvent, from, until time.Time, budget *expansion_bud
 		r, steps, ok := bounded_rule(master.rrule, master.start, from)
 		if !ok {
 			// Unreadable, or past the limits: a single event.
-			return []rawEvent{master}, nil
+			return []raw_event{master}, nil
 		}
 		limit = steps
 		until_in_zone(r, master.rrule, master.start.Location())
@@ -245,7 +245,7 @@ func expand_master(master rawEvent, from, until time.Time, budget *expansion_bud
 	next := set.Iterator()
 	for steps := 0; ; steps++ {
 		if steps == limit || len(times) > max_series_occurrences {
-			return []rawEvent{master}, nil
+			return []raw_event{master}, nil
 		}
 		if steps%1024 == 1023 && budget.expired() {
 			return nil, ErrFeedTooComplex
@@ -266,7 +266,7 @@ func expand_master(master rawEvent, from, until time.Time, budget *expansion_bud
 	duration := master.end.Sub(master.start)
 	days := all_day_days(master)
 
-	out = make([]rawEvent, 0, len(times))
+	out = make([]raw_event, 0, len(times))
 	for _, t := range times {
 		occ := master
 		occ.start = t
@@ -491,8 +491,8 @@ func fast_forward(o rrule.ROption, start, from time.Time) time.Time {
 // timed event or one with no length, whose occurrences keep the master's
 // duration. The loop is bounded so a corrupt end date cannot hold up a
 // parse.
-func all_day_days(master rawEvent) int {
-	if !master.isAllDay || !master.end.After(master.start) {
+func all_day_days(master raw_event) int {
+	if !master.is_all_day || !master.end.After(master.start) {
 		return 0
 	}
 	days := 1
@@ -533,11 +533,11 @@ func rule_part(rule, name string) (string, bool) {
 	return "", false
 }
 
-// applyOverride replaces occ with the matching override if one exists
-// (matched by recurrenceID ≈ occ.start, within 1 second).
-func applyOverride(occ rawEvent, overrides []rawEvent) rawEvent {
+// apply_override replaces occ with the matching override if one exists
+// (matched by recurrence_id ≈ occ.start, within 1 second).
+func apply_override(occ raw_event, overrides []raw_event) raw_event {
 	for _, ov := range overrides {
-		if abs(ov.recurrenceID.Sub(occ.start)) < time.Second {
+		if abs(ov.recurrence_id.Sub(occ.start)) < time.Second {
 			return ov
 		}
 	}
@@ -546,19 +546,19 @@ func applyOverride(occ rawEvent, overrides []rawEvent) rawEvent {
 
 // dedup removes exact UID+Start duplicates, keeping the highest Sequence. The
 // result is ordered by start, then UID, so equal starts are stable across parses.
-func dedup(events *[]rawEvent) {
+func dedup(events *[]raw_event) {
 	type key struct {
 		uid   string
 		start time.Time
 	}
-	best := map[key]rawEvent{}
+	best := map[key]raw_event{}
 	for _, ev := range *events {
 		k := key{ev.uid, ev.start.UTC().Truncate(time.Second)}
 		if existing, ok := best[k]; !ok || ev.sequence > existing.sequence {
 			best[k] = ev
 		}
 	}
-	out := make([]rawEvent, 0, len(best))
+	out := make([]raw_event, 0, len(best))
 	for _, ev := range best {
 		out = append(out, ev)
 	}
