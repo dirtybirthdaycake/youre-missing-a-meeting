@@ -415,3 +415,44 @@ func TestManager_UpdatedNotice(t *testing.T) {
 		t.Error("clicking the popover notice should hide the popover and the notice")
 	}
 }
+
+// Opening the popover while the Settings window has focus makes Settings
+// lose focus before the popover gains it. That loss must not close the
+// popover; a loss after the popover took focus must.
+func TestManager_PopoverSurvivesFocusHandOff(t *testing.T) {
+	f := new_fake(t)
+	m := New(f, idle_engine(t), Options{})
+
+	m.show_popover()
+	m.on_exited_foreground() // Settings loses focus to the opening popover
+	if !m.pop_visible {
+		t.Fatal("the hand-off from another app window closed the popover")
+	}
+	m.on_entered_foreground() // the popover gains focus
+	if m.pop_awaiting_focus {
+		t.Error("gaining focus should end the wait for it")
+	}
+	m.on_exited_foreground() // a click elsewhere
+	if m.pop_visible {
+		t.Fatal("losing focus after taking it should close the popover")
+	}
+	if m.pop_hid_at.IsZero() {
+		t.Error("a focus-loss hide should arm the reopen guard")
+	}
+	m.on_entered_foreground() // hidden: no-op
+	m.on_exited_foreground()  // hidden: no-op
+}
+
+// A window manager that never gives the popover focus must not leave it
+// open for good: past the grace period a focus loss closes it.
+func TestManager_PopoverFocusGraceExpires(t *testing.T) {
+	f := new_fake(t)
+	m := New(f, idle_engine(t), Options{})
+
+	m.show_popover()
+	m.pop_shown_at = time.Now().Add(-2 * focus_grace)
+	m.on_exited_foreground()
+	if m.pop_visible {
+		t.Error("a focus loss after the grace period should close the popover")
+	}
+}
