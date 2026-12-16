@@ -60,10 +60,7 @@ func number_entry(value int, unit string, changed func(int, bool)) *widget.Entry
 
 func (s *state) build_alerts_pane() fyne.CanvasObject {
 	desktop := w.NewListRow("Desktop notifications", "Native OS notification for each reminder",
-		w.NewSwitch(s.cfg.DesktopNotifications, func(v bool) {
-			s.cfg.DesktopNotifications = v
-			s.changed()
-		}))
+		w.NewSwitch(s.cfg.DesktopNotifications, s.set_bool(&s.cfg.DesktopNotifications)))
 
 	agenda_error := w.NewCaption(theme.ColorAlert)
 	agenda_time := new_entry(s.cfg.DailyAgendaTime, "08:00", true, func(v string) {
@@ -78,10 +75,7 @@ func (s *state) build_alerts_pane() fyne.CanvasObject {
 	})
 	agenda := w.NewListRow("Morning agenda", "Summary of today's meetings",
 		sized(mono(agenda_time), 84),
-		w.NewSwitch(s.cfg.DailyAgendaEnabled, func(v bool) {
-			s.cfg.DailyAgendaEnabled = v
-			s.changed()
-		}))
+		w.NewSwitch(s.cfg.DailyAgendaEnabled, s.set_bool(&s.cfg.DailyAgendaEnabled)))
 
 	late_error := w.NewCaption(theme.ColorAlert)
 	late := w.NewListRow("Late reminders", "Still alert if the app was asleep, up to",
@@ -107,10 +101,7 @@ func (s *state) build_alerts_pane() fyne.CanvasObject {
 			s.changed()
 		})), 84))
 	change_details := w.NewListRow("Renames and location changes", "Also alert when only these change",
-		w.NewSwitch(s.cfg.ChangeAlertDetails, func(v bool) {
-			s.cfg.ChangeAlertDetails = v
-			s.changed()
-		}))
+		w.NewSwitch(s.cfg.ChangeAlertDetails, s.set_bool(&s.cfg.ChangeAlertDetails)))
 
 	test := w.NewButton("Send a test notification", w.ButtonLink, func() {
 		s.app.SendNotification(&fyne.Notification{
@@ -131,17 +122,11 @@ func (s *state) build_alerts_pane() fyne.CanvasObject {
 // ---- General ---------------------------------------------------------------
 
 func (s *state) build_general_pane() fyne.CanvasObject {
-	login := w.NewListRow("Start at login", "", w.NewSwitch(s.cfg.StartAtLogin, func(v bool) {
-		s.cfg.StartAtLogin = v
-		s.changed()
-	}))
+	login := w.NewListRow("Start at login", "", w.NewSwitch(s.cfg.StartAtLogin, s.set_bool(&s.cfg.StartAtLogin)))
 	// The app reads this once, as it starts, to decide whether to run under
 	// a supervisor; the subtitle says so.
 	reopen := w.NewListRow("Reopen if closed", "If it crashes or is ended from outside. Applies on next start",
-		w.NewSwitch(s.cfg.ReopenIfClosed, func(v bool) {
-			s.cfg.ReopenIfClosed = v
-			s.changed()
-		}))
+		w.NewSwitch(s.cfg.ReopenIfClosed, s.set_bool(&s.cfg.ReopenIfClosed)))
 
 	tz_error := w.NewCaption(theme.ColorAlert)
 	tz := widget.NewSelectEntry(append([]string{system_zone_label}, common_zones...))

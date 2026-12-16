@@ -409,11 +409,11 @@ func TestListGroup_RowsAndDividers(t *testing.T) {
 	each_variant(t, func() { g.Refresh() })
 
 	d := NewListRow("New", "")
-	g.SetRows(d)
-	if g.MinSize().Height != d.MinSize().Height+2 {
-		t.Errorf("after SetRows height = %v", g.MinSize().Height)
+	one := NewListGroup(d)
+	if one.MinSize().Height != d.MinSize().Height+2 {
+		t.Errorf("one-row group height = %v", one.MinSize().Height)
 	}
-	g.Resize(fyne.NewSize(360, 100))
+	one.Resize(fyne.NewSize(360, 100))
 
 	tall := NewListRow("Tall", "", NewPanel(NewText("x"), "", 0, 0, 40))
 	if tall.MinSize().Height <= theme.HeightRow {

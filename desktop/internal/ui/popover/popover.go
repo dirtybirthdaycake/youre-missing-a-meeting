@@ -457,8 +457,8 @@ func (p *Popover) build_hero(a agenda, all []calendar.Meeting, cals []config.Cal
 }
 
 func next_day_label(m calendar.Meeting, now time.Time) string {
-	tomorrow := end_of_day(now)
-	if m.Start.Before(end_of_day(tomorrow)) {
+	tomorrow := engine.EndOfDay(now)
+	if m.Start.Before(engine.EndOfDay(tomorrow)) {
 		return "tomorrow " + clock(m.Start)
 	}
 	return m.Start.Format("Mon 2 Jan") + " " + clock(m.Start)

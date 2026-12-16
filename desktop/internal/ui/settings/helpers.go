@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,9 +19,7 @@ func reminder_summary(mins []int) string {
 	if len(mins) == 0 {
 		return "5 min"
 	}
-	sorted := append([]int(nil), mins...)
-	sort.Sort(sort.Reverse(sort.IntSlice(sorted)))
-	return int_slice_to_str(sorted) + " min"
+	return int_slice_to_str(sorted_desc(mins)) + " min"
 }
 
 // webhook_formats lists every webhook format with its label, in the order
@@ -119,6 +119,25 @@ func mask_url(raw string) string {
 	return u.Scheme + "://" + u.Host + "/…"
 }
 
+// without returns list minus every v, leaving list itself alone.
+func without(list []int, v int) []int {
+	var out []int
+	for _, x := range list {
+		if x != v {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// sorted_desc returns a copy of list, largest first.
+func sorted_desc(list []int) []int {
+	out := slices.Clone(list)
+	slices.SortFunc(out, func(a, b int) int { return cmp.Compare(b, a) })
+	return out
+}
+
+// int_slice_to_str joins nums as "15, 5, 0".
 func int_slice_to_str(nums []int) string {
 	parts := make([]string, len(nums))
 	for i, n := range nums {

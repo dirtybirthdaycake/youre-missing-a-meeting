@@ -27,6 +27,15 @@ type FetchAuth struct {
 	Password    string
 }
 
+// AuthFor returns the credentials cal's feed is fetched with, or nil when
+// it names none.
+func AuthFor(cal config.CalendarConfig) *FetchAuth {
+	if cal.BearerToken == "" && cal.Username == "" {
+		return nil
+	}
+	return &FetchAuth{BearerToken: cal.BearerToken, Username: cal.Username, Password: cal.Password}
+}
+
 // fetch_transport is nil, meaning Go's default. Tests substitute one that
 // trusts their TLS server.
 var fetch_transport http.RoundTripper

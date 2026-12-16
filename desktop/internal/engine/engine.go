@@ -542,14 +542,7 @@ func (e *Engine) fetch_all(ctx context.Context) ([]calendar.Meeting, error) {
 	results := make([]fetched, len(cals))
 	var wg sync.WaitGroup
 	for i, cal := range cals {
-		var auth *calendar.FetchAuth
-		if cal.BearerToken != "" || cal.Username != "" {
-			auth = &calendar.FetchAuth{
-				BearerToken: cal.BearerToken,
-				Username:    cal.Username,
-				Password:    cal.Password,
-			}
-		}
+		auth := calendar.AuthFor(cal)
 		prev, had := e.parsed[i]
 		wg.Add(1)
 		go func(i int, cal config.CalendarConfig, auth *calendar.FetchAuth, prev parsed_feed, had bool) {
@@ -962,10 +955,8 @@ func same_day(a, b time.Time) bool {
 // meetings_for_day returns meetings that start on the same calendar day as ref.
 func meetings_for_day(all []calendar.Meeting, ref time.Time) []calendar.Meeting {
 	var out []calendar.Meeting
-	y, mo, d := ref.Date()
 	for _, m := range all {
-		my, mmo, md := m.Start.In(ref.Location()).Date()
-		if my == y && mmo == mo && md == d {
+		if same_day(ref, m.Start) {
 			out = append(out, m)
 		}
 	}
