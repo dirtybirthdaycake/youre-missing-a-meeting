@@ -64,10 +64,7 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 				return gave_up(parent, ctx, last_err, ctx.Err())
 			case <-time.After(delay):
 			}
-			delay *= 2
-			if delay > max_retry_delay {
-				delay = max_retry_delay
-			}
+			delay = min(delay*2, max_retry_delay)
 		}
 
 		err := do_send(ctx, client, cfg, payload)
@@ -92,11 +89,7 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 			// Respect Retry-After, but no further than the backoff allows:
 			// honoured in full, an hour from one webhook held back every
 			// alert queued behind it (#198).
-			ra := http_err.retry_after
-			if ra > max_retry_delay {
-				ra = max_retry_delay
-			}
-			if ra > 0 {
+			if ra := min(http_err.retry_after, max_retry_delay); ra > 0 {
 				delay = ra
 			}
 			continue
@@ -114,7 +107,7 @@ func Send(ctx context.Context, cfg config.WebhookConfig, payload []byte) error {
 // cancellation or deadline is returned as it was; running out of Send's
 // time says so.
 func gave_up(parent, ctx context.Context, last_err, err error) error {
-	// lastErr is detail for the log, not wrapped: callers match on err alone.
+	// last_err is detail for the log, not wrapped: callers match on err alone.
 	if parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		//nolint:errorlint // see above
 		return fmt.Errorf("webhook: abandoned after %v, too late to be useful (last attempt: %v): %w",

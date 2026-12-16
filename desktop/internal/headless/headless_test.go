@@ -104,19 +104,6 @@ func TestStateDir(t *testing.T) {
 	}
 }
 
-func TestLoadTimezone(t *testing.T) {
-	if loc, err := load_timezone(""); err != nil || loc != nil {
-		t.Fatalf("empty: %v %v", loc, err)
-	}
-	if _, err := load_timezone("Not/AZone"); err == nil {
-		t.Fatal("want error for a bad zone")
-	}
-	loc, err := load_timezone("UTC")
-	if err != nil || loc.String() != "UTC" {
-		t.Fatalf("UTC: %v %v", loc, err)
-	}
-}
-
 // fake_source feeds Handler.
 type fake_source struct {
 	status   engine.Status

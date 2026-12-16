@@ -94,8 +94,8 @@ func MinutesUntil(start, now time.Time) int {
 // PendingReminders returns reminders that should fire now.
 //
 // Rules:
-//   - A reminder for m at N minutes before becomes due at fireAt = start - N
-//     and stays due until lateWindow after the meeting starts, so a reminder
+//   - A reminder for m at N minutes before becomes due at fire_at = start - N
+//     and stays due until late_window after the meeting starts, so a reminder
 //     missed while the machine was asleep is still delivered.
 //   - When several reminders for the same meeting are due in the same check,
 //     only the most urgent one (smallest MinutesBefore) is returned; the rest

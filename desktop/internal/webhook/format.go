@@ -185,13 +185,17 @@ func build_group_message(p Payload) string {
 // The webhook URL should be the ntfy topic URL (e.g. https://ntfy.sh/my-alerts).
 func format_ntfy(p Payload) ([]byte, error) {
 	a := p.alert()
-	body := map[string]any{
-		"title":    a.Title(p.Now),
-		"message":  a.Body(),
+	return ntfy_body(a.Title(p.Now), a.Body())
+}
+
+// ntfy_body is an ntfy publish body at high priority with a calendar tag.
+func ntfy_body(title, message string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"title":    title,
+		"message":  message,
 		"priority": 4,
 		"tags":     []string{"calendar"},
-	}
-	return json.Marshal(body)
+	})
 }
 
 // format_change builds the body for a change alert. JSON payloads say
@@ -207,12 +211,7 @@ func format_change(format config.WebhookFormat, c calendar.Change, now time.Time
 	case config.FormatApprise:
 		return json.Marshal(apprise_message{Title: change_title, Body: defang_mentions.Replace(text)})
 	case config.FormatNtfy:
-		return json.Marshal(map[string]any{
-			"title":    change_title,
-			"message":  text,
-			"priority": 4,
-			"tags":     []string{"calendar"},
-		})
+		return ntfy_body(change_title, text)
 	}
 	body := map[string]any{
 		"kind":        "change",
