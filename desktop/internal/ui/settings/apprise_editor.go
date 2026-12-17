@@ -199,7 +199,6 @@ func (e *apprise_editor) picker_objects() []fyne.CanvasObject {
 			if i == apprise_result_limit {
 				break
 			}
-			svc := svc
 			btn := widget.NewButton(svc.Name+"  ·  "+strings.Join(svc.Schemes, ", "), func() { e.choose(svc) })
 			btn.Alignment = widget.ButtonAlignLeading
 			btn.Importance = widget.LowImportance

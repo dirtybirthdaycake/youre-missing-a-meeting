@@ -128,7 +128,7 @@ func TestDispatch_ActiveSnooze_SkipsNotification(t *testing.T) {
 	}
 }
 
-// --- fetchAll with auth ---
+// --- fetch_all with auth ---
 
 func TestFetchAll_WithBearerAuth(t *testing.T) {
 	var got_auth string
@@ -145,9 +145,9 @@ func TestFetchAll_WithBearerAuth(t *testing.T) {
 	}
 	e := New(settings, test_state(t), nil, "")
 
-	_, err := e.fetchAll(context.Background())
+	_, err := e.fetch_all(context.Background())
 	if err != nil {
-		t.Fatalf("fetchAll failed: %v", err)
+		t.Fatalf("fetch_all failed: %v", err)
 	}
 	if got_auth != "Bearer tok123" {
 		t.Errorf("want 'Bearer tok123', got %q", got_auth)

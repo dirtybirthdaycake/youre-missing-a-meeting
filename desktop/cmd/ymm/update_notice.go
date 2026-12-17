@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"strings"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/updater"
 )
@@ -37,7 +36,7 @@ func read_update_notice(path, current string) start_notice {
 	}
 	switch {
 	case n.Installed(current):
-		return start_notice{updated: tag_of(n.To), release_url: n.ReleaseURL()}
+		return start_notice{updated: updater.Tag(n.To), release_url: n.ReleaseURL()}
 	case updater.IsNewer(n.To, current):
 		if !n.Failed {
 			log.Printf("updater: the install of %s did not happen; it will wait for a click", n.To)
@@ -57,7 +56,7 @@ func read_update_notice(path, current string) start_notice {
 // it, unless it now names another release (an install that started since).
 func acknowledge_notice(path, tag string) {
 	n, ok, err := updater.LoadNotice(path)
-	if err != nil || (ok && tag_of(n.To) != tag) {
+	if err != nil || (ok && updater.Tag(n.To) != tag) {
 		return
 	}
 	clear_notice(path)
@@ -75,10 +74,4 @@ func clear_notice(path string) {
 	if err := updater.ClearNotice(path); err != nil {
 		log.Printf("updater: remove update notice: %v", err)
 	}
-}
-
-// tag_of spells a version as a release tag: "1.2.3" and "v1.2.3" are both
-// "v1.2.3".
-func tag_of(version string) string {
-	return "v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
 }

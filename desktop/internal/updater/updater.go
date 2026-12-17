@@ -15,8 +15,8 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// releasesAPI is the GitHub releases endpoint. Tests override this to use a local server.
-var releasesAPI = "https://api.github.com/repos/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
+// releases_api is the GitHub releases endpoint. Tests override this to use a local server.
+var releases_api = "https://api.github.com/repos/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
 
 // ReleasesPage is where people can download a release by hand.
 const ReleasesPage = "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
@@ -57,23 +57,10 @@ var http_client = &http.Client{Timeout: 10 * time.Minute}
 // making progress is given up by the stall guard in download.go instead.
 var download_client = &http.Client{}
 
-// LatestTag fetches the latest release tag (e.g. "v1.2.3") from GitHub.
-func LatestTag() (string, error) {
-	return latestTagFromURL(releasesAPI)
-}
-
-func latestTagFromURL(api_url string) (string, error) {
-	rel, err := fetch_release(context.Background(), api_url)
-	if err != nil {
-		return "", err
-	}
-	return rel.Tag, nil
-}
-
 // LatestRelease fetches the latest published release. GitHub leaves drafts
 // and pre-releases out of this endpoint.
 func LatestRelease(ctx context.Context) (Release, error) {
-	return fetch_release(ctx, releasesAPI)
+	return fetch_release(ctx, releases_api)
 }
 
 func fetch_release(ctx context.Context, api_url string) (Release, error) {
@@ -108,13 +95,18 @@ func fetch_release(ctx context.Context, api_url string) (Release, error) {
 // whole would otherwise hold whatever the server sends for 15 seconds.
 const max_release_bytes = 4 << 20
 
+// Tag spells a version as a release tag: "1.2.3" and "v1.2.3" are both
+// "v1.2.3".
+func Tag(version string) string {
+	return "v" + strings.TrimPrefix(strings.TrimSpace(version), "v")
+}
+
 // IsNewer reports whether latest is a strictly newer semantic version than
 // current. current is the version ldflags variable (e.g. "1.2.3" or "dev");
 // anything that is not a valid version never triggers an update. Pre-release
 // ordering applies, so a final release is offered to its release candidates.
 func IsNewer(latest, current string) bool {
-	latest_v := "v" + strings.TrimPrefix(strings.TrimSpace(latest), "v")
-	current_v := "v" + strings.TrimPrefix(strings.TrimSpace(current), "v")
+	latest_v, current_v := Tag(latest), Tag(current)
 	if !semver.IsValid(latest_v) || !semver.IsValid(current_v) {
 		return false
 	}

@@ -146,7 +146,7 @@ func TestDailyAgenda_WakeOnLaterDaySendsThatDay(t *testing.T) {
 	e := wake_engine(t, wake_settings(t, cal_srv, fire.Format("15:04")), clock, notified)
 	// Thursday's agenda has already been sent; the machine then sleeps
 	// through to Monday morning.
-	e.agendaSentDay = base.YearDay()
+	e.agenda_sent_day = base.YearDay()
 	e.Start()
 	defer e.Stop()
 	wait_for_feed(t, e)
@@ -190,7 +190,7 @@ func TestDailyAgenda_WakeBeforeLaterDaysTimeWaits(t *testing.T) {
 	e := wake_engine(t, wake_settings(t, cal_srv, fire.Format("15:04")), clock, notified)
 	// Thursday's agenda has gone out; the machine sleeps until Friday 07:15,
 	// a quarter of an hour before Friday's agenda time.
-	e.agendaSentDay = base.YearDay()
+	e.agenda_sent_day = base.YearDay()
 	e.Start()
 	defer e.Stop()
 	wait_for_feed(t, e)

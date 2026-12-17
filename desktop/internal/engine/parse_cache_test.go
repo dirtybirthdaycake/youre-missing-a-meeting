@@ -256,13 +256,13 @@ func TestTick_DueReminderDoesNotWaitForFeed(t *testing.T) {
 
 	// Seed the last good copy without sending anything: the reminder is
 	// marked as due but the first tick has not run yet.
-	meetings, err := e.fetchAll(context.Background())
+	meetings, err := e.fetch_all(context.Background())
 	if err != nil || len(meetings) != 1 {
 		t.Fatalf("seed fetch: %v %v", meetings, err)
 	}
-	e.meetingsMu.Lock()
+	e.meetings_mu.Lock()
 	e.meetings = meetings
-	e.meetingsMu.Unlock()
+	e.meetings_mu.Unlock()
 
 	hang.Store(true)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

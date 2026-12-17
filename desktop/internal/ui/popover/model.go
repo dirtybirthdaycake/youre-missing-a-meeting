@@ -3,6 +3,7 @@ package popover
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,16 +20,11 @@ type agenda struct {
 	next_day *calendar.Meeting
 }
 
-func end_of_day(now time.Time) time.Time {
-	y, m, d := now.Date()
-	return time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())
-}
-
 // build_agenda picks the hero meeting and the "Later today" list. All-day
 // events never become the hero; they are listed at the top of later.
 func build_agenda(all []calendar.Meeting, now time.Time) agenda {
 	var a agenda
-	midnight := end_of_day(now)
+	midnight := engine.EndOfDay(now)
 	for i := range all {
 		m := all[i]
 		if !m.End.After(now) {
@@ -49,15 +45,15 @@ func build_agenda(all []calendar.Meeting, now time.Time) agenda {
 		a.later = append(a.later, m)
 	}
 	// All-day events first, then by start time (input is already sorted).
-	var all_day, timed []calendar.Meeting
-	for _, m := range a.later {
-		if m.IsAllDay {
-			all_day = append(all_day, m)
-		} else {
-			timed = append(timed, m)
+	slices.SortStableFunc(a.later, func(x, y calendar.Meeting) int {
+		if x.IsAllDay == y.IsAllDay {
+			return 0
 		}
-	}
-	a.later = append(all_day, timed...)
+		if x.IsAllDay {
+			return -1
+		}
+		return 1
+	})
 	return a
 }
 
@@ -177,7 +173,7 @@ func pause_text(until time.Time, forever bool, now time.Time) string {
 	if until.Equal(engine.EndOfDay(now)) {
 		return "Alerts paused for the rest of today"
 	}
-	if until.Before(end_of_day(now)) {
+	if until.Before(engine.EndOfDay(now)) {
 		return "Alerts paused until " + clock(until)
 	}
 	return "Alerts paused until " + until.Format("Mon") + " " + clock(until)

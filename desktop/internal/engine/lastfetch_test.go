@@ -10,16 +10,16 @@ func TestLastFetch(t *testing.T) {
 	if !e.LastFetch().IsZero() {
 		t.Fatal("want zero before any fetch")
 	}
-	e.setStatus(StatusFetching, nil)
+	e.set_status(StatusFetching, nil)
 	if !e.LastFetch().IsZero() {
 		t.Fatal("fetching must not count as a finished fetch")
 	}
-	e.setStatus(StatusFetchFail, errors.New("x"))
+	e.set_status(StatusFetchFail, errors.New("x"))
 	first := e.LastFetch()
 	if first.IsZero() {
 		t.Fatal("a failed fetch still finished")
 	}
-	e.setStatus(StatusOK, nil)
+	e.set_status(StatusOK, nil)
 	if e.LastFetch().Before(first) {
 		t.Fatal("last fetch went backwards")
 	}

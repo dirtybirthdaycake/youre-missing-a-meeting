@@ -12,23 +12,23 @@ import (
 	ics "github.com/arran4/golang-ical"
 )
 
-// rawEvent holds everything parsed from a single VEVENT block before
+// raw_event holds everything parsed from a single VEVENT block before
 // recurrence expansion.
-type rawEvent struct {
-	uid          string
-	summary      string
-	start        time.Time
-	end          time.Time
-	location     string
-	joinURL      string
-	organizer    string
-	status       MeetingStatus
-	showAs       ShowAs
-	isAllDay     bool
-	rrule        string
-	exdates      []time.Time
-	rdates       []time.Time // further occurrences named by RDATE lines
-	recurrenceID time.Time   // non-zero means this is an override
+type raw_event struct {
+	uid           string
+	summary       string
+	start         time.Time
+	end           time.Time
+	location      string
+	join_url      string
+	organizer     string
+	status        MeetingStatus
+	show_as       ShowAs
+	is_all_day    bool
+	rrule         string
+	exdates       []time.Time
+	rdates        []time.Time // further occurrences named by RDATE lines
+	recurrence_id time.Time   // non-zero means this is an override
 	// original_start identifies an occurrence of a recurring event: its
 	// RECURRENCE-ID, or the start the rule gave it. Zero for single events.
 	original_start time.Time
@@ -40,9 +40,9 @@ type rawEvent struct {
 }
 
 // Parse converts raw .ics bytes into a list of Meetings in the system zone.
-// calendarIdx is passed through to each Meeting.
-func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
-	return ParseIn(data, calendarIdx, time.Local)
+// calendar_idx is passed through to each Meeting.
+func Parse(data []byte, calendar_idx int) ([]Meeting, error) {
+	return ParseIn(data, calendar_idx, time.Local)
 }
 
 // ParseIn is Parse with an explicit display zone: meeting times come back in
@@ -50,9 +50,9 @@ func Parse(data []byte, calendarIdx int) ([]Meeting, error) {
 // A nil loc means the system zone. Recurring events are expanded from a year
 // back to 90 days ahead; callers that only need a narrower range should use
 // ParseWindow, which is much cheaper for long-running series.
-func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error) {
+func ParseIn(data []byte, calendar_idx int, loc *time.Location) ([]Meeting, error) {
 	from, until := default_window(time.Now())
-	return ParseWindow(data, calendarIdx, loc, from, until)
+	return ParseWindow(data, calendar_idx, loc, from, until)
 }
 
 // ParseWindow is ParseIn with an explicit expansion window: recurring events
@@ -60,7 +60,7 @@ func ParseIn(data []byte, calendarIdx int, loc *time.Location) ([]Meeting, error
 // and starting no later than until). Single, non-recurring events are
 // returned whatever their dates; callers that want only the window still
 // filter those themselves.
-func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until time.Time) (meetings []Meeting, err error) {
+func ParseWindow(data []byte, calendar_idx int, loc *time.Location, from, until time.Time) (meetings []Meeting, err error) {
 	// A feed is outside input, read by code this package does not own (the
 	// iCalendar and RRULE parsers): a panic while reading one fails that
 	// feed, not the app. The panic's text is left out, as it may quote the
@@ -83,14 +83,14 @@ func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until t
 	vtimezones := feed_timezones(cal)
 
 	owner := calendar_owner(cal)
-	var events []rawEvent
+	var events []raw_event
 	for _, comp := range cal.Components {
 		ev, ok := comp.(*ics.VEvent)
 		// A truncated feed can leave a typed nil VEvent in the list.
 		if !ok || ev == nil {
 			continue
 		}
-		re, err := parseVEvent(ev, vtimezones, loc)
+		re, err := parse_vevent(ev, vtimezones, loc)
 		if err != nil {
 			continue // skip malformed events
 		}
@@ -116,12 +116,12 @@ func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until t
 			Start:       re.start.In(loc),
 			End:         re.end.In(loc),
 			Location:    re.location,
-			JoinURL:     re.joinURL,
+			JoinURL:     re.join_url,
 			Organizer:   re.organizer,
 			Status:      re.status,
-			ShowAs:      re.showAs,
-			IsAllDay:    re.isAllDay,
-			CalendarIdx: calendarIdx,
+			ShowAs:      re.show_as,
+			IsAllDay:    re.is_all_day,
+			CalendarIdx: calendar_idx,
 			Sequence:    re.sequence,
 			Response:    re.response,
 
@@ -138,15 +138,15 @@ func ParseWindow(data []byte, calendarIdx int, loc *time.Location, from, until t
 
 // occurrence_id is "" for a single event and the original start of an
 // occurrence otherwise, so a moved occurrence still matches its old self.
-func occurrence_id(re rawEvent) string {
+func occurrence_id(re raw_event) string {
 	if re.original_start.IsZero() {
 		return ""
 	}
 	return re.original_start.UTC().Format("20060102T150405Z")
 }
 
-func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *time.Location) (rawEvent, error) {
-	re := rawEvent{}
+func parse_vevent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *time.Location) (raw_event, error) {
+	re := raw_event{}
 
 	if p := ev.GetProperty(ics.ComponentPropertyUniqueId); p != nil {
 		re.uid = p.Value
@@ -165,20 +165,20 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	}
 
 	var err error
-	re.start, re.isAllDay, err = parseDT(ev.GetProperty(ics.ComponentPropertyDtStart), vtimezones, local)
+	re.start, re.is_all_day, err = parse_dt(ev.GetProperty(ics.ComponentPropertyDtStart), vtimezones, local)
 	if err != nil {
 		return re, fmt.Errorf("DTSTART: %w", err)
 	}
 
-	propDuration := ics.ComponentProperty(ics.PropertyDuration)
+	prop_duration := ics.ComponentProperty(ics.PropertyDuration)
 	if end := ev.GetProperty(ics.ComponentPropertyDtEnd); end != nil {
-		re.end, _, err = parseDT(end, vtimezones, local)
+		re.end, _, err = parse_dt(end, vtimezones, local)
 		if err != nil {
 			re.end = re.start
 		}
-	} else if dur := ev.GetProperty(propDuration); dur != nil {
+	} else if dur := ev.GetProperty(prop_duration); dur != nil {
 		re.end = add_ics_duration(re.start, dur.Value)
-	} else if re.isAllDay {
+	} else if re.is_all_day {
 		// RFC 5545 3.6.1: an all-day event with neither DTEND nor DURATION
 		// lasts one day. With no end it counted as over at midnight for the
 		// next meeting, change detection and snooze (#206).
@@ -195,17 +195,17 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 
 	if p := ev.GetProperty(ics.ComponentPropertyLocation); p != nil {
 		re.location = clip_text(p.Value)
-		re.joinURL = extractURL(p.Value)
+		re.join_url = extract_url(p.Value)
 	}
-	if p := ev.GetProperty(ics.ComponentPropertyUrl); p != nil && re.joinURL == "" {
+	if p := ev.GetProperty(ics.ComponentPropertyUrl); p != nil && re.join_url == "" {
 		// Only an http(s) link: the join link goes into webhook messages
 		// and onto a button.
-		re.joinURL = extractURL(p.Value)
+		re.join_url = extract_url(p.Value)
 	}
 	if p := ev.GetProperty(ics.ComponentPropertyDescription); p != nil {
 		re.description = p.Value
-		if re.joinURL == "" {
-			re.joinURL = extractConferenceURL(p.Value)
+		if re.join_url == "" {
+			re.join_url = extract_conference_url(p.Value)
 		}
 	}
 
@@ -213,8 +213,8 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 		re.organizer = clip_text(strip_mailto(p.Value))
 	}
 
-	re.status = parseStatus(ev)
-	re.showAs = parseShowAs(ev)
+	re.status = parse_status(ev)
+	re.show_as = parse_show_as(ev)
 	re.attendance = parse_attendance(ev)
 
 	if p := ev.GetProperty(ics.ComponentPropertyRrule); p != nil {
@@ -224,15 +224,15 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	for _, p := range ev.Properties {
 		switch p.IANAToken {
 		case string(ics.ComponentPropertyExdate):
-			re.exdates = append(re.exdates, parseDateList(p, vtimezones, local)...)
+			re.exdates = append(re.exdates, parse_date_list(p, vtimezones, local)...)
 		case string(ics.ComponentPropertyRdate):
-			re.rdates = append(re.rdates, parseDateList(p, vtimezones, local)...)
+			re.rdates = append(re.rdates, parse_date_list(p, vtimezones, local)...)
 		}
 	}
 
-	propRecurrenceID := ics.ComponentProperty(ics.PropertyRecurrenceId)
-	if p := ev.GetProperty(propRecurrenceID); p != nil {
-		re.recurrenceID, _, _ = parseDT(p, vtimezones, local)
+	prop_recurrence_id := ics.ComponentProperty(ics.PropertyRecurrenceId)
+	if p := ev.GetProperty(prop_recurrence_id); p != nil {
+		re.recurrence_id, _, _ = parse_dt(p, vtimezones, local)
 	}
 
 	if p := ev.GetProperty(ics.ComponentPropertySequence); p != nil {
@@ -242,12 +242,12 @@ func parseVEvent(ev *ics.VEvent, vtimezones map[string]*time.Location, local *ti
 	return re, nil
 }
 
-// parseDateList reads every date on one EXDATE or RDATE line. RFC 5545
+// parse_date_list reads every date on one EXDATE or RDATE line. RFC 5545
 // allows a comma-separated list (EXDATE:20261205T100000Z,20261206T100000Z);
 // each value is parsed with the line's TZID/VALUE parameters. An RDATE of
 // the PERIOD form stands for its start. Unreadable values are skipped so one
 // bad date does not drop the others.
-func parseDateList(p ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) []time.Time {
+func parse_date_list(p ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) []time.Time {
 	var out []time.Time
 	for _, v := range strings.Split(p.Value, ",") {
 		v, _, _ = strings.Cut(strings.TrimSpace(v), "/")
@@ -256,17 +256,17 @@ func parseDateList(p ics.IANAProperty, vtimezones map[string]*time.Location, loc
 		}
 		one := p
 		one.Value = v
-		if t, _, err := parseDT(&one, vtimezones, local); err == nil {
+		if t, _, err := parse_dt(&one, vtimezones, local); err == nil {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// parseDT extracts a time from a DTSTART or DTEND property. Floating and
+// parse_dt extracts a time from a DTSTART or DTEND property. Floating and
 // all-day values are read in local (nil means the system zone).
-// Returns (time, isAllDay, error).
-func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) (time.Time, bool, error) {
+// Returns (time, is_all_day, error).
+func parse_dt(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *time.Location) (time.Time, bool, error) {
 	if p == nil {
 		return time.Time{}, false, fmt.Errorf("property is nil")
 	}
@@ -276,16 +276,16 @@ func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *t
 	val := p.Value
 
 	// DATE value (all-day): YYYYMMDD
-	if isDateValue(p) || len(val) == 8 {
+	if is_date_value(p) || len(val) == 8 {
 		// An all-day event starts at local midnight, not midnight UTC.
 		t, err := time.ParseInLocation("20060102", val, local)
 		return t, true, err
 	}
 
 	// Get TZID parameter. Strip surrounding quotes Outlook sometimes adds.
-	tzName := ""
+	tz_name := ""
 	if vals, ok := p.ICalParameters["TZID"]; ok && len(vals) > 0 {
-		tzName = strings.Trim(vals[0], `"'`)
+		tz_name = strings.Trim(vals[0], `"'`)
 	}
 
 	// UTC (Z suffix).
@@ -296,17 +296,17 @@ func parseDT(p *ics.IANAProperty, vtimezones map[string]*time.Location, local *t
 
 	// Floating time (no zone specified) is wall-clock time wherever the
 	// user happens to be (RFC 5545 section 3.3.5).
-	if tzName == "" {
+	if tz_name == "" {
 		t, err := time.ParseInLocation("20060102T150405", val, local)
 		return t, false, err
 	}
 
-	loc := ResolveTimezone(tzName, vtimezones)
+	loc := ResolveTimezone(tz_name, vtimezones)
 	t, err := time.ParseInLocation("20060102T150405", val, loc)
 	return t, false, err
 }
 
-func isDateValue(p *ics.IANAProperty) bool {
+func is_date_value(p *ics.IANAProperty) bool {
 	if vals, ok := p.ICalParameters["VALUE"]; ok {
 		for _, v := range vals {
 			if strings.EqualFold(v, "DATE") { // parameter values ignore case
@@ -317,7 +317,7 @@ func isDateValue(p *ics.IANAProperty) bool {
 	return false
 }
 
-func parseStatus(ev *ics.VEvent) MeetingStatus {
+func parse_status(ev *ics.VEvent) MeetingStatus {
 	p := ev.GetProperty(ics.ComponentPropertyStatus)
 	if p == nil {
 		return StatusConfirmed
@@ -356,10 +356,10 @@ func parse_attendance(ev *ics.VEvent) map[string]Response {
 	return out
 }
 
-// parseShowAs reads X-MICROSOFT-CDO-BUSYSTATUS, which is more precise than
+// parse_show_as reads X-MICROSOFT-CDO-BUSYSTATUS, which is more precise than
 // TRANSP and so wins over it: Outlook can publish an invitation not yet
 // accepted as TRANSPARENT and TENTATIVE, and it must not be taken for free.
-func parseShowAs(ev *ics.VEvent) ShowAs {
+func parse_show_as(ev *ics.VEvent) ShowAs {
 	for _, p := range ev.Properties {
 		if strings.EqualFold(p.IANAToken, "X-MICROSOFT-CDO-BUSYSTATUS") {
 			switch strings.ToUpper(p.Value) {
@@ -459,10 +459,10 @@ func parse_partstat(v string) Response {
 	}
 }
 
-// extractURL finds the first http(s) URL in a string.
-func extractURL(s string) string {
+// extract_url finds the first http(s) URL in a string.
+func extract_url(s string) string {
 	for _, word := range strings.Fields(s) {
-		word = trimURLWord(word)
+		word = trim_url_word(word)
 		if len(word) > max_url_bytes {
 			continue
 		}
@@ -481,9 +481,9 @@ func extractURL(s string) string {
 // break it.
 const max_url_bytes = 1024
 
-// trimURLWord strips the brackets and punctuation that commonly surround a
+// trim_url_word strips the brackets and punctuation that commonly surround a
 // link in free text, e.g. Teams invites write "<https://teams...>".
-func trimURLWord(word string) string {
+func trim_url_word(word string) string {
 	return strings.Trim(word, "<>()[]\"',;")
 }
 
@@ -499,11 +499,11 @@ var conference_hosts = []string{
 	"whereby.com",
 }
 
-// extractConferenceURL scans text for a known video-conferencing URL first,
+// extract_conference_url scans text for a known video-conferencing URL first,
 // then falls back to any https URL.
-func extractConferenceURL(text string) string {
+func extract_conference_url(text string) string {
 	for _, word := range strings.Fields(text) {
-		word = trimURLWord(word)
+		word = trim_url_word(word)
 		if len(word) > max_url_bytes {
 			continue
 		}
@@ -518,7 +518,7 @@ func extractConferenceURL(text string) string {
 			}
 		}
 	}
-	return extractURL(text)
+	return extract_url(text)
 }
 
 // ics_duration reads an iCal DURATION such as P1DT2H30M or P2W into its

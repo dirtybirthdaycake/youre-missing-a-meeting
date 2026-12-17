@@ -147,49 +147,22 @@ func NewListGroup(rows ...fyne.CanvasObject) *ListGroup {
 	return g
 }
 
-// SetRows replaces the rows.
-func (g *ListGroup) SetRows(rows ...fyne.CanvasObject) {
-	g.rows = rows
-	g.Refresh()
-}
-
 func (g *ListGroup) CreateRenderer() fyne.WidgetRenderer {
 	border := new_rect(theme.RadiusCard)
 	border.StrokeWidth = 1
 	r := &fn_renderer{}
 	var lines []*canvas.Rectangle
-	var built_for []fyne.CanvasObject
-	same_rows := func() bool {
-		if len(built_for) != len(g.rows) {
-			return false
+	for i, row := range g.rows {
+		if i > 0 {
+			l := canvas.NewRectangle(col(theme.ColorLine))
+			lines = append(lines, l)
+			r.objects = append(r.objects, l)
 		}
-		for i := range built_for {
-			if built_for[i] != g.rows[i] {
-				return false
-			}
-		}
-		return true
+		r.objects = append(r.objects, row)
 	}
-	rebuild := func() {
-		lines = nil
-		objs := []fyne.CanvasObject{}
-		for i, row := range g.rows {
-			if i > 0 {
-				l := canvas.NewRectangle(col(theme.ColorLine))
-				lines = append(lines, l)
-				objs = append(objs, l)
-			}
-			objs = append(objs, row)
-		}
-		// The border is drawn last so row hover fills stay inside the outline.
-		objs = append(objs, border)
-		r.objects = objs
-		built_for = append([]fyne.CanvasObject(nil), g.rows...)
-	}
+	// The border is drawn last so row hover fills stay inside the outline.
+	r.objects = append(r.objects, border)
 	r.refresh = func() {
-		if !same_rows() {
-			rebuild()
-		}
 		for _, l := range lines {
 			l.FillColor = col(theme.ColorLine)
 		}
@@ -246,7 +219,6 @@ func (g *ListGroup) CreateRenderer() fyne.WidgetRenderer {
 			y += h
 		}
 	}
-	rebuild()
 	r.refresh()
 	return r
 }

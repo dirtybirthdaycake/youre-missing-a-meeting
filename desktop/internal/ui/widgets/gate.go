@@ -39,13 +39,7 @@ func (g *RefreshGate) Light(f func()) {
 }
 
 func (g *RefreshGate) CreateRenderer() fyne.WidgetRenderer {
-	r := &fn_renderer{objects: []fyne.CanvasObject{g.Content}}
-	r.min = func() fyne.Size { return g.Content.MinSize() }
-	r.layout = func(s fyne.Size) {
-		g.Content.Move(fyne.NewPos(0, 0))
-		g.Content.Resize(s)
-	}
-	return &gate_renderer{fn_renderer: r, gate: g}
+	return &gate_renderer{fn_renderer: fill_renderer(g.Content), gate: g}
 }
 
 // gate_renderer is a fn_renderer that skips refreshing the content during a

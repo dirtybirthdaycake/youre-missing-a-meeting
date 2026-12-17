@@ -256,23 +256,23 @@ func TestMeetingsForDay(t *testing.T) {
 
 func TestWebhookAppliesToCalendar_EmptyMeansAll(t *testing.T) {
 	wh := config.WebhookConfig{Calendars: nil}
-	if !webhookAppliesToCalendar(wh, 0) {
+	if !webhook_applies_to_calendar(wh, 0) {
 		t.Error("empty Calendars should match all")
 	}
-	if !webhookAppliesToCalendar(wh, 5) {
+	if !webhook_applies_to_calendar(wh, 5) {
 		t.Error("empty Calendars should match all")
 	}
 }
 
 func TestWebhookAppliesToCalendar_Specific(t *testing.T) {
 	wh := config.WebhookConfig{Calendars: []int{1, 3}} // 1-indexed
-	if !webhookAppliesToCalendar(wh, 0) {
+	if !webhook_applies_to_calendar(wh, 0) {
 		t.Error("calendar index 0 (1-indexed: 1) should match")
 	}
-	if !webhookAppliesToCalendar(wh, 2) {
+	if !webhook_applies_to_calendar(wh, 2) {
 		t.Error("calendar index 2 (1-indexed: 3) should match")
 	}
-	if webhookAppliesToCalendar(wh, 1) {
+	if webhook_applies_to_calendar(wh, 1) {
 		t.Error("calendar index 1 (1-indexed: 2) should not match")
 	}
 }

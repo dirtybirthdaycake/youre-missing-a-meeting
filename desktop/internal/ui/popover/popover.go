@@ -431,7 +431,7 @@ func (p *Popover) build_hero(a agenda, all []calendar.Meeting, cals []config.Cal
 	}
 	key := m.Key()
 	chip_for := func(mins int) *w.Chip {
-		c := w.NewChip(itoa(mins)+"m", nil)
+		c := w.NewChip(strconv.Itoa(mins)+"m", nil)
 		c.Selected = p.snooze_mins == mins && p.toast != ""
 		c.OnTapped = func() {
 			p.opts.Source.Snooze(key, time.Duration(mins)*time.Minute)
@@ -457,8 +457,8 @@ func (p *Popover) build_hero(a agenda, all []calendar.Meeting, cals []config.Cal
 }
 
 func next_day_label(m calendar.Meeting, now time.Time) string {
-	tomorrow := end_of_day(now)
-	if m.Start.Before(end_of_day(tomorrow)) {
+	tomorrow := engine.EndOfDay(now)
+	if m.Start.Before(engine.EndOfDay(tomorrow)) {
 		return "tomorrow " + clock(m.Start)
 	}
 	return m.Start.Format("Mon 2 Jan") + " " + clock(m.Start)
@@ -470,7 +470,7 @@ func (p *Popover) build_later(later []calendar.Meeting, cals []config.CalendarCo
 		list.Add(p.agenda_row(m, cals))
 	}
 	toggle := w.NewSectionToggle("Later today", p.later_open, nil)
-	toggle.SetCount(itoa(len(later)))
+	toggle.SetCount(strconv.Itoa(len(later)))
 	inset_list := w.Inset(list, 0, 8, 4, 8)
 	if !p.later_open {
 		inset_list.Hide()
@@ -610,10 +610,6 @@ func (p *Popover) apply_pause(c pause_choice) {
 	}
 }
 
-func itoa(n int) string {
-	return strconv.Itoa(n)
-}
-
 // ---- actions row ---------------------------------------------------------
 
 // actions_layout puts the join button on the left and the snooze chips on
@@ -635,13 +631,13 @@ func (l *actions_layout) chips_width() float32 {
 }
 
 func (l *actions_layout) MinSize([]fyne.CanvasObject) fyne.Size {
-	w := l.chips_width()
-	h := float32(theme.HeightChip)
+	width := l.chips_width()
+	height := float32(theme.HeightChip)
 	if l.join != nil {
-		w += l.join.MinSize().Width + actions_gap
-		h = l.join.MinSize().Height
+		width += l.join.MinSize().Width + actions_gap
+		height = l.join.MinSize().Height
 	}
-	return fyne.NewSize(w, h)
+	return fyne.NewSize(width, height)
 }
 
 func (l *actions_layout) Layout(_ []fyne.CanvasObject, size fyne.Size) {

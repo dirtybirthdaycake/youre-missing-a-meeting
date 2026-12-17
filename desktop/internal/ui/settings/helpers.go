@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,27 +19,30 @@ func reminder_summary(mins []int) string {
 	if len(mins) == 0 {
 		return "5 min"
 	}
-	sorted := append([]int(nil), mins...)
-	sort.Sort(sort.Reverse(sort.IntSlice(sorted)))
-	return int_slice_to_str(sorted) + " min"
+	return int_slice_to_str(sorted_desc(mins)) + " min"
+}
+
+// webhook_formats lists every webhook format with its label, in the order
+// the format chips show them.
+var webhook_formats = []struct {
+	format config.WebhookFormat
+	label  string
+}{
+	{config.FormatSlack, "Slack"},
+	{config.FormatDiscord, "Discord"},
+	{config.FormatNtfy, "ntfy"},
+	{config.FormatApprise, "Apprise"},
+	{config.FormatJSON, "JSON"},
 }
 
 // format_display_name returns a human-friendly label for a webhook format.
 func format_display_name(f config.WebhookFormat) string {
-	switch f {
-	case config.FormatJSON:
-		return "JSON"
-	case config.FormatDiscord:
-		return "Discord"
-	case config.FormatSlack:
-		return "Slack"
-	case config.FormatNtfy:
-		return "ntfy"
-	case config.FormatApprise:
-		return "Apprise"
-	default:
-		return string(f)
+	for _, opt := range webhook_formats {
+		if opt.format == f {
+			return opt.label
+		}
 	}
+	return string(f)
 }
 
 // webhook_scope_summary returns a readable string for which calendars a webhook covers.
@@ -54,22 +59,6 @@ func webhook_scope_summary(cal_indices []int, cals []config.CalendarConfig) stri
 		}
 	}
 	return strings.Join(names, ", ")
-}
-
-// display_name_to_format converts a Select display name back to a WebhookFormat.
-func display_name_to_format(name string) config.WebhookFormat {
-	switch name {
-	case "Discord":
-		return config.FormatDiscord
-	case "Slack":
-		return config.FormatSlack
-	case "ntfy":
-		return config.FormatNtfy
-	case "Apprise":
-		return config.FormatApprise
-	default:
-		return config.FormatJSON
-	}
 }
 
 // reindex_after_delete fixes up a webhook's 1-indexed calendar list after
@@ -130,6 +119,25 @@ func mask_url(raw string) string {
 	return u.Scheme + "://" + u.Host + "/…"
 }
 
+// without returns list minus every v, leaving list itself alone.
+func without(list []int, v int) []int {
+	var out []int
+	for _, x := range list {
+		if x != v {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// sorted_desc returns a copy of list, largest first.
+func sorted_desc(list []int) []int {
+	out := slices.Clone(list)
+	slices.SortFunc(out, func(a, b int) int { return cmp.Compare(b, a) })
+	return out
+}
+
+// int_slice_to_str joins nums as "15, 5, 0".
 func int_slice_to_str(nums []int) string {
 	parts := make([]string, len(nums))
 	for i, n := range nums {
@@ -140,7 +148,7 @@ func int_slice_to_str(nums []int) string {
 
 // format_headers_text serialises a headers map as newline-separated "Key: Value" lines
 // for the Headers field. Values may contain commas: the settings file escapes them
-// when it stores the headers on one line (see formatHeaders in internal/config).
+// when it stores the headers on one line (see format_headers in internal/config).
 // The lines are sorted by key: a map has no order, and the lines would
 // otherwise change places each time the editor is built.
 func format_headers_text(h map[string]string) string {

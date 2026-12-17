@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -132,23 +133,11 @@ func (s *state) calendar_editor(i int) fyne.CanvasObject {
 
 	reminders := new_field("Remind me before", s.reminder_chips(i))
 
-	skip_free := switch_row("Skip meetings marked Free", cal.SkipFree, func(v bool) {
-		cal.SkipFree = v
-		s.changed()
-	})
-	skip_all_day := switch_row("Skip all-day events", cal.SkipAllDay, func(v bool) {
-		cal.SkipAllDay = v
-		s.changed()
-	})
-	unaccepted := switch_row("Remind me about invitations I haven't accepted", !cal.OnlyAccepted, func(v bool) {
-		cal.OnlyAccepted = !v
-		s.changed()
-	})
+	skip_free := switch_row("Skip meetings marked Free", cal.SkipFree, s.set_bool(&cal.SkipFree))
+	skip_all_day := switch_row("Skip all-day events", cal.SkipAllDay, s.set_bool(&cal.SkipAllDay))
+	unaccepted := switch_row("Remind me about invitations I haven't accepted", !cal.OnlyAccepted, s.set_inverse(&cal.OnlyAccepted))
 	my_email := s.my_email_field(i)
-	change_alerts := captioned_switch_row(change_alerts_label, change_alerts_caption, !cal.NoChangeAlerts, func(v bool) {
-		cal.NoChangeAlerts = !v
-		s.changed()
-	})
+	change_alerts := captioned_switch_row(change_alerts_label, change_alerts_caption, !cal.NoChangeAlerts, s.set_inverse(&cal.NoChangeAlerts))
 	free_busy := s.free_busy_section(i)
 
 	bearer := new_password(cal.BearerToken, "Bearer token", func(v string) {
@@ -202,7 +191,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 	cal := &s.cfg.Calendars[i]
 	values := append([]int(nil), preset_reminders...)
 	for _, m := range cal.ReminderMinutes {
-		if !contains(values, m) {
+		if !slices.Contains(values, m) {
 			values = append(values, m)
 		}
 	}
@@ -210,9 +199,8 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 
 	flow := w.NewFlow(6, 270)
 	for _, m := range values {
-		m := m
 		var chip *w.Chip
-		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), contains(cal.ReminderMinutes, m), func(on bool) {
+		chip = w.NewToggleChip(fmt.Sprintf("%dm", m), slices.Contains(cal.ReminderMinutes, m), func(on bool) {
 			if on {
 				cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			} else if len(cal.ReminderMinutes) > 1 {
@@ -226,7 +214,7 @@ func (s *state) reminder_chips(i int) fyne.CanvasObject {
 		flow.Add(chip)
 	}
 	flow.Add(w.NewChipEntry("+ min", config.MaxReminderMinutes, func(m int) {
-		if !contains(cal.ReminderMinutes, m) {
+		if !slices.Contains(cal.ReminderMinutes, m) {
 			cal.ReminderMinutes = sorted_desc(append(cal.ReminderMinutes, m))
 			s.cal_changed(i)
 		}
@@ -252,7 +240,7 @@ func (s *state) remove_calendar(i int) {
 	)
 	kept := make([]config.WebhookConfig, 0, len(s.cfg.Webhooks))
 	for _, hook := range s.cfg.Webhooks {
-		had := contains(hook.Calendars, num)
+		had := slices.Contains(hook.Calendars, num)
 		scoped := len(hook.Calendars) > 0
 		next := hook
 		next.Calendars = reindex_after_delete(hook.Calendars, num)
@@ -317,7 +305,7 @@ func restore_calendar_refs(current []config.WebhookConfig, num int, was_dropped,
 		hook := current[next]
 		next++
 		hook.Calendars = reindex_after_insert(hook.Calendars, num)
-		if had_cal[k] && len(hook.Calendars) > 0 && !contains(hook.Calendars, num) {
+		if had_cal[k] && len(hook.Calendars) > 0 && !slices.Contains(hook.Calendars, num) {
 			hook.Calendars = append(hook.Calendars, num)
 			sort.Ints(hook.Calendars)
 		}
@@ -388,11 +376,7 @@ func test_feed(cal config.CalendarConfig, loc *time.Location, out *w.Text) {
 	run_async(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		var auth *calendar.FetchAuth
-		if cal.BearerToken != "" || cal.Username != "" {
-			auth = &calendar.FetchAuth{BearerToken: cal.BearerToken, Username: cal.Username, Password: cal.Password}
-		}
-		data, err := calendar.Fetch(ctx, cal.URL, auth)
+		data, err := calendar.Fetch(ctx, cal.URL, calendar.AuthFor(cal))
 		var meetings []calendar.Meeting
 		if err == nil {
 			meetings, err = calendar.ParseIn(data, 0, loc)
@@ -428,31 +412,6 @@ func test_result(meetings []calendar.Meeting, err error, now time.Time) (string,
 	return msg, theme.ColorOk
 }
 
-func contains(list []int, v int) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
-func without(list []int, v int) []int {
-	var out []int
-	for _, x := range list {
-		if x != v {
-			out = append(out, x)
-		}
-	}
-	return out
-}
-
-func sorted_desc(list []int) []int {
-	out := append([]int(nil), list...)
-	sort.Sort(sort.Reverse(sort.IntSlice(out)))
-	return out
-}
-
 // free_busy_modes are the chip labels for the free/busy setting, in the
 // order auto, on, off.
 var free_busy_modes = []struct {
@@ -468,14 +427,8 @@ var free_busy_modes = []struct {
 // The options only apply to free/busy feeds, so they hide under "Never".
 func (s *state) free_busy_section(i int) fyne.CanvasObject {
 	cal := &s.cfg.Calendars[i]
-	away := switch_row("Remind for out-of-office blocks", cal.IncludeAway, func(v bool) {
-		cal.IncludeAway = v
-		s.changed()
-	})
-	first := switch_row("Only the first of back-to-back blocks", cal.FirstOfBackToBack, func(v bool) {
-		cal.FirstOfBackToBack = v
-		s.changed()
-	})
+	away := switch_row("Remind for out-of-office blocks", cal.IncludeAway, s.set_bool(&cal.IncludeAway))
+	first := switch_row("Only the first of back-to-back blocks", cal.FirstOfBackToBack, s.set_bool(&cal.FirstOfBackToBack))
 	options := w.NewVStack(12, away, first)
 	show_options := func() {
 		if cal.FreeBusy == config.FreeBusyOff {
@@ -489,7 +442,6 @@ func (s *state) free_busy_section(i int) fyne.CanvasObject {
 	flow := w.NewFlow(6, 270)
 	var chips []*w.Chip
 	for _, m := range free_busy_modes {
-		m := m
 		chip := w.NewChip(m.label, nil)
 		chip.Selected = free_busy_or_auto(cal.FreeBusy) == m.mode
 		chip.OnTapped = func() {

@@ -13,27 +13,27 @@ func TestHeaders_CommaRoundTrip(t *testing.T) {
 		{"X-Token": "abc", "Authorization": "Bearer tok"},
 	}
 	for _, h := range cases {
-		enc := formatHeaders(h)
-		if got := parseHeaders(enc); !reflect.DeepEqual(got, h) {
+		enc := format_headers(h)
+		if got := parse_headers(enc); !reflect.DeepEqual(got, h) {
 			t.Errorf("round trip of %v via %q = %v", h, enc, got)
 		}
 	}
 }
 
 func TestFormatHeaders_SortedAndEscaped(t *testing.T) {
-	got := formatHeaders(map[string]string{"B": "x, y", "A": `1\2`})
+	got := format_headers(map[string]string{"B": "x, y", "A": `1\2`})
 	want := `A: 1\\2, B: x\, y`
 	if got != want {
-		t.Errorf("formatHeaders = %q, want %q", got, want)
+		t.Errorf("format_headers = %q, want %q", got, want)
 	}
 }
 
 // Files written before commas were escaped must still load the same way.
 func TestParseHeaders_Legacy(t *testing.T) {
-	got := parseHeaders(`X-Token: abc, X-Path: C:\dir\file`)
+	got := parse_headers(`X-Token: abc, X-Path: C:\dir\file`)
 	want := map[string]string{"X-Token": "abc", "X-Path": `C:\dir\file`}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("parseHeaders = %v, want %v", got, want)
+		t.Errorf("parse_headers = %v, want %v", got, want)
 	}
 }
 

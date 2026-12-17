@@ -43,19 +43,19 @@ func Format(format config.WebhookFormat, p Payload) ([]byte, error) {
 	}
 	switch format {
 	case config.FormatDiscord:
-		return formatDiscord(p)
+		return format_discord(p)
 	case config.FormatSlack:
-		return formatSlack(p)
+		return format_slack(p)
 	case config.FormatNtfy:
-		return formatNtfy(p)
+		return format_ntfy(p)
 	case config.FormatApprise:
 		return format_apprise(p)
 	default:
-		return formatGenericJSON(p)
+		return format_generic_json(p)
 	}
 }
 
-func formatGenericJSON(p Payload) ([]byte, error) {
+func format_generic_json(p Payload) ([]byte, error) {
 	m := p.Reminder.Meeting
 	body := map[string]any{
 		"kind":                "reminder",
@@ -82,12 +82,12 @@ func overlap_names(overlaps []calendar.Meeting) []string {
 	return out
 }
 
-func formatDiscord(p Payload) ([]byte, error) {
-	return discord_body(buildMessage(p))
+func format_discord(p Payload) ([]byte, error) {
+	return discord_body(build_message(p))
 }
 
-func formatSlack(p Payload) ([]byte, error) {
-	return slack_body(buildMessage(p))
+func format_slack(p Payload) ([]byte, error) {
+	return slack_body(build_message(p))
 }
 
 // The summary, location and join link of a meeting are written by whoever
@@ -135,7 +135,7 @@ var defang_mentions = strings.NewReplacer(
 	"](", "]\u200b(", // a Discord masked link, as in discord_body
 )
 
-func buildMessage(p Payload) string {
+func build_message(p Payload) string {
 	if p.is_group() {
 		return build_group_message(p)
 	}
@@ -181,17 +181,21 @@ func build_group_message(p Payload) string {
 	return msg
 }
 
-// formatNtfy produces a JSON body compatible with ntfy.sh topics.
+// format_ntfy produces a JSON body compatible with ntfy.sh topics.
 // The webhook URL should be the ntfy topic URL (e.g. https://ntfy.sh/my-alerts).
-func formatNtfy(p Payload) ([]byte, error) {
+func format_ntfy(p Payload) ([]byte, error) {
 	a := p.alert()
-	body := map[string]any{
-		"title":    a.Title(p.Now),
-		"message":  a.Body(),
+	return ntfy_body(a.Title(p.Now), a.Body())
+}
+
+// ntfy_body is an ntfy publish body at high priority with a calendar tag.
+func ntfy_body(title, message string) ([]byte, error) {
+	return json.Marshal(map[string]any{
+		"title":    title,
+		"message":  message,
 		"priority": 4,
 		"tags":     []string{"calendar"},
-	}
-	return json.Marshal(body)
+	})
 }
 
 // format_change builds the body for a change alert. JSON payloads say
@@ -207,12 +211,7 @@ func format_change(format config.WebhookFormat, c calendar.Change, now time.Time
 	case config.FormatApprise:
 		return json.Marshal(apprise_message{Title: change_title, Body: defang_mentions.Replace(text)})
 	case config.FormatNtfy:
-		return json.Marshal(map[string]any{
-			"title":    change_title,
-			"message":  text,
-			"priority": 4,
-			"tags":     []string{"calendar"},
-		})
+		return ntfy_body(change_title, text)
 	}
 	body := map[string]any{
 		"kind":        "change",

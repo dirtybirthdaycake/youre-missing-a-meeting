@@ -301,7 +301,7 @@ func TestFastForward_KeepsEveryOccurrence(t *testing.T) {
 		for _, rule := range rules {
 			start := time.Date(2025, 9, 14, 2, 30, 0, 0, loc)
 			want := reference_between(t, rule, start, from, until)
-			master := rawEvent{uid: "ff", rrule: rule, start: start, end: start.Add(10 * time.Minute)}
+			master := raw_event{uid: "ff", rrule: rule, start: start, end: start.Add(10 * time.Minute)}
 			got, err := expand_master(master, from, until, new_expansion_budget())
 			if err != nil {
 				t.Fatalf("%s %s: %v", zone, rule, err)
@@ -393,15 +393,15 @@ func TestParseWindow_FeedPastTheTimeLimitFails(t *testing.T) {
 	}
 }
 
-// expandRecurrencesIn keeps its old shape for callers that cannot fail: a
+// expand_recurrences_in keeps its old shape for callers that cannot fail: a
 // feed past the limits yields nothing.
 func TestExpandRecurrencesIn_PastTheLimitsYieldsNothing(t *testing.T) {
 	saved := max_expanded
 	max_expanded = 10
 	t.Cleanup(func() { max_expanded = saved })
 	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	master := rawEvent{uid: "d", rrule: "FREQ=DAILY", start: start, end: start.Add(time.Hour)}
-	if got := expandRecurrencesIn([]rawEvent{master}, start, start.Add(30*24*time.Hour)); len(got) != 0 {
+	master := raw_event{uid: "d", rrule: "FREQ=DAILY", start: start, end: start.Add(time.Hour)}
+	if got := expand_recurrences_in([]raw_event{master}, start, start.Add(30*24*time.Hour)); len(got) != 0 {
 		t.Errorf("%d events, want none", len(got))
 	}
 }
