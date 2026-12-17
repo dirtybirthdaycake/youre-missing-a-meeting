@@ -41,6 +41,10 @@ By default the app uses your computer's time zone. In **General** you can pick a
 
 The system zone is read once at start-up. After travelling, restart the app so all-day and floating events follow the new zone. Changing the zone setting can raise "Moved" [change alerts](/guides/change-alerts/) for those events.
 
+## Time format
+
+**General > Time format** shows times as 12-hour (3:04 PM) or 24-hour (15:04) in the tray, notifications, webhook messages and change alerts. **System default** follows your computer's region settings, including the 24-hour switch on macOS, and uses 12-hour when the system names no region. The JSON webhook's `start` and `end` fields stay in RFC 3339 either way.
+
 ## Recurrence and odd feeds
 
 The app understands recurring events (RRULE, RDATE and EXDATE), moved and cancelled single occurrences, events with only a duration, all-day events, floating times, and the Windows time zone names that Outlook writes. Feeds over 10 MB are refused rather than read halfway.

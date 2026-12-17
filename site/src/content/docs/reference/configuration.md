@@ -72,6 +72,7 @@ See [Webhooks](/guides/webhooks/).
 | Key | Default | Meaning |
 |---|---|---|
 | `OUTLOOK_ALERTS_TIMEZONE` | system zone | IANA zone name, such as `America/New_York`, for display and for all-day and floating events. |
+| `OUTLOOK_ALERTS_TIME_FORMAT` | system | `12h` ("3:04 PM") or `24h` ("15:04") for times in the tray, notifications, webhook messages and change alerts. Unset follows the operating system's region settings, or 12h when it names no region. |
 | `OUTLOOK_ALERTS_CHECK_INTERVAL` | `60` | Seconds between feed fetches, 10 to 3600. |
 | `OUTLOOK_ALERTS_START_AT_LOGIN` | `false` | Start the app when you log in. |
 | `OUTLOOK_ALERTS_REOPEN_IF_CLOSED` | `false` | Start the app again if it crashes or is ended from Task Manager or Activity Monitor. Quit from the tray is respected. Takes effect the next time the app starts. Ignored by `ymmd`. |

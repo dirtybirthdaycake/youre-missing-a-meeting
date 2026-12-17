@@ -309,8 +309,12 @@ func TestTestResult_NextLaterAndNone(t *testing.T) {
 	later := calendar.Meeting{Start: now.Add(26 * time.Hour)}
 	past := calendar.Meeting{Start: now.Add(-time.Hour)}
 	msg, token := test_result([]calendar.Meeting{past, later}, nil, now)
-	if msg != "OK · 2 events, next Wed 11:00" || token != theme.ColorOk {
+	if msg != "OK · 2 events, next Wed 11:00 AM" || token != theme.ColorOk {
 		t.Errorf("got %q", msg)
+	}
+	use_24h(t)
+	if msg, _ = test_result([]calendar.Meeting{past, later}, nil, now); msg != "OK · 2 events, next Wed 11:00" {
+		t.Errorf("24-hour: %q", msg)
 	}
 	msg, _ = test_result([]calendar.Meeting{past}, nil, now)
 	if msg != "OK · 1 events" {
@@ -484,6 +488,23 @@ func TestGeneralPane(t *testing.T) {
 		t.Error("system zone maps to empty")
 	}
 
+	clock := of_type[*widget.Select](root)[0]
+	if clock.Selected != "System default" {
+		t.Errorf("time format starts at %q", clock.Selected)
+	}
+	clock.SetSelected("24-hour (15:04)")
+	if s.cfg.TimeFormat != config.TimeFormat24h {
+		t.Errorf("24-hour choice: %q", s.cfg.TimeFormat)
+	}
+	clock.SetSelected("12-hour (3:04 PM)")
+	if s.cfg.TimeFormat != config.TimeFormat12h {
+		t.Errorf("12-hour choice: %q", s.cfg.TimeFormat)
+	}
+	clock.SetSelected("System default")
+	if s.cfg.TimeFormat != config.TimeFormatSystem {
+		t.Errorf("system choice: %q", s.cfg.TimeFormat)
+	}
+
 	interval := entry_with(root, "60 s")
 	interval.SetText("5")
 	if !strings.Contains(texts(root), "Check at least every 10 seconds|") {
@@ -500,6 +521,16 @@ func TestGeneralPane(t *testing.T) {
 	if of_type[*widget.SelectEntry](root)[0].Text != "Asia/Tokyo" {
 		t.Error("saved zone shown")
 	}
+	for f, want := range map[config.TimeFormat]string{
+		config.TimeFormat12h: "12-hour (3:04 PM)",
+		config.TimeFormat24h: "24-hour (15:04)",
+	} {
+		s.cfg.TimeFormat = f
+		if got := of_type[*widget.Select](shown(t, s, pane_general))[0].Selected; got != want {
+			t.Errorf("saved %q shows %q", f, got)
+		}
+	}
+	root = shown(t, s, pane_general)
 	button(root, "Import").Tapped(nil)
 	button(root, "Export").Tapped(nil)
 }

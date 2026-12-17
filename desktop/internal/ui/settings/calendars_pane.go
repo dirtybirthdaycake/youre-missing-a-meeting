@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
@@ -406,7 +407,7 @@ func test_result(meetings []calendar.Meeting, err error, now time.Time) (string,
 		if d < time.Hour {
 			msg += fmt.Sprintf(", next in %d min", int(d.Minutes())+1)
 		} else {
-			msg += ", next " + next.Start.Format("Mon 15:04")
+			msg += ", next " + next.Start.Format("Mon") + " " + clockfmt.Clock(next.Start)
 		}
 	}
 	return msg, theme.ColorOk
