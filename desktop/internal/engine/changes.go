@@ -102,7 +102,7 @@ func (e *Engine) dispatch_change(ctx context.Context, c calendar.Change, now tim
 		e.notify(change_title, c.Text(now))
 	}
 	for _, wh := range e.settings.Webhooks {
-		if !webhookAppliesToCalendar(wh, c.CalendarIdx) {
+		if !webhook_applies_to_calendar(wh, c.CalendarIdx) {
 			continue
 		}
 		payload, err := webhook.Format(wh.Format, webhook.Payload{Change: &c, Now: now})

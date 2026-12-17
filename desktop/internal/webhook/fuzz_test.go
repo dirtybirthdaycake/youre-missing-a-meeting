@@ -101,7 +101,7 @@ func FuzzFormat(f *testing.F) {
 	})
 }
 
-// ntfyRequest takes the topic off any URL without a panic, and names it in
+// ntfy_request takes the topic off any URL without a panic, and names it in
 // the body's topic field, whatever topic the body named.
 func FuzzNtfyRequest(f *testing.F) {
 	f.Add("https://ntfy.sh/my-topic", `{"title":"t","message":"m"}`)
@@ -110,7 +110,7 @@ func FuzzNtfyRequest(f *testing.F) {
 	f.Add("%zz", `[]`)
 	f.Add("https://ntfy.sh/t", `null`)
 	f.Fuzz(func(t *testing.T, topic_url, payload string) {
-		target, body, err := ntfyRequest(topic_url, []byte(payload))
+		target, body, err := ntfy_request(topic_url, []byte(payload))
 		if err != nil {
 			return
 		}

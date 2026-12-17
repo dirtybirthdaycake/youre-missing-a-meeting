@@ -18,7 +18,7 @@ func TestOnlyAccepted_RoundTrip(t *testing.T) {
 	}
 	s.Calendars[0].OnlyAccepted = true
 	s.Calendars[1].OnlyAccepted = false
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_ONLY_ACCEPTED") != "true" || ef.get("OUTLOOK_ALERTS_CALENDAR_2_ONLY_ACCEPTED") != "" {
 		t.Error("only accepted is written when on and removed when off")
 	}

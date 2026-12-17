@@ -418,8 +418,8 @@ func TestExtract_RefusesLinksAndSpecialFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := extract_tar_gz(tar_gz_of(t, c.headers...), stage)
-			if !errors.Is(err, errUnsupportedEntry) {
-				t.Errorf("err = %v, want errUnsupportedEntry", err)
+			if !errors.Is(err, err_unsupported_entry) {
+				t.Errorf("err = %v, want err_unsupported_entry", err)
 			}
 			if entries, _ := os.ReadDir(base); len(entries) != 1 || entries[0].Name() != "stage" {
 				t.Errorf("something was written next to the staging folder: %v", entries)

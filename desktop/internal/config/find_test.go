@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// setConfigDir redirects settingsDir() to a path under dir for the duration of the test.
+// setConfigDir redirects settings_dir() to a path under dir for the duration of the test.
 func setConfigDir(t *testing.T, dir string) {
 	t.Helper()
 	switch runtime.GOOS {
@@ -21,14 +21,14 @@ func setConfigDir(t *testing.T, dir string) {
 	}
 }
 
-// expectedSettingsDir returns the path that settingsDir() will return when
+// expectedSettingsDir returns the path that settings_dir() will return when
 // given dir as the platform base directory.
 func expectedSettingsDir(dir string) string {
 	switch runtime.GOOS {
 	case "darwin":
-		return filepath.Join(dir, "Library", "Application Support", appName)
+		return filepath.Join(dir, "Library", "Application Support", app_name)
 	default:
-		return filepath.Join(dir, appName)
+		return filepath.Join(dir, app_name)
 	}
 }
 
@@ -40,7 +40,7 @@ func TestFindEnvFile_UsesSettingsDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected_suffix := filepath.Join(appName, envFileName)
+	expected_suffix := filepath.Join(app_name, env_file_name)
 	if !hasSuffix(got, expected_suffix) {
 		t.Errorf("FindEnvFile() = %q, expected suffix %q", got, expected_suffix)
 	}
@@ -58,7 +58,7 @@ func TestFindEnvFile_FindsExistingFile(t *testing.T) {
 	if err := os.MkdirAll(app_dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env_path := filepath.Join(app_dir, envFileName)
+	env_path := filepath.Join(app_dir, env_file_name)
 	if err := os.WriteFile(env_path, []byte("# test\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestStateDir_ReturnsDir(t *testing.T) {
 	}
 }
 
-// When XDG_CONFIG_HOME is unset on Linux, settingsDir falls back to HOME/.config/<app>.
+// When XDG_CONFIG_HOME is unset on Linux, settings_dir falls back to HOME/.config/<app>.
 func TestSettingsDir_XDGFallback(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("XDG fallback only applies on Linux")
@@ -94,13 +94,13 @@ func TestSettingsDir_XDGFallback(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", dir)
 
-	got, err := settingsDir()
+	got, err := settings_dir()
 	if err != nil {
-		t.Fatalf("settingsDir() error: %v", err)
+		t.Fatalf("settings_dir() error: %v", err)
 	}
-	want := filepath.Join(dir, ".config", appName)
+	want := filepath.Join(dir, ".config", app_name)
 	if got != want {
-		t.Errorf("settingsDir() = %q, want %q", got, want)
+		t.Errorf("settings_dir() = %q, want %q", got, want)
 	}
 }
 
@@ -113,7 +113,7 @@ func TestFindEnvFile_FindsSettingsFileinCwd(t *testing.T) {
 
 	// Place a .env file in a separate temp dir and chdir into it.
 	cwd_dir := t.TempDir()
-	env_path := filepath.Join(cwd_dir, envFileName)
+	env_path := filepath.Join(cwd_dir, env_file_name)
 	if err := os.WriteFile(env_path, []byte("OUTLOOK_ALERTS_CALENDAR_URL=https://example.com/cal.ics\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestFindEnvFile_CwdEnvWithoutSettingsIsIgnored(t *testing.T) {
 	setConfigDir(t, dir)
 
 	cwd_dir := t.TempDir()
-	foreign := filepath.Join(cwd_dir, envFileName)
+	foreign := filepath.Join(cwd_dir, env_file_name)
 	if err := os.WriteFile(foreign, []byte("# my project\nAPI_KEY=hunter2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestFindEnvFile_CwdEnvWithoutSettingsIsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(expectedSettingsDir(dir), envFileName)
+	want := filepath.Join(expectedSettingsDir(dir), env_file_name)
 	if got != want {
 		t.Errorf("FindEnvFile() = %q, want the settings folder's %q", got, want)
 	}
@@ -191,13 +191,13 @@ func TestFindEnvFile_UserFolderWinsOverCwdEnv(t *testing.T) {
 	if err := os.MkdirAll(user_dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	user_path := filepath.Join(user_dir, envFileName)
+	user_path := filepath.Join(user_dir, env_file_name)
 	if err := os.WriteFile(user_path, []byte("OUTLOOK_ALERTS_CALENDAR_URL=https://user.example/me.ics\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	cwd_dir := t.TempDir()
-	foreign := filepath.Join(cwd_dir, envFileName)
+	foreign := filepath.Join(cwd_dir, env_file_name)
 	foreign_content := "OUTLOOK_ALERTS_CALENDAR_URL=https://project.example/cal.ics\n"
 	if err := os.WriteFile(foreign, []byte(foreign_content), 0o600); err != nil {
 		t.Fatal(err)
@@ -236,12 +236,12 @@ func TestFindEnvFile_UserFolderWinsOverCwdEnv(t *testing.T) {
 	}
 }
 
-// readOnlyDir makes dirWritable report dir as read-only for the test.
+// readOnlyDir makes dir_writable report dir as read-only for the test.
 func readOnlyDir(t *testing.T, dir string) {
 	t.Helper()
-	orig := dirWritable
-	t.Cleanup(func() { dirWritable = orig })
-	dirWritable = func(d string) bool {
+	orig := dir_writable
+	t.Cleanup(func() { dir_writable = orig })
+	dir_writable = func(d string) bool {
 		if d == dir {
 			return false
 		}
@@ -251,17 +251,17 @@ func readOnlyDir(t *testing.T, dir string) {
 
 func TestWritableEnvFile_WritableDirKeepsFile(t *testing.T) {
 	setConfigDir(t, t.TempDir())
-	found := filepath.Join(t.TempDir(), envFileName)
+	found := filepath.Join(t.TempDir(), env_file_name)
 	if err := os.WriteFile(found, []byte("A=1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := writableEnvFile(found)
+	got, err := writable_env_file(found)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != found {
-		t.Errorf("writableEnvFile() = %q, want %q", got, found)
+		t.Errorf("writable_env_file() = %q, want %q", got, found)
 	}
 }
 
@@ -270,18 +270,18 @@ func TestWritableEnvFile_ReadOnlyDirCopiesToSettingsDir(t *testing.T) {
 	setConfigDir(t, cfg_dir)
 	install_dir := t.TempDir()
 	readOnlyDir(t, install_dir)
-	found := filepath.Join(install_dir, envFileName)
+	found := filepath.Join(install_dir, env_file_name)
 	if err := os.WriteFile(found, []byte("OUTLOOK_ALERTS_X=1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := writableEnvFile(found)
+	got, err := writable_env_file(found)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(expectedSettingsDir(cfg_dir), envFileName)
+	want := filepath.Join(expectedSettingsDir(cfg_dir), env_file_name)
 	if got != want {
-		t.Fatalf("writableEnvFile() = %q, want %q", got, want)
+		t.Fatalf("writable_env_file() = %q, want %q", got, want)
 	}
 	data, err := os.ReadFile(got)
 	if err != nil {
@@ -308,23 +308,23 @@ func TestWritableEnvFile_ExistingCopyIsNotOverwritten(t *testing.T) {
 	if err := os.MkdirAll(user_dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	user_path := filepath.Join(user_dir, envFileName)
+	user_path := filepath.Join(user_dir, env_file_name)
 	if err := os.WriteFile(user_path, []byte("A=new\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	install_dir := t.TempDir()
 	readOnlyDir(t, install_dir)
-	found := filepath.Join(install_dir, envFileName)
+	found := filepath.Join(install_dir, env_file_name)
 	if err := os.WriteFile(found, []byte("A=old\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := writableEnvFile(found)
+	got, err := writable_env_file(found)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != user_path {
-		t.Fatalf("writableEnvFile() = %q, want %q", got, user_path)
+		t.Fatalf("writable_env_file() = %q, want %q", got, user_path)
 	}
 	data, err := os.ReadFile(user_path)
 	if err != nil {
@@ -337,18 +337,18 @@ func TestWritableEnvFile_ExistingCopyIsNotOverwritten(t *testing.T) {
 
 func TestIsDirWritable(t *testing.T) {
 	dir := t.TempDir()
-	if !isDirWritable(dir) {
-		t.Errorf("isDirWritable(%q) = false for a temp dir", dir)
+	if !is_dir_writable(dir) {
+		t.Errorf("is_dir_writable(%q) = false for a temp dir", dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(entries) != 0 {
-		t.Errorf("isDirWritable left %d file(s) behind", len(entries))
+		t.Errorf("is_dir_writable left %d file(s) behind", len(entries))
 	}
-	if isDirWritable(filepath.Join(dir, "missing")) {
-		t.Error("isDirWritable reported a missing dir as writable")
+	if is_dir_writable(filepath.Join(dir, "missing")) {
+		t.Error("is_dir_writable reported a missing dir as writable")
 	}
 }
 
@@ -378,12 +378,12 @@ func TestSettingsDirFor(t *testing.T) {
 		want   string
 		failed bool
 	}{
-		{"windows appdata", "windows", map[string]string{"APPDATA": "ad"}, home, filepath.Join("ad", appName), false},
-		{"windows no appdata", "windows", nil, home, filepath.Join("h", "me", appName), false},
-		{"darwin", "darwin", nil, home, filepath.Join("h", "me", "Library", "Application Support", appName), false},
+		{"windows appdata", "windows", map[string]string{"APPDATA": "ad"}, home, filepath.Join("ad", app_name), false},
+		{"windows no appdata", "windows", nil, home, filepath.Join("h", "me", app_name), false},
+		{"darwin", "darwin", nil, home, filepath.Join("h", "me", "Library", "Application Support", app_name), false},
 		{"darwin no home", "darwin", nil, no_home, "", true},
-		{"linux xdg", "linux", map[string]string{"XDG_CONFIG_HOME": "x"}, no_home, filepath.Join("x", appName), false},
-		{"linux home", "linux", nil, home, filepath.Join("h", "me", ".config", appName), false},
+		{"linux xdg", "linux", map[string]string{"XDG_CONFIG_HOME": "x"}, no_home, filepath.Join("x", app_name), false},
+		{"linux home", "linux", nil, home, filepath.Join("h", "me", ".config", app_name), false},
 		{"linux no home", "freebsd", nil, no_home, "", true},
 	}
 	for _, c := range cases {

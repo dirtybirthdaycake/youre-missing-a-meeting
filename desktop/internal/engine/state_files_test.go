@@ -37,7 +37,7 @@ func TestLoadState_NullFileIsUsable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.MarkSent("k", time.Now(), 5, time.Now()); err != nil { // would panic on a nil map
+	if err = s.MarkSentBatch([]calendar.Sent{{Key: "k", Start: time.Now(), MinutesBefore: 5}}, time.Now()); err != nil { // would panic on a nil map
 		t.Fatal(err)
 	}
 	if !s.HasSent("k", 5) {
@@ -87,7 +87,7 @@ func TestSnooze_SurvivesFailedFetchThenFires(t *testing.T) {
 	e := New(settings, test_state(t), func(string, string) { notified++ }, filepath.Join(t.TempDir(), "snooze.json"))
 
 	up = true
-	meetings, err := e.fetchAll(context.Background())
+	meetings, err := e.fetch_all(context.Background())
 	if err != nil || len(meetings) != 1 {
 		t.Fatalf("seed: %v %v", meetings, err)
 	}
@@ -99,14 +99,14 @@ func TestSnooze_SurvivesFailedFetchThenFires(t *testing.T) {
 	e2.snoozed[key] = time.Now().Add(-time.Minute)
 	e2.snoozeMu.Unlock()
 	up = false
-	data, _ := e2.fetchAll(context.Background())
+	data, _ := e2.fetch_all(context.Background())
 	e2.fire_expired_snoozes(context.Background(), data, time.Now())
 	if notified != 0 {
 		t.Fatal("nothing to announce yet")
 	}
 
 	up = true
-	data, err = e2.fetchAll(context.Background())
+	data, err = e2.fetch_all(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

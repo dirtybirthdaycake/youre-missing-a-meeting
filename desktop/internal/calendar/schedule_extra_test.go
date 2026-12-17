@@ -59,7 +59,7 @@ func TestCalendarConfig_ValidIdx(t *testing.T) {
 			{ReminderMinutes: []int{1}},
 		},
 	}
-	cfg := calendarConfig(s, 1)
+	cfg := calendar_config(s, 1)
 	if len(cfg.ReminderMinutes) != 1 || cfg.ReminderMinutes[0] != 1 {
 		t.Errorf("unexpected config: %+v", cfg)
 	}
@@ -71,7 +71,7 @@ func TestCalendarConfig_OutOfBounds(t *testing.T) {
 			{ReminderMinutes: []int{10}},
 		},
 	}
-	cfg := calendarConfig(s, 5) // out of bounds
+	cfg := calendar_config(s, 5) // out of bounds
 	if len(cfg.ReminderMinutes) == 0 {
 		t.Error("fallback config should have default reminder minutes")
 	}

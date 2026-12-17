@@ -33,62 +33,18 @@ func Validate(s Settings) []error {
 	if len(s.Calendars) == 0 {
 		add("at least one calendar URL is required")
 	}
-
 	for i, c := range s.Calendars {
-		label := calendarLabel(i)
-		if c.URL == "" {
-			add("%s: URL is required", label)
-		} else if err := validateCalendarURL(c.URL); err != nil {
-			add("%s: URL: %w", label, err)
-		}
-		if len(c.ReminderMinutes) == 0 {
-			add("%s: at least one reminder time is required", label)
-		}
-		for _, m := range c.ReminderMinutes {
-			if m < 0 {
-				add("%s: reminder minute %d must not be negative", label, m)
-			} else if m > MaxReminderMinutes {
-				add("%s: reminder minute %d must be at most %d (four weeks)", label, m, MaxReminderMinutes)
-			}
-		}
+		errs = append(errs, validate_calendar(calendar_label(i), c)...)
 	}
-
 	for i, w := range s.Webhooks {
-		label := webhookLabel(i)
-		if w.URL == "" {
-			add("%s: URL is required", label)
-		} else if w.Format == FormatApprise {
-			if err := validate_apprise_url(w.URL); err != nil {
-				add("%s: %v", label, err)
-			}
-		} else {
-			u, err := url.ParseRequestURI(w.URL)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-				add("%s: URL must be http or https", label)
-			} else if u.Host == "" {
-				add("%s: URL has no host", label)
-			}
-		}
-		switch w.Format {
-		case FormatJSON, FormatDiscord, FormatSlack, FormatNtfy, FormatApprise:
-			// valid
-		case "":
-			// allowed; defaults to json
-		default:
-			add("%s: unknown format %q (use json, discord, slack, ntfy, or apprise)", label, w.Format)
-		}
-		for _, idx := range w.Calendars {
-			if idx < 1 || idx > len(s.Calendars) {
-				add("%s: calendar index %d is out of range (1–%d)", label, idx, len(s.Calendars))
-			}
-		}
+		errs = append(errs, validate_webhook(webhook_label(i), w, len(s.Calendars))...)
 	}
 
-	if len(s.Calendars) > maxListEntries {
-		add("at most %d calendars are supported (numbered keys go up to %d)", maxListEntries, maxListEntries)
+	if len(s.Calendars) > max_list_entries {
+		add("at most %d calendars are supported (numbered keys go up to %d)", max_list_entries, max_list_entries)
 	}
-	if len(s.Webhooks) > maxListEntries {
-		add("at most %d webhooks are supported (numbered keys go up to %d)", maxListEntries, maxListEntries)
+	if len(s.Webhooks) > max_list_entries {
+		add("at most %d webhooks are supported (numbered keys go up to %d)", max_list_entries, max_list_entries)
 	}
 	if s.CheckIntervalSeconds < 10 {
 		add("check_interval must be at least 10 seconds")
@@ -117,16 +73,63 @@ func Validate(s Settings) []error {
 	return errs
 }
 
-func validateCalendarURL(raw string) error {
-	// Accept webcal:// by normalising to https:// for parsing.
-	normalised := raw
-	lower := strings.ToLower(normalised)
-	if strings.HasPrefix(lower, "webcal://") {
-		normalised = "https://" + normalised[len("webcal://"):]
-	} else if strings.HasPrefix(lower, "webcals://") {
-		normalised = "https://" + normalised[len("webcals://"):]
+// validate_calendar returns the problems with one calendar.
+func validate_calendar(label string, c CalendarConfig) []error {
+	var errs []error
+	if c.URL == "" {
+		errs = append(errs, fmt.Errorf("%s: URL is required", label))
+	} else if err := validate_calendar_url(c.URL); err != nil {
+		errs = append(errs, fmt.Errorf("%s: URL: %w", label, err))
 	}
-	u, err := url.ParseRequestURI(normalised)
+	if len(c.ReminderMinutes) == 0 {
+		errs = append(errs, fmt.Errorf("%s: at least one reminder time is required", label))
+	}
+	for _, m := range c.ReminderMinutes {
+		if m < 0 {
+			errs = append(errs, fmt.Errorf("%s: reminder minute %d must not be negative", label, m))
+		} else if m > MaxReminderMinutes {
+			errs = append(errs, fmt.Errorf("%s: reminder minute %d must be at most %d (four weeks)", label, m, MaxReminderMinutes))
+		}
+	}
+	return errs
+}
+
+// validate_webhook returns the problems with one webhook, given how many
+// calendars its 1-indexed calendar list may name.
+func validate_webhook(label string, w WebhookConfig, n_calendars int) []error {
+	var errs []error
+	if w.URL == "" {
+		errs = append(errs, fmt.Errorf("%s: URL is required", label))
+	} else if w.Format == FormatApprise {
+		if err := validate_apprise_url(w.URL); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", label, err))
+		}
+	} else {
+		u, err := url.ParseRequestURI(w.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			errs = append(errs, fmt.Errorf("%s: URL must be http or https", label))
+		} else if u.Host == "" {
+			errs = append(errs, fmt.Errorf("%s: URL has no host", label))
+		}
+	}
+	switch w.Format {
+	case FormatJSON, FormatDiscord, FormatSlack, FormatNtfy, FormatApprise:
+		// valid
+	case "":
+		// allowed; defaults to json
+	default:
+		errs = append(errs, fmt.Errorf("%s: unknown format %q (use json, discord, slack, ntfy, or apprise)", label, w.Format))
+	}
+	for _, idx := range w.Calendars {
+		if idx < 1 || idx > n_calendars {
+			errs = append(errs, fmt.Errorf("%s: calendar index %d is out of range (1–%d)", label, idx, n_calendars))
+		}
+	}
+	return errs
+}
+
+func validate_calendar_url(raw string) error {
+	u, err := url.ParseRequestURI(FeedFetchURL(raw))
 	if err != nil {
 		// A *url.Error prints the whole URL. Feed URLs carry a secret token
 		// and this message is logged (ymmd prints it on start-up), so report
@@ -146,19 +149,22 @@ func validateCalendarURL(raw string) error {
 	return nil
 }
 
-func calendarLabel(i int) string {
-	if i == 0 {
-		return "calendar 1"
+// FeedFetchURL returns the URL a calendar feed is fetched from: webcal://
+// and webcals:// links are fetched over https; anything else is unchanged.
+func FeedFetchURL(raw string) string {
+	for _, scheme := range []string{"webcal://", "webcals://"} {
+		if len(raw) >= len(scheme) && strings.EqualFold(raw[:len(scheme)], scheme) {
+			return "https://" + raw[len(scheme):]
+		}
 	}
-	return fmt.Sprintf("calendar %d", i+1)
+	return raw
 }
 
-func webhookLabel(i int) string {
-	if i == 0 {
-		return "webhook 1"
-	}
-	return fmt.Sprintf("webhook %d", i+1)
-}
+// calendar_label names calendar i (0-indexed) in a Validate message.
+func calendar_label(i int) string { return fmt.Sprintf("calendar %d", i+1) }
+
+// webhook_label names webhook i (0-indexed) in a Validate message.
+func webhook_label(i int) string { return fmt.Sprintf("webhook %d", i+1) }
 
 // ResolveLocation turns a Timezone setting into a zone: the named IANA zone,
 // or the system zone for "" or a name that does not resolve (Validate

@@ -120,6 +120,24 @@ func captioned_switch_row(label, caption string, on bool, changed func(bool)) fy
 	return w.NewHStack(10, w.Grow(text), w.NewSwitch(on, changed))
 }
 
+// set_bool returns a switch handler that stores the switch's state in field
+// and marks the settings changed.
+func (s *state) set_bool(field *bool) func(bool) {
+	return func(v bool) {
+		*field = v
+		s.changed()
+	}
+}
+
+// set_inverse is set_bool for a setting stored as the switch's opposite,
+// such as OnlyAccepted under "Remind me about invitations I haven't accepted".
+func (s *state) set_inverse(field *bool) func(bool) {
+	return func(v bool) {
+		*field = !v
+		s.changed()
+	}
+}
+
 func pane_header(title string, action fyne.CanvasObject) fyne.CanvasObject {
 	t := w.NewStyledText(title, theme.TextTitle, theme.ColorFg)
 	t.Bold = true

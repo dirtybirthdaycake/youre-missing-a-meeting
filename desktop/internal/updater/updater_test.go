@@ -1,7 +1,6 @@
 package updater
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -59,7 +58,7 @@ func TestIsNewer_EmptyCurrent(t *testing.T) {
 	}
 }
 
-func TestLatestTag_OK(t *testing.T) {
+func TestLatestRelease_OK(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal(map[string]string{"tag_name": "v1.0.0"})
 		w.Header().Set("Content-Type", "application/json")
@@ -67,45 +66,45 @@ func TestLatestTag_OK(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	orig := releasesAPI
-	releasesAPI = srv.URL
-	defer func() { releasesAPI = orig }()
+	orig := releases_api
+	releases_api = srv.URL
+	defer func() { releases_api = orig }()
 
-	got, err := LatestTag()
+	got, err := LatestRelease(t.Context())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "v1.0.0" {
-		t.Errorf("want v1.0.0, got %q", got)
+	if got.Tag != "v1.0.0" {
+		t.Errorf("want v1.0.0, got %q", got.Tag)
 	}
 }
 
-func TestLatestTag_NonOKStatus(t *testing.T) {
+func TestLatestRelease_NonOKStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
 
-	_, err := latestTagFromURL(srv.URL)
+	_, err := fetch_release(t.Context(), srv.URL)
 	if err == nil {
 		t.Error("expected error for 404 response")
 	}
 }
 
-func TestLatestTag_InvalidJSON(t *testing.T) {
+func TestLatestRelease_InvalidJSON(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("not json"))
 	}))
 	defer srv.Close()
 
-	_, err := latestTagFromURL(srv.URL)
+	_, err := fetch_release(t.Context(), srv.URL)
 	if err == nil {
 		t.Error("expected error for invalid JSON")
 	}
 }
 
-func TestLatestTag_NetworkError(t *testing.T) {
-	_, err := latestTagFromURL("http://127.0.0.1:1")
+func TestLatestRelease_NetworkError(t *testing.T) {
+	_, err := fetch_release(t.Context(), "http://127.0.0.1:1")
 	if err == nil {
 		t.Error("expected error for unreachable server")
 	}
@@ -139,15 +138,12 @@ func TestLatestRelease(t *testing.T) {
 		})
 	}))
 	defer srv.Close()
-	old := releasesAPI
-	releasesAPI = srv.URL
-	defer func() { releasesAPI = old }()
+	old := releases_api
+	releases_api = srv.URL
+	defer func() { releases_api = old }()
 	rel, err := LatestRelease(t.Context())
 	if err != nil || rel.Tag != "v2.0.0" || rel.URL == "" || len(rel.Assets) != 1 || rel.Assets[0].Size != 3 {
 		t.Errorf("LatestRelease = %+v, %v", rel, err)
-	}
-	if minimum(2, 1) != 1 || minimum(1, 2) != 1 {
-		t.Error("minimum")
 	}
 }
 
@@ -164,14 +160,14 @@ func TestFetchRelease_RefusesAHugeAnswer(t *testing.T) {
 		_, _ = io.WriteString(w, `"}`)
 	}))
 	defer srv.Close()
-	if _, err := fetch_release(context.Background(), srv.URL); err == nil {
+	if _, err := fetch_release(t.Context(), srv.URL); err == nil {
 		t.Fatal("a release answer twice the cap was read")
 	}
 	small := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"tag_name":"v9.9.9"}`)
 	}))
 	defer small.Close()
-	rel, err := fetch_release(context.Background(), small.URL)
+	rel, err := fetch_release(t.Context(), small.URL)
 	if err != nil || rel.Tag != "v9.9.9" {
 		t.Fatalf("a normal answer: %+v, %v", rel, err)
 	}

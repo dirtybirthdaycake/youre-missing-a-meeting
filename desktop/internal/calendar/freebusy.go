@@ -24,11 +24,11 @@ var placeholder_summaries = map[string]bool{
 
 // is_placeholder_event reports whether an event carries nothing beyond a
 // placeholder title and its times.
-func is_placeholder_event(re rawEvent) bool {
+func is_placeholder_event(re raw_event) bool {
 	if !placeholder_summaries[strings.ToLower(strings.TrimSpace(re.summary))] {
 		return false
 	}
-	return re.location == "" && re.joinURL == "" && re.organizer == "" && strings.TrimSpace(re.description) == ""
+	return re.location == "" && re.join_url == "" && re.organizer == "" && strings.TrimSpace(re.description) == ""
 }
 
 // IsFreeBusyOnly reports whether every meeting in a calendar is an anonymous

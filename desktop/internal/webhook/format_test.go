@@ -162,15 +162,15 @@ func free_busy_payload() Payload {
 }
 
 func TestBuildMessage_FreeBusy(t *testing.T) {
-	got := buildMessage(free_busy_payload())
+	got := build_message(free_busy_payload())
 	want := "Busy block on Work starts in 5 min (10:00 AM–10:30 AM, 30 min)"
 	if got != want {
-		t.Errorf("buildMessage = %q, want %q", got, want)
+		t.Errorf("build_message = %q, want %q", got, want)
 	}
 }
 
 func TestFormatNtfy_FreeBusy(t *testing.T) {
-	data, err := formatNtfy(free_busy_payload())
+	data, err := format_ntfy(free_busy_payload())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,6 @@ func TestFormat_ChangeOtherFormats(t *testing.T) {
 		{Kind: calendar.ChangeLocationChanged, Summary: "Sync", Location: "Room 4", Count: 1, Start: start, End: start.Add(time.Hour)},
 	}
 	for _, c := range changes {
-		c := c
 		for _, f := range []config.WebhookFormat{config.FormatJSON, config.FormatDiscord, config.FormatNtfy} {
 			data, err := Format(f, Payload{Change: &c, Now: now})
 			if err != nil {

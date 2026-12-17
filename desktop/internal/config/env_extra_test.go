@@ -104,7 +104,7 @@ func TestSaveSettings_RoundTrip(t *testing.T) {
 
 func TestEnvFile_Delete(t *testing.T) {
 	src := "KEY1=value1\nKEY2=value2\n"
-	ef, _ := parseEnvFile(strings.NewReader(src))
+	ef, _ := parse_env_file(strings.NewReader(src))
 
 	ef.delete("KEY1")
 	if ef.get("KEY1") != "" {
@@ -116,50 +116,50 @@ func TestEnvFile_Delete(t *testing.T) {
 }
 
 func TestQuoteEnvValue_NeedsQuotes(t *testing.T) {
-	v := quoteEnvValue("value with spaces")
+	v := quote_env_value("value with spaces")
 	if v[0] != '"' || v[len(v)-1] != '"' {
 		t.Errorf("expected quoted value, got %q", v)
 	}
 }
 
 func TestQuoteEnvValue_NoQuotesNeeded(t *testing.T) {
-	v := quoteEnvValue("simple")
+	v := quote_env_value("simple")
 	if v != "simple" {
 		t.Errorf("expected unquoted, got %q", v)
 	}
 }
 
 func TestFormatBool(t *testing.T) {
-	if formatBool(true) != "true" {
-		t.Error("formatBool(true) should return 'true'")
+	if format_bool(true) != "true" {
+		t.Error("format_bool(true) should return 'true'")
 	}
-	if formatBool(false) != "false" {
-		t.Error("formatBool(false) should return 'false'")
+	if format_bool(false) != "false" {
+		t.Error("format_bool(false) should return 'false'")
 	}
 }
 
 func TestFormatIntList(t *testing.T) {
-	got := formatIntList([]int{5, 10, 15})
+	got := format_int_list([]int{5, 10, 15})
 	if got != "5,10,15" {
 		t.Errorf("unexpected: %q", got)
 	}
-	if formatIntList(nil) != "" {
+	if format_int_list(nil) != "" {
 		t.Error("empty list should return empty string")
 	}
 }
 
 func TestFormatHeaders(t *testing.T) {
 	h := map[string]string{"X-Token": "abc", "Authorization": "Bearer tok"}
-	got := formatHeaders(h)
-	// formatHeaders should produce a non-empty string containing the keys.
+	got := format_headers(h)
+	// format_headers should produce a non-empty string containing the keys.
 	if got == "" && len(h) > 0 {
-		t.Error("formatHeaders should produce output for non-empty map")
+		t.Error("format_headers should produce output for non-empty map")
 	}
 }
 
 func TestParseHeaders(t *testing.T) {
 	src := "X-Token: abc,Authorization: Bearer tok"
-	h := parseHeaders(src)
+	h := parse_headers(src)
 	if h["X-Token"] != "abc" {
 		t.Errorf("X-Token = %q, want abc", h["X-Token"])
 	}
@@ -172,7 +172,7 @@ func TestApplySettingsToEnv_BasicFields(t *testing.T) {
 	s.Calendars = []CalendarConfig{
 		{URL: "https://example.com/cal.ics", ReminderMinutes: []int{5}},
 	}
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 
 	if ef.get("OUTLOOK_ALERTS_TIMEZONE") != "Pacific/Auckland" {
 		t.Errorf("timezone not written, got %q", ef.get("OUTLOOK_ALERTS_TIMEZONE"))
@@ -183,7 +183,7 @@ func TestApplySettingsToEnv_BasicFields(t *testing.T) {
 }
 
 func TestUnquoteEnvValue_SingleQuotes(t *testing.T) {
-	v := unquoteEnvValue("'hello world'")
+	v := unquote_env_value("'hello world'")
 	if v != "hello world" {
 		t.Errorf("expected 'hello world', got %q", v)
 	}

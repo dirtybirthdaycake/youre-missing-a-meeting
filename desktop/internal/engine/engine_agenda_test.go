@@ -110,8 +110,8 @@ func TestDailyAgenda_NilNotify(t *testing.T) {
 	past_agenda_time(clock)
 	time.Sleep(100 * time.Millisecond)
 	e.Stop()
-	if e.agendaSentDay != agenda_base.YearDay() {
-		t.Errorf("agendaSentDay = %d, want %d", e.agendaSentDay, agenda_base.YearDay())
+	if e.agenda_sent_day != agenda_base.YearDay() {
+		t.Errorf("agenda_sent_day = %d, want %d", e.agenda_sent_day, agenda_base.YearDay())
 	}
 }
 
@@ -127,7 +127,7 @@ func TestDailyAgenda_DoubleFire(t *testing.T) {
 	clock := &wake_clock{now: agenda_base}
 	notified := make(chan string, 1)
 	e := wake_engine(t, wake_settings(t, srv, "07:30"), clock, notified)
-	e.agendaSentDay = agenda_base.YearDay() // today's has gone out already
+	e.agenda_sent_day = agenda_base.YearDay() // today's has gone out already
 	e.Start()
 	defer e.Stop()
 	wait_for_feed(t, e)

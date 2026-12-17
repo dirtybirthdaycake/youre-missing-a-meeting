@@ -98,10 +98,10 @@ func TestSendTest_OK(t *testing.T) {
 }
 
 func TestHTTPError_Message(t *testing.T) {
-	e := &httpError{statusCode: 403}
+	e := &http_error{status_code: 403}
 	msg := e.Error()
 	if msg == "" {
-		t.Error("httpError.Error() should return a non-empty string")
+		t.Error("http_error.Error() should return a non-empty string")
 	}
 	if !strings.Contains(msg, "403") {
 		t.Errorf("error message should contain status code, got %q", msg)

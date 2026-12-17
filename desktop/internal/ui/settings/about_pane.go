@@ -175,10 +175,7 @@ func (s *state) build_updates() fyne.CanvasObject {
 	s.update_progress = nil
 	status := s.build_update_status()
 	auto_check := w.NewListRow("Check for updates automatically", "Once a day",
-		w.NewSwitch(s.cfg.AutoCheckUpdates, func(v bool) {
-			s.cfg.AutoCheckUpdates = v
-			s.changed()
-		}))
+		w.NewSwitch(s.cfg.AutoCheckUpdates, s.set_bool(&s.cfg.AutoCheckUpdates)))
 	auto_install := w.NewListRow("Install updates automatically", "Downloads, installs and restarts the app",
 		w.NewSwitch(s.cfg.AutoInstallUpdates, func(v bool) {
 			s.cfg.AutoInstallUpdates = v
@@ -190,10 +187,7 @@ func (s *state) build_updates() fyne.CanvasObject {
 	// matters while automatic install is off.
 	if !s.cfg.AutoInstallUpdates {
 		rows = append(rows, w.NewListRow("Download updates automatically", "Asks before installing",
-			w.NewSwitch(s.cfg.AutoDownloadUpdates, func(v bool) {
-				s.cfg.AutoDownloadUpdates = v
-				s.changed()
-			})))
+			w.NewSwitch(s.cfg.AutoDownloadUpdates, s.set_bool(&s.cfg.AutoDownloadUpdates))))
 	}
 
 	items := []fyne.CanvasObject{w.NewListGroup(rows...)}

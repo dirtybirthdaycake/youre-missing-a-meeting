@@ -37,13 +37,6 @@ func apprise_catalog_or_err() (apprise_catalog.Catalog, error) {
 	return apprise_cache.cat, apprise_cache.err
 }
 
-// reset_apprise_catalog forgets the loaded catalog; tests use it.
-func reset_apprise_catalog() {
-	apprise_cache.mu.Lock()
-	defer apprise_cache.mu.Unlock()
-	apprise_cache.done, apprise_cache.cat, apprise_cache.err = false, nil, nil
-}
-
 const (
 	// apprise_result_limit caps the service list so a long catalog does not
 	// push the form off screen; the filter narrows it.

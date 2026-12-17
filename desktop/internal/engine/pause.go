@@ -33,7 +33,7 @@ func (e *Engine) PauseUntil(until time.Time) {
 	e.pause_until = until
 	e.pause_mu.Unlock()
 	// The tray and the popover call this on the UI goroutine.
-	e.pause_saves.request(e.save_pause)
+	e.pause_saves.Request(e.save_pause)
 	e.poke()
 }
 
