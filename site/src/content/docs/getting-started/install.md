@@ -21,7 +21,7 @@ The Windows build has no console window. If something goes wrong, look in `ymm.l
 | `ymm_vX.Y.Z_darwin_arm64.tar.gz` | Apple Silicon (M1 and later) |
 | `ymm_vX.Y.Z_darwin_amd64.tar.gz` | Intel |
 
-Each archive contains `YoureMissingAMeeting.app`. Double-click the archive to extract it, then drag the app to **Applications**.
+The app needs macOS 13 Ventura or later. Each archive contains `YoureMissingAMeeting.app`. Double-click the archive to extract it, then drag the app to **Applications**.
 
 The app is signed ad hoc but not notarized, so macOS blocks the first launch. The [first-run guide](/getting-started/first-run/#macos-the-first-launch-is-blocked) shows how to allow it.
 

@@ -27,6 +27,9 @@ rm -rf AppIcon.iconset
 
 # The bundle id is the app id (app_id in cmd/ymm/startup_error.go) and the
 # LaunchAgent label (internal/autostart/autostart_darwin.go) (#210).
+# LSMinimumSystemVersion is the oldest macOS the Go toolchain in go.mod runs
+# on (13 for Go 1.27), so older systems refuse to open it with a clear
+# message instead of a crash at start.
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -39,6 +42,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleVersion</key><string>${bundle_version}</string>
   <key>CFBundleShortVersionString</key><string>${bundle_version}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

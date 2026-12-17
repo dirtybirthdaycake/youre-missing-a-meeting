@@ -52,9 +52,15 @@ func set_entry(enabled bool, exec_path string) error {
 }
 
 // desktop_exec_escape escapes a path for use inside a double-quoted Exec
-// argument, per the Desktop Entry spec.
+// argument, per the Desktop Entry spec. Two layers apply: the quoting rule
+// of Exec (\", \`, \$, \\ inside the quotes, and %% for a literal %),
+// and under it the string rule of every value, which unescapes \\ first.
+// So a literal backslash in the path is written as four, and a quoting
+// escape's backslash as two: one layer alone let launchers read a path
+// with a backslash, quote, dollar or backtick as another path.
 func desktop_exec_escape(path string) string {
-	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`, `%`, `%%`).Replace(path)
+	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`, `%`, `%%`).Replace(path)
+	return strings.ReplaceAll(quoted, `\`, `\\`)
 }
 
 // IsEnabled reports whether the .desktop autostart entry exists.
@@ -83,8 +89,12 @@ func entry_exec_path() (string, bool) {
 }
 
 // desktop_exec_unescape reverses desktop_exec_escape on a whole Exec value
-// written by Set: it drops the surrounding quotes and undoes the escapes.
+// written by Set: it undoes the string layer, drops the surrounding quotes
+// and undoes the quoting layer. An entry written before the string layer
+// was added reads back differently only for a path with a backslash,
+// quote, dollar or backtick, and Refresh then writes it again correctly.
 func desktop_exec_unescape(value string) string {
+	value = unescape_string_value(value)
 	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
 		value = value[1 : len(value)-1]
 	}
@@ -101,6 +111,37 @@ func desktop_exec_unescape(value string) string {
 		default:
 			b.WriteByte(c)
 		}
+	}
+	return b.String()
+}
+
+// unescape_string_value undoes the escapes the Desktop Entry spec defines
+// for every string value: \s, \n, \t, \r and \\. Any other backslash is
+// kept, for the quoting layer under it.
+func unescape_string_value(value string) string {
+	var b strings.Builder
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if c != '\\' || i+1 == len(value) {
+			b.WriteByte(c)
+			continue
+		}
+		switch value[i+1] {
+		case 's':
+			b.WriteByte(' ')
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		case 'r':
+			b.WriteByte('\r')
+		case '\\':
+			b.WriteByte('\\')
+		default:
+			b.WriteByte(c)
+			continue
+		}
+		i++
 	}
 	return b.String()
 }

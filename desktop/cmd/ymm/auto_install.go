@@ -34,8 +34,9 @@ type auto_installer struct {
 	after func(d time.Duration, f func())
 
 	mu sync.Mutex
-	// skip is a release whose install did not happen last time (a declined
-	// UAC prompt, a failed installer); it waits for the user's click.
+	// skip is a release whose install did not happen last time (a failed
+	// installer, a declined permission prompt); it waits for the user's
+	// click.
 	skip string
 	// pending is the release waiting for a quiet moment, or "".
 	pending string
