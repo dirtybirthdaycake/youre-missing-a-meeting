@@ -176,6 +176,41 @@ jobs:
             echo "ymmd depends on Fyne" && exit 1
           fi
 
+      # The unit's sandbox (seccomp filter, no W^X memory, no capabilities)
+      # kills a process that steps outside it, which only a real systemd
+      # shows; the runner has one.
+      - name: systemd unit starts ymmd and /healthz answers
+        working-directory: desktop
+        run: |
+          CGO_ENABLED=0 go build -o /tmp/ymmd ./cmd/ymmd
+          sudo install -m 0755 /tmp/ymmd /usr/local/bin/ymmd
+          mkdir -p /tmp/feed
+          printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n' > /tmp/feed/cal.ics
+          (cd /tmp/feed && python3 -m http.server 18080 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sudo mkdir -p /etc/ymmd
+          printf '%s\n' \
+            OUTLOOK_ALERTS_CALENDAR_URL=http://127.0.0.1:18080/cal.ics \
+            OUTLOOK_ALERTS_REMINDER_MINUTES=5 \
+            OUTLOOK_ALERTS_WEBHOOK_URL=http://127.0.0.1:18081/hook \
+            OUTLOOK_ALERTS_WEBHOOK_FORMAT=json | sudo tee /etc/ymmd/ymmd.env >/dev/null
+          sudo chmod 600 /etc/ymmd/ymmd.env
+          sudo systemd-analyze verify deploy/ymmd.service
+          sudo cp deploy/ymmd.service /etc/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemctl start ymmd
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then
+              echo
+              systemctl is-active ymmd
+              sudo systemctl stop ymmd
+              exit 0
+            fi
+            sleep 1
+          done
+          systemctl status ymmd --no-pager || true
+          sudo journalctl -u ymmd --no-pager
+          exit 1
+
       - name: Build container image
         working-directory: desktop
         run: docker build -f deploy/Dockerfile -t ymmd:ci .

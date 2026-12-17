@@ -3,6 +3,7 @@ package main
 import (
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
@@ -28,22 +29,31 @@ func TestEngineSettingsChanged(t *testing.T) {
 }
 
 func TestCoalescerRunsOnceAfterTheLastTrigger(t *testing.T) {
-	var runs atomic.Int32
-	done := make(chan struct{}, 4)
-	c := &coalescer{delay: 50 * time.Millisecond, run: func() { runs.Add(1); done <- struct{}{} }}
-	for i := 0; i < 5; i++ {
-		c.trigger()
-		time.Sleep(10 * time.Millisecond)
-	}
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("never ran")
-	}
-	time.Sleep(100 * time.Millisecond)
-	if runs.Load() != 1 {
-		t.Errorf("ran %d times, want 1", runs.Load())
-	}
+	// The bubble's fake clock keeps the triggers 10 ms apart however busy
+	// the machine is; with the real clock a pause of 50 ms between two of
+	// them ran the restart twice.
+	synctest.Test(t, func(t *testing.T) {
+		var runs atomic.Int32
+		c := &coalescer{delay: 50 * time.Millisecond, run: func() { runs.Add(1) }}
+		for i := 0; i < 5; i++ {
+			c.trigger()
+			time.Sleep(10 * time.Millisecond)
+			synctest.Wait()
+			if n := runs.Load(); n != 0 {
+				t.Fatalf("ran %d times before the triggers settled", n)
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+		synctest.Wait()
+		if n := runs.Load(); n != 1 {
+			t.Fatalf("ran %d times %v after the last trigger, want 1", n, c.delay)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if n := runs.Load(); n != 1 {
+			t.Errorf("ran %d times in all, want 1", n)
+		}
+	})
 }
 
 // Two restarts must never interleave: the second UpdateSettings then arrived
@@ -87,15 +97,18 @@ func TestCoalescerRunsNeverOverlap(t *testing.T) {
 
 // A restart still waiting when the app quits must not start the engine again.
 func TestCoalescerStopCancelsPendingRun(t *testing.T) {
-	var runs atomic.Int32
-	c := &coalescer{delay: 30 * time.Millisecond, run: func() { runs.Add(1) }}
-	c.trigger()
-	c.stop()
-	c.trigger() // ignored once stopped
-	time.Sleep(150 * time.Millisecond)
-	if runs.Load() != 0 {
-		t.Errorf("ran %d times after stop, want 0", runs.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var runs atomic.Int32
+		c := &coalescer{delay: 30 * time.Millisecond, run: func() { runs.Add(1) }}
+		c.trigger()
+		c.stop()
+		c.trigger() // ignored once stopped
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if runs.Load() != 0 {
+			t.Errorf("ran %d times after stop, want 0", runs.Load())
+		}
+	})
 }
 
 // stop waits for a run in progress, so the caller can stop the engine after
