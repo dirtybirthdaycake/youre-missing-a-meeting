@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.4.1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.4.0...v0.4.1) (2026-12-17)
+
+
+### Features
+
+* **deploy:** sandbox the ymmd systemd unit and test it in CI ([e72af5e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e72af5ebd81dea6ca792593c90cea7278f63242e))
+* **desktop:** install per user on Windows so updates need no UAC prompt ([5cd4426](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5cd4426bf737db4c0012a4800f0e6815520a3e4b))
+* **desktop:** install per user on Windows so updates need no UAC prompt ([6161a4b](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/6161a4bb00f43e62f9db060809d6f40229d7e1f9))
+* **desktop:** reopen the app if it crashes or is ended from outside ([b09e9b4](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/b09e9b4d11c4ff56393a2a6979b111af433c0cdc))
+* **desktop:** reopen the app if it crashes or is ended from outside ([649d937](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/649d937a7e9366548f672e402bf2dbca9654e35a))
+* **ui:** animate the toggle switches ([6710a44](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/6710a44603354a81bd6aadd99bbed399c5ddfca2))
+* **ui:** animate the toggle switches ([2c91923](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/2c919233e496d271f024744f48cd03b8758125c6))
+
+
+### Bug Fixes
+
+* **atomicfile:** flush the directory after the rename ([5d43643](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5d4364355e041e434ff33b1ce31e247c012d4c33))
+* **autostart:** escape the Linux Exec line in both Desktop Entry layers ([7c65200](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7c652005304f9435cea21b7086fc65a014f4f631))
+* bound the change alert window ([eed88f8](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/eed88f839003eb6196564fc6ea6f8d6489301aa9))
+* **calendar:** nominal DURATION days, safe join links, case-blind params ([44e51b1](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/44e51b18c3fa914fe7b93c4df1db3c7ea36c1134))
+* cap meeting titles and locations at 1,024 characters ([e603084](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e603084ee1b9cf74c52e3241477fba1575c26f85))
+* **desktop:** announce a ready update once per release again ([0d971eb](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/0d971eb9b807da36d69dd51b44a8f4dec226ff2c))
+* **desktop:** install updates on Windows, and install them on their own ([00f5022](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/00f50220501d0de82238301edc16180053fcf69b))
+* **desktop:** make in-app updates install on Windows, and install on their own ([7e7dbdb](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7e7dbdbb6585b75c457cf0ded133c174dc7a1c66))
+* do not report meetings coming into reach as new ([9945438](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/9945438592d54427298f6ca2189e283e866ad989))
+* do not rewrite change snapshots on every fetch ([cb52860](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/cb528600810486652c9a9d696ad2269fb44aa3b6))
+* **installer:** start the app before asking about the Program Files copy ([19c72fc](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/19c72fc97622ea8a0650b30c1d86eed238ae896e))
+* keep symlinked settings files and the running copy's log ([d04fab3](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d04fab3100a3f196666dcdbad904c0806f2816f0))
+* **macos:** declare macOS 13 as the minimum system version ([82ad9ec](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/82ad9ecdf1bf1276df1a1d31ab48a311b3bcf676))
+* **popover:** name a join link's service only on its own domains ([24c654f](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/24c654ff9e6e127c216116101221b7968da9e2b8))
+* **reminders:** reminders set days ahead fire on time and once ([10a9d68](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/10a9d68d63200cd7d46e5f61d38154322d7bdda5))
+* report a webhook redirect that would drop the message ([c218e94](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/c218e94cba019d168108bb7fd41af21c4dcdbfb5))
+* restore update-ready tracking lost in the main merge ([6c64897](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/6c6489793abd3ca5050fa61ecfd4d198619bbb26))
+* review round for v1.0 (Windows instance lock, update notice, gates) ([81ed26d](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/81ed26d97825fe9d6d554960c65652c3e2eede37))
+* **settings:** accept a webhook URL whose scheme is in capitals ([7bf610a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/7bf610a8aab4e17cc1b9fdc1d637ba8fa66655b5))
+* **settings:** let the "+ min" chip take reminders up to four weeks ([e7de6bf](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e7de6bf10d2dbad4c9eefd01586f1ab7d572aefb))
+* **settings:** name a custom header the HTTP client would refuse ([3cad7d7](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3cad7d705e18664bd814f838c0ced621b83c6bad))
+* skip join links too long for a chat message; clip the organizer ([8e0897f](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/8e0897fda5065b49709c57a54abc16bf28d6b386))
+* **supervisor:** keep reopen working after an update on macOS and Linux ([6e6ebc6](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/6e6ebc68616e8f1ad65a214f793fd3d3f47d9dfa))
+* **tray:** open the popover while the Settings window has focus ([2e2469a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/2e2469a7e2ed8d81b96c9c9441cf75799bc97313))
+* **tray:** open the popover while the Settings window has focus ([8935899](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/89358996a75a963268852389916995827101b7f9))
+* v1.0 review round (Windows instance lock, repeated update notice, 95% gates) ([32fed95](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/32fed953d2509d262623eb9ea8c1a25c8a40fb69))
+* v1.0 review round four (durable writes, sandboxed ymmd unit, test assertions) ([43a6553](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/43a65539fd1f718aa34012997905c175d8a841cb))
+* v1.0 review round three (update notice regression, installer, autostart) ([d4e861e](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d4e861eb6ccda66687c59b5c9636784703c5a5f7))
+* **webhook:** keep Discord masked links in titles as plain text ([5d81a9a](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/5d81a9a8bcdfe8fdfa727c86104cd504bbb905fb))
+* **worker:** do not rewrite the feed cache when only the bytes changed ([3e7c8e9](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/3e7c8e95cb537487e1e1c2884ac01caff4ae53b6))
+* **worker:** UTF-8 Basic auth and warnings for unusable URLs ([d42dd5b](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/d42dd5b56cb2965ab9476db568db152ac3335f80))
+* **ymmd:** exit 0 for --help and refuse stray arguments ([28a2477](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/28a247719d2bdc255b4224e44c7fdb4d0f3e62a7))
+* **ymmd:** refuse foreign Host names on a loopback listener ([e363d69](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/e363d696f67503c52b6a48d7f17618f8c517eeb6))
+
+
+### Performance Improvements
+
+* check back-to-back free/busy blocks only when a reminder is due ([7566785](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/756678543be4520afa4f4dffc84a05243e23d32d))
+* **ui:** keep disk writes and icon re-parsing off the UI goroutine ([bec7251](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/bec72519a2cb7170d13c20869c4ea2c6731f8345))
+* **ui:** keep disk writes and icon re-parsing off the UI goroutine ([cd05d35](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/cd05d35b099fed98a840a95f2a483897e2c08536))
+* **worker:** read sent markers only for reminders that are due ([08f0775](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/commit/08f0775ceaaf9620815e55217c247b48147d7723))
+
 ## [0.4.0](https://github.com/dirtybirthdaycake/youre-missing-a-meeting/compare/v0.3.3...v0.4.0) (2026-12-11)
 
 
