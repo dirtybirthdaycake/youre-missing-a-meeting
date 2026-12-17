@@ -69,9 +69,8 @@ func TestManager_PopoverTickerStopsWhenHidden(t *testing.T) {
 			m.pop_win.Canvas().OnTypedKey()(&fyne.KeyEvent{Name: fyne.KeyEscape})
 		},
 		"focus loss": func() {
-			// What SetOnExitedForeground runs.
-			m.hide_popover()
-			m.pop_hid_at = time.Now()
+			m.on_entered_foreground()
+			m.on_exited_foreground()
 		},
 	}
 	for name, hide := range hides {

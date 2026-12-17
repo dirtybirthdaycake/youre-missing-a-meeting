@@ -26,6 +26,12 @@ const alert_duration = 5 * time.Minute
 // user meant it to close the popover, not to reopen it.
 const reopen_guard = 400 * time.Millisecond
 
+// focus_grace is how long after the popover opens a loss of focus by
+// another app window is taken as the popover taking focus, not as a click
+// elsewhere. Past it, a window manager that never gave the popover focus
+// cannot leave it open for good.
+const focus_grace = time.Second
+
 const releases_url = "https://github.com/dirtybirthdaycake/youre-missing-a-meeting/releases/latest"
 
 // icon_state is which of the tray icons is showing.
@@ -83,7 +89,11 @@ type Manager struct {
 	pop_visible bool
 	pop_anchor  *placement.Anchor // where the visible popover was placed; nil while it is hidden
 	pop_hid_at  time.Time
-	pop_stop    chan struct{}
+	// pop_awaiting_focus is set from when the popover opens until it gains
+	// focus; pop_shown_at is when it opened.
+	pop_awaiting_focus bool
+	pop_shown_at       time.Time
+	pop_stop           chan struct{}
 	// near_pointer places the popover when it opens and at_anchor puts it
 	// back after a resize. Variables so tests can stand in for the window
 	// system.
@@ -139,12 +149,32 @@ func (m *Manager) setup_popover() {
 	m.at_anchor = placement.AtAnchor
 	m.fit_popover()
 
-	m.fyneApp.Lifecycle().SetOnExitedForeground(func() {
-		if m.pop_visible {
-			m.hide_popover()
-			m.pop_hid_at = time.Now()
-		}
-	})
+	m.fyneApp.Lifecycle().SetOnEnteredForeground(m.on_entered_foreground)
+	m.fyneApp.Lifecycle().SetOnExitedForeground(m.on_exited_foreground)
+}
+
+// on_entered_foreground runs when one of the app's windows gains focus. The
+// first one after the popover opens is the popover taking focus.
+func (m *Manager) on_entered_foreground() {
+	if m.pop_visible && m.pop_awaiting_focus {
+		m.pop_awaiting_focus = false
+	}
+}
+
+// on_exited_foreground runs when the focused app window loses focus and no
+// other app window had it yet. It hides the popover, so a click anywhere
+// else closes it, except while the popover is still taking focus: opening it
+// while the Settings window has focus makes Settings lose focus first, and
+// that must not close the popover that is just opening.
+func (m *Manager) on_exited_foreground() {
+	if !m.pop_visible {
+		return
+	}
+	if m.pop_awaiting_focus && time.Since(m.pop_shown_at) < focus_grace {
+		return
+	}
+	m.hide_popover()
+	m.pop_hid_at = time.Now()
 }
 
 // popover_options wires the popover's actions to the tray and the app.
@@ -247,6 +277,8 @@ func (m *Manager) show_popover() {
 	m.pop_anchor = m.near_pointer(m.pop_win)
 	m.pop_win.RequestFocus()
 	m.pop_visible = true
+	m.pop_awaiting_focus = true
+	m.pop_shown_at = time.Now()
 
 	stop := make(chan struct{})
 	m.pop_stop = stop
