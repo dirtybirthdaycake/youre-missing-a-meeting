@@ -5,6 +5,7 @@ package settings
 import (
 	"errors"
 	"image/color"
+	"maps"
 	"reflect"
 	"sync"
 	"sync/atomic"
@@ -358,6 +359,8 @@ func complete_settings(in config.Settings) config.Settings {
 	return out
 }
 
+// clone_settings deep-copies the parts of in that the settings window edits
+// in place.
 func clone_settings(in config.Settings) config.Settings {
 	out := in
 	out.Calendars = nil
@@ -368,13 +371,7 @@ func clone_settings(in config.Settings) config.Settings {
 	out.Webhooks = nil
 	for _, wh := range in.Webhooks {
 		wh.Calendars = append([]int(nil), wh.Calendars...)
-		if wh.Headers != nil {
-			h := map[string]string{}
-			for k, v := range wh.Headers {
-				h[k] = v
-			}
-			wh.Headers = h
-		}
+		wh.Headers = maps.Clone(wh.Headers)
 		out.Webhooks = append(out.Webhooks, wh)
 	}
 	return out

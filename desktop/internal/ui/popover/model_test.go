@@ -6,6 +6,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 )
 
 var base = time.Date(2026, 3, 10, 10, 25, 0, 0, time.UTC)
@@ -155,7 +156,7 @@ func TestPauseText(t *testing.T) {
 	if got := pause_text(time.Time{}, true, base); got != "Alerts paused until you resume" {
 		t.Errorf("forever: %q", got)
 	}
-	if got := pause_text(end_of_day(base), false, base); got != "Alerts paused for the rest of today" {
+	if got := pause_text(engine.EndOfDay(base), false, base); got != "Alerts paused for the rest of today" {
 		t.Errorf("today: %q", got)
 	}
 	if got := pause_text(at(11, 25), false, base); got != "Alerts paused until 11:25" {

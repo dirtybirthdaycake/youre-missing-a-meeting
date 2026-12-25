@@ -76,7 +76,7 @@ func FuzzExpandRule(f *testing.F) {
 	f.Fuzz(func(t *testing.T, rule string, start_unix, length int64) {
 		start := time.Unix(start_unix%(400*365*24*3600), 0).UTC()
 		end := start.Add(time.Duration(length%(30*24*3600)) * time.Second)
-		master := rawEvent{uid: "fuzz", rrule: rule, start: start, end: end}
+		master := raw_event{uid: "fuzz", rrule: rule, start: start, end: end}
 		until := fuzz_from.Add(45 * 24 * time.Hour)
 		began := time.Now()
 		out, err := expand_master(master, fuzz_from, until, new_expansion_budget())
@@ -110,7 +110,7 @@ func FuzzExtractConferenceURL(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, text string) {
-		got := extractConferenceURL(text)
+		got := extract_conference_url(text)
 		if got == "" {
 			return
 		}

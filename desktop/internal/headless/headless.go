@@ -105,10 +105,6 @@ func Run(ctx context.Context, opts Options) error {
 	log_insecure_credentials(cfg)
 	// Webhooks are the only way out; the desktop channel has nobody to show.
 	cfg.DesktopNotifications = false
-	// The engine applies the zone itself; this only refuses a bad name.
-	if _, err = load_timezone(cfg.Timezone); err != nil {
-		return err
-	}
 
 	if err = os.MkdirAll(opts.StateDir, 0o700); err != nil {
 		return fmt.Errorf("state dir: %w", err)
@@ -132,23 +128,9 @@ func Run(ctx context.Context, opts Options) error {
 	addr := ""
 	var srv *http.Server
 	if opts.Listen != "" {
-		var lc net.ListenConfig
-		ln, listen_err := lc.Listen(ctx, "tcp", opts.Listen)
-		if listen_err != nil {
-			return fmt.Errorf("listen %s: %w", opts.Listen, listen_err)
+		if addr, srv, err = serve_health(ctx, opts.Listen, eng); err != nil {
+			return err
 		}
-		addr = ln.Addr().String()
-		h := Handler(eng, eng.Now)
-		if tcp, ok := ln.Addr().(*net.TCPAddr); ok && tcp.IP.IsLoopback() {
-			h = loopback_hosts_only(h)
-		}
-		srv = new_server(h)
-		go func() {
-			if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
-				log.Printf("health server: %v", serve_err)
-			}
-		}()
-		log.Printf("health check on http://%s/healthz", addr)
 	}
 
 	eng.Start()
@@ -168,17 +150,28 @@ func Run(ctx context.Context, opts Options) error {
 	return nil
 }
 
-// load_timezone resolves the Timezone setting. "" (nil) keeps the system
-// zone.
-func load_timezone(name string) (*time.Location, error) {
-	if name == "" {
-		return nil, nil
-	}
-	loc, err := time.LoadLocation(name)
+// serve_health starts the health server for src on listen and returns the
+// address it listens on. A loopback listener answers only loopback Host
+// names.
+func serve_health(ctx context.Context, listen string, src *engine.Engine) (string, *http.Server, error) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", listen)
 	if err != nil {
-		return nil, fmt.Errorf("time zone %q: %w", name, err)
+		return "", nil, fmt.Errorf("listen %s: %w", listen, err)
 	}
-	return loc, nil
+	addr := ln.Addr().String()
+	h := Handler(src, src.Now)
+	if tcp, ok := ln.Addr().(*net.TCPAddr); ok && tcp.IP.IsLoopback() {
+		h = loopback_hosts_only(h)
+	}
+	srv := new_server(h)
+	go func() {
+		if serve_err := srv.Serve(ln); serve_err != nil && !errors.Is(serve_err, http.ErrServerClosed) {
+			log.Printf("health server: %v", serve_err)
+		}
+	}()
+	log.Printf("health check on http://%s/healthz", addr)
+	return addr, srv, nil
 }
 
 // Source is the part of the engine the health endpoints read.

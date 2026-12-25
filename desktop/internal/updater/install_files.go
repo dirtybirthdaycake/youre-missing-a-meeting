@@ -19,9 +19,9 @@ var ErrNotWritable = errors.New("the installed app can't be replaced from here; 
 // ErrUnsupported means in-app install is not available for this build.
 var ErrUnsupported = errors.New("in-app install isn't available for this build")
 
-// errUnsupportedEntry means the archive holds an entry that is neither a
+// err_unsupported_entry means the archive holds an entry that is neither a
 // plain file nor a folder.
-var errUnsupportedEntry = errors.New("update archive holds a link or special file")
+var err_unsupported_entry = errors.New("update archive holds a link or special file")
 
 // RelaunchFunc finishes an install once the app has quit and released its
 // single-instance lock: it starts the new version or its installer.
@@ -76,22 +76,10 @@ func extract_tar_gz(archive, dest string) error {
 			if err = os.MkdirAll(filepath.Dir(target), 0o755); err != nil { //nolint:gosec // G301: as above
 				return err
 			}
-			mode := fs.FileMode(0o644)
-			if hdr.FileInfo().Mode()&0o111 != 0 {
-				mode = 0o755
-			}
-			out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+			n, err := write_entry(tr, target, hdr.FileInfo().Mode(), max_extract_bytes-written+1)
+			written += n
 			if err != nil {
 				return err
-			}
-			n, copy_err := io.Copy(out, io.LimitReader(tr, max_extract_bytes-written+1))
-			close_err := out.Close()
-			written += n
-			if copy_err != nil {
-				return copy_err
-			}
-			if close_err != nil {
-				return close_err
 			}
 			if written > max_extract_bytes {
 				return errors.New("update archive is too large")
@@ -103,9 +91,29 @@ func extract_tar_gz(archive, dest string) error {
 			// special file is refused, not skipped: checking where a link
 			// points as text is not enough, because an entry that follows
 			// is written through the link, wherever it leads.
-			return fmt.Errorf("%w: %q", errUnsupportedEntry, hdr.Name)
+			return fmt.Errorf("%w: %q", err_unsupported_entry, hdr.Name)
 		}
 	}
+}
+
+// write_entry writes the current tar entry, at most limit bytes of it, to
+// target: executable when the archive marks it so, else read-write for the
+// owner and readable by all. It returns how many bytes it wrote.
+func write_entry(r io.Reader, target string, archived fs.FileMode, limit int64) (int64, error) {
+	mode := fs.FileMode(0o644)
+	if archived&0o111 != 0 {
+		mode = 0o755
+	}
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
+	if err != nil {
+		return 0, err
+	}
+	n, copy_err := io.Copy(out, io.LimitReader(r, limit))
+	close_err := out.Close()
+	if copy_err != nil {
+		return n, copy_err
+	}
+	return n, close_err
 }
 
 // inside joins name onto root and fails if the result escapes root.

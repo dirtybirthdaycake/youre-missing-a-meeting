@@ -53,13 +53,7 @@ func (t *Themed) Content() fyne.CanvasObject {
 }
 
 func (t *Themed) CreateRenderer() fyne.WidgetRenderer {
-	r := &fn_renderer{objects: []fyne.CanvasObject{t.over}}
-	r.min = func() fyne.Size { return t.over.MinSize() }
-	r.layout = func(s fyne.Size) {
-		t.over.Move(fyne.NewPos(0, 0))
-		t.over.Resize(s)
-	}
-	return &themed_renderer{fn_renderer: r, owner: t}
+	return &themed_renderer{fn_renderer: fill_renderer(t.over), owner: t}
 }
 
 // themed_renderer refreshes the content and not the override, so a refresh

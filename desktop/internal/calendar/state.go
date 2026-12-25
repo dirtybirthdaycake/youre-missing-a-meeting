@@ -15,14 +15,14 @@ import (
 // StateFileName is the name of the sent-reminder log in the state directory.
 const StateFileName = "state.json"
 
-// statePruneAge is how long a sent reminder is kept. For an entry that
+// state_prune_age is how long a sent reminder is kept. For an entry that
 // knows its meeting's start it counts from the start, which is past the
 // reminder's due time (start plus the late window, at most
 // config.MaxLateWindowMinutes); for one that does not, from when it was sent.
-const statePruneAge = 48 * time.Hour
+const state_prune_age = 48 * time.Hour
 
-// stateEntry tracks one sent reminder.
-type stateEntry struct {
+// state_entry tracks one sent reminder.
+type state_entry struct {
 	SentAt time.Time `json:"sent_at"`
 	// Start is when the meeting starts. Files written before it was
 	// recorded hold only SentAt; such entries are kept by SentAt alone.
@@ -34,7 +34,7 @@ type stateEntry struct {
 type State struct {
 	mu      sync.Mutex
 	path    string
-	entries map[string]stateEntry // key: uid::minutes
+	entries map[string]state_entry // key: uid::minutes
 	// before_save, when set, runs at the start of every save. Tests count
 	// writes with it.
 	before_save func()
@@ -44,7 +44,7 @@ type State struct {
 func LoadState(dir string) (*State, error) {
 	s := &State{
 		path:    filepath.Join(dir, StateFileName),
-		entries: map[string]stateEntry{},
+		entries: map[string]state_entry{},
 	}
 	data, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
@@ -59,19 +59,19 @@ func LoadState(dir string) (*State, error) {
 		// say so (#207), and keep the bad file for inspection.
 		log.Printf("state file %s is unreadable (%v): starting with no sent reminders", s.path, err)
 		_ = os.Rename(s.path, s.path+".corrupt")
-		s.entries = map[string]stateEntry{}
+		s.entries = map[string]state_entry{}
 	}
 	s.prune(time.Now())
 	return s, nil
 }
 
-// HasSent reports whether the reminder for uid at minutesBefore was already sent.
+// HasSent reports whether the reminder for uid at minutes_before was already sent.
 // Callers pass Meeting.Key() so each occurrence of a recurring event is tracked
 // separately.
-func (s *State) HasSent(uid string, minutesBefore int) bool {
+func (s *State) HasSent(uid string, minutes_before int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.entries[stateKey(uid, minutesBefore)]
+	_, ok := s.entries[state_key(uid, minutes_before)]
 	return ok
 }
 
@@ -82,11 +82,6 @@ type Sent struct {
 	Key           string
 	Start         time.Time
 	MinutesBefore int
-}
-
-// MarkSent records that one reminder was sent at now, and flushes to disk.
-func (s *State) MarkSent(key string, start time.Time, minutesBefore int, now time.Time) error {
-	return s.MarkSentBatch([]Sent{{Key: key, Start: start, MinutesBefore: minutesBefore}}, now)
 }
 
 // MarkSentBatch records every reminder in sent as sent at now and flushes to
@@ -100,7 +95,7 @@ func (s *State) MarkSentBatch(sent []Sent, now time.Time) error {
 		return nil
 	}
 	for _, r := range sent {
-		s.entries[stateKey(r.Key, r.MinutesBefore)] = stateEntry{SentAt: now, Start: r.Start}
+		s.entries[state_key(r.Key, r.MinutesBefore)] = state_entry{SentAt: now, Start: r.Start}
 	}
 	return s.save()
 }
@@ -124,14 +119,14 @@ func (s *State) prune(now time.Time) int {
 	for k, v := range s.entries {
 		// A reminder stays due until the late window after its meeting
 		// starts, so an entry that knows the start is kept until
-		// statePruneAge after it. Going by SentAt alone forgot a reminder
+		// state_prune_age after it. Going by SentAt alone forgot a reminder
 		// asked for more than two days ahead while it was still due, and
 		// it fired a second time (#195).
 		kept_from := v.Start
 		if kept_from.IsZero() {
 			kept_from = v.SentAt
 		}
-		if kept_from.Add(statePruneAge).Before(now) {
+		if kept_from.Add(state_prune_age).Before(now) {
 			delete(s.entries, k)
 			removed++
 		}
@@ -153,6 +148,6 @@ func (s *State) save() error {
 	return atomicfile.WriteFile(s.path, data, 0o600)
 }
 
-func stateKey(uid string, minutesBefore int) string {
-	return fmt.Sprintf("%s::%d", uid, minutesBefore)
+func state_key(uid string, minutes_before int) string {
+	return fmt.Sprintf("%s::%d", uid, minutes_before)
 }

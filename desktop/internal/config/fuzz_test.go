@@ -25,18 +25,18 @@ func FuzzEnvRoundTrip(f *testing.F) {
 		ef := NewEnvFile()
 		ef.set(key, value)
 		var buf bytes.Buffer
-		if err := ef.writeTo(&buf); err != nil {
+		if err := ef.write_to(&buf); err != nil {
 			t.Fatal(err)
 		}
 		if n := strings.Count(buf.String(), "\n"); n != 1 {
 			t.Fatalf("one value became %d lines: %q", n, buf.String())
 		}
 		file := buf.String()
-		back, err := parseEnvFile(&buf)
+		back, err := parse_env_file(&buf)
 		if err != nil {
 			t.Skip("past the line limit") // only a value over 1 MB
 		}
-		want := envLineBreaks.Replace(value)
+		want := env_line_breaks.Replace(value)
 		if got := back.get(key); got != want {
 			t.Fatalf("value %q read back as %q (file %q)", want, got, file)
 		}
@@ -54,16 +54,16 @@ func FuzzParseEnvFile(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		ef, err := parseEnvFile(bytes.NewReader(data))
+		ef, err := parse_env_file(bytes.NewReader(data))
 		if err != nil {
 			return
 		}
-		_ = settingsFromEnv(ef)
+		_ = SettingsFromEnvFile(ef)
 		var buf bytes.Buffer
-		if err = ef.writeTo(&buf); err != nil {
+		if err = ef.write_to(&buf); err != nil {
 			t.Fatal(err)
 		}
-		again, err := parseEnvFile(&buf)
+		again, err := parse_env_file(&buf)
 		if err != nil {
 			t.Fatalf("a file written from a parse does not parse: %v", err)
 		}
@@ -91,9 +91,9 @@ func FuzzHeadersRoundTrip(f *testing.F) {
 			}
 			h[kv[0]] = kv[1]
 		}
-		got := parseHeaders(formatHeaders(h))
+		got := parse_headers(format_headers(h))
 		if !maps.Equal(got, h) {
-			t.Fatalf("%q read back as %q (line %q)", h, got, formatHeaders(h))
+			t.Fatalf("%q read back as %q (line %q)", h, got, format_headers(h))
 		}
 	})
 }

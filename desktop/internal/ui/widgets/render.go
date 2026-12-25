@@ -44,6 +44,18 @@ func canvas_scale(obj fyne.CanvasObject) float32 {
 	return 0
 }
 
+// fill_renderer draws obj alone, filling the widget at obj's minimum size.
+func fill_renderer(obj fyne.CanvasObject) *fn_renderer {
+	return &fn_renderer{
+		objects: []fyne.CanvasObject{obj},
+		min:     obj.MinSize,
+		layout: func(s fyne.Size) {
+			obj.Move(fyne.NewPos(0, 0))
+			obj.Resize(s)
+		},
+	}
+}
+
 func (r *fn_renderer) Destroy() {}
 
 func (r *fn_renderer) Layout(s fyne.Size) {

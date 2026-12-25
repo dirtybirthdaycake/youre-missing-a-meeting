@@ -49,9 +49,9 @@ func TestParseIntList_LogsDroppedEntries(t *testing.T) {
 
 func TestParseIntList_QuietWhenValid(t *testing.T) {
 	buf := capture_log(t)
-	got := parseIntList("K", " 15, 5 ,,1 ")
+	got := parse_int_list("K", " 15, 5 ,,1 ")
 	if len(got) != 3 || got[0] != 15 || got[1] != 5 || got[2] != 1 {
-		t.Errorf("parseIntList = %v", got)
+		t.Errorf("parse_int_list = %v", got)
 	}
 	if buf.Len() != 0 {
 		t.Errorf("unexpected log: %q", buf.String())

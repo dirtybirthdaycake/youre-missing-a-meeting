@@ -7,15 +7,15 @@ import (
 	ics "github.com/arran4/golang-ical"
 )
 
-// parseDT with nil property must return an error.
+// parse_dt with nil property must return an error.
 func TestParseDT_Nil(t *testing.T) {
-	_, _, err := parseDT(nil, nil, nil)
+	_, _, err := parse_dt(nil, nil, nil)
 	if err == nil {
 		t.Error("expected error for nil property")
 	}
 }
 
-// parseDT with a floating time (no Z, no TZID) is treated as UTC.
+// parse_dt with a floating time (no Z, no TZID) is treated as UTC.
 func TestParseDT_FloatingTime(t *testing.T) {
 	prop := &ics.IANAProperty{
 		BaseProperty: ics.BaseProperty{
@@ -24,7 +24,7 @@ func TestParseDT_FloatingTime(t *testing.T) {
 			ICalParameters: map[string][]string{},
 		},
 	}
-	got, all_day, err := parseDT(prop, nil, nil)
+	got, all_day, err := parse_dt(prop, nil, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestParseVEvent_NoUIDNoSummary(t *testing.T) {
 	}
 }
 
-// An event with an invalid DTSTART is skipped (error path in parseVEvent).
+// An event with an invalid DTSTART is skipped (error path in parse_vevent).
 func TestParseVEvent_BadDTSTART(t *testing.T) {
 	raw := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
 		"BEGIN:VEVENT\r\n" +

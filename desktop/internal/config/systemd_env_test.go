@@ -11,7 +11,7 @@ import (
 // EnvironmentFile= does (parse_env_file_internal in src/basic/env-file.c)
 // and returns "KEY=value" entries. The headless systemd unit hands the .env
 // to ymmd this way, so a file the desktop app writes must mean the same
-// thing to systemd as it does to parseEnvFile.
+// thing to systemd as it does to parse_env_file.
 func parseSystemdEnvironmentFile(data string) []string {
 	const (
 		preKey = iota

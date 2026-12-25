@@ -36,7 +36,7 @@ func TestSet_StripsNewlinesFromValues(t *testing.T) {
 	ef.set("OUTLOOK_ALERTS_CALENDAR_URL", "https://example.com/cal.ics")
 
 	var b strings.Builder
-	if err := ef.writeTo(&b); err != nil {
+	if err := ef.write_to(&b); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
@@ -72,7 +72,7 @@ func TestParseEnvFile_AcceptsLineUpToTheStatedLimit(t *testing.T) {
 // Saving replaces the .env atomically and leaves no temp file behind.
 func TestSaveSettings_NoTempFilesLeftBehind(t *testing.T) {
 	dir := t.TempDir()
-	path := dir + string(os.PathSeparator) + envFileName
+	path := dir + string(os.PathSeparator) + env_file_name
 	ef, s, err := LoadSettings(path) // missing file: defaults
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestSaveSettings_ThroughSymlinkReplacesTarget(t *testing.T) {
 	if err := os.WriteFile(target, []byte("OUTLOOK_ALERTS_CALENDAR_URL=https://old.example/cal.ics\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	link := dir + string(os.PathSeparator) + envFileName
+	link := dir + string(os.PathSeparator) + env_file_name
 	if err := os.Symlink(target, link); err != nil {
 		t.Skipf("symlinks are not available here: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestSaveSettings_ThroughSymlinkReplacesTarget(t *testing.T) {
 // to update only the first, so the stale last line won again on the next
 // load and the edit made in Settings was lost.
 func TestSaveSettings_DuplicateKeyKeepsTheEdit(t *testing.T) {
-	path := t.TempDir() + string(os.PathSeparator) + envFileName
+	path := t.TempDir() + string(os.PathSeparator) + env_file_name
 	body := "OUTLOOK_ALERTS_CALENDAR_URL=https://example.com/cal.ics\n" +
 		"OUTLOOK_ALERTS_CHECK_INTERVAL=60\n" +
 		"# added later by hand\n" +

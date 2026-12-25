@@ -16,9 +16,9 @@ func TestNormalizeURL(t *testing.T) {
 		{"webcal://host/path?token=x", "https://host/path?token=x"},
 	}
 	for _, c := range cases {
-		got := normalizeURL(c.in)
+		got := normalize_url(c.in)
 		if got != c.want {
-			t.Errorf("normalizeURL(%q) = %q, want %q", c.in, got, c.want)
+			t.Errorf("normalize_url(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -36,9 +36,9 @@ func TestIsHTMLPage(t *testing.T) {
 		{"   <!doctype html>", true},
 	}
 	for _, c := range cases {
-		got := isHTMLPage([]byte(c.body))
+		got := is_html_page([]byte(c.body))
 		if got != c.want {
-			t.Errorf("isHTMLPage(%q) = %v, want %v", c.body, got, c.want)
+			t.Errorf("is_html_page(%q) = %v, want %v", c.body, got, c.want)
 		}
 	}
 }
@@ -159,17 +159,17 @@ func TestFetch_NetworkError(t *testing.T) {
 }
 
 func TestFetch_WebcalURL(t *testing.T) {
-	// normalizeURL converts webcal:// → https://, so we can only test the
+	// normalize_url converts webcal:// → https://, so we can only test the
 	// normalization step in isolation here; end-to-end against an http test
 	// server is not useful because the scheme will be rewritten to https.
-	got := normalizeURL("webcal://example.com/cal.ics")
+	got := normalize_url("webcal://example.com/cal.ics")
 	if got != "https://example.com/cal.ics" {
-		t.Errorf("normalizeURL(webcal) = %q, want https://example.com/cal.ics", got)
+		t.Errorf("normalize_url(webcal) = %q, want https://example.com/cal.ics", got)
 	}
 }
 
 func TestFetch_OversizedFeedIsAnError(t *testing.T) {
-	big := strings.Repeat("X", maxBodyBytes+1)
+	big := strings.Repeat("X", max_body_bytes+1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(big))
 	}))
@@ -178,12 +178,12 @@ func TestFetch_OversizedFeedIsAnError(t *testing.T) {
 		t.Fatalf("want an oversize error, got %v", err)
 	}
 
-	exact := strings.Repeat("X", maxBodyBytes)
+	exact := strings.Repeat("X", max_body_bytes)
 	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(exact))
 	}))
 	defer srv2.Close()
-	if body, err := Fetch(context.Background(), srv2.URL, nil); err != nil || len(body) != maxBodyBytes {
+	if body, err := Fetch(context.Background(), srv2.URL, nil); err != nil || len(body) != max_body_bytes {
 		t.Fatalf("a feed at the limit must be read: %v", err)
 	}
 }

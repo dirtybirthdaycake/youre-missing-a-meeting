@@ -356,13 +356,13 @@ func NewCalendarPill(label string, active bool, changed func(bool)) *CalendarPil
 // one is cut with an ellipsis so it cannot widen the popover (#205).
 const MaxPillRunes = 24
 
-// ShortName cuts s to at most max runes, ending in an ellipsis when it cut.
-func ShortName(s string, max int) string {
+// ShortName cuts s to at most max_runes runes, ending in an ellipsis when it cut.
+func ShortName(s string, max_runes int) string {
 	r := []rune(s)
-	if len(r) <= max || max < 2 {
+	if len(r) <= max_runes || max_runes < 2 {
 		return s
 	}
-	return string(r[:max-1]) + "…"
+	return string(r[:max_runes-1]) + "…"
 }
 
 func (p *CalendarPill) shown() string { return ShortName(p.Label, MaxPillRunes) }
@@ -463,17 +463,17 @@ func current_theme() fyne.Theme {
 	return theme.New()
 }
 
-// ChipEntryHint is the message a chip entry for 0 to max minutes shows
+// ChipEntryHint is the message a chip entry for 0 to max_minutes shows
 // under itself when the typed value is not a whole number it can use.
-func ChipEntryHint(max int) string {
-	return fmt.Sprintf("Enter minutes from 0 to %d", max)
+func ChipEntryHint(max_minutes int) string {
+	return fmt.Sprintf("Enter minutes from 0 to %d", max_minutes)
 }
 
 // NewChipEntry returns a small "+ min" pill input. Pressing Enter with a whole
-// number of minutes from 0 to max (a trailing "m" is allowed) calls added
+// number of minutes from 0 to max_minutes (a trailing "m" is allowed) calls added
 // with it and clears the field. Anything else keeps the text for correction
 // and shows ChipEntryHint under the pill until the text changes.
-func NewChipEntry(placeholder string, max int, added func(int)) fyne.CanvasObject {
+func NewChipEntry(placeholder string, max_minutes int, added func(int)) fyne.CanvasObject {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder(placeholder)
 	hint := NewCaption(theme.ColorAlert)
@@ -483,7 +483,7 @@ func NewChipEntry(placeholder string, max int, added func(int)) fyne.CanvasObjec
 	set_invalid := func(invalid bool) {
 		token, msg := fyne.ThemeColorName(theme.ColorFg3), ""
 		if invalid {
-			token, msg = theme.ColorAlert, ChipEntryHint(max)
+			token, msg = theme.ColorAlert, ChipEntryHint(max_minutes)
 		}
 		hint.SetText(msg)
 		if frame.token != token {
@@ -494,7 +494,7 @@ func NewChipEntry(placeholder string, max int, added func(int)) fyne.CanvasObjec
 	entry.OnChanged = func(string) { set_invalid(false) }
 	entry.OnSubmitted = func(s string) {
 		n, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "m")))
-		if err != nil || n < 0 || n > max {
+		if err != nil || n < 0 || n > max_minutes {
 			set_invalid(true)
 			return
 		}

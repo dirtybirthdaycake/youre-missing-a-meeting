@@ -11,11 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/redirect"
 )
 
-const fetchTimeout = 30 * time.Second
-const maxBodyBytes = 10 << 20 // 10 MB
+const fetch_timeout = 30 * time.Second
+const max_body_bytes = 10 << 20 // 10 MB
 
 // FetchAuth holds optional credentials for a calendar feed.
 // At most one of BearerToken or Username/Password is applied;
@@ -24,6 +25,15 @@ type FetchAuth struct {
 	BearerToken string
 	Username    string
 	Password    string
+}
+
+// AuthFor returns the credentials cal's feed is fetched with, or nil when
+// it names none.
+func AuthFor(cal config.CalendarConfig) *FetchAuth {
+	if cal.BearerToken == "" && cal.Username == "" {
+		return nil
+	}
+	return &FetchAuth{BearerToken: cal.BearerToken, Username: cal.Username, Password: cal.Password}
 }
 
 // fetch_transport is nil, meaning Go's default. Tests substitute one that
@@ -45,8 +55,8 @@ func (v Validators) Empty() bool { return v.ETag == "" && v.LastModified == "" }
 // It accepts webcal:// links and rejects HTML login pages.
 // URL and any error details are never logged to avoid leaking credentials.
 // auth may be nil when the feed requires no authentication.
-func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) {
-	body, _, _, err := FetchConditional(ctx, rawURL, auth, Validators{})
+func Fetch(ctx context.Context, raw_url string, auth *FetchAuth) ([]byte, error) {
+	body, _, _, err := FetchConditional(ctx, raw_url, auth, Validators{})
 	return body, err
 }
 
@@ -54,13 +64,13 @@ func Fetch(ctx context.Context, rawURL string, auth *FetchAuth) ([]byte, error) 
 // empty it is sent as If-None-Match and If-Modified-Since. A 304 answer
 // returns not_modified true and a nil body; the caller keeps its copy. The
 // returned validators are those of a fresh 200 answer, or prev again on 304.
-func FetchConditional(ctx context.Context, rawURL string, auth *FetchAuth, prev Validators) (body []byte, next Validators, not_modified bool, err error) {
-	normalized := normalizeURL(rawURL)
+func FetchConditional(ctx context.Context, raw_url string, auth *FetchAuth, prev Validators) (body []byte, next Validators, not_modified bool, err error) {
+	normalized := normalize_url(raw_url)
 
 	// A redirect must not carry the feed's credentials to another host, nor
 	// step down from https to http (#208).
 	has_auth := auth != nil && (auth.BearerToken != "" || auth.Username != "")
-	c := &http.Client{Timeout: fetchTimeout, CheckRedirect: redirect.Check(has_auth)}
+	c := &http.Client{Timeout: fetch_timeout, CheckRedirect: redirect.Check(has_auth)}
 	c.Transport = fetch_transport
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, normalized, nil)
@@ -107,18 +117,18 @@ func FetchConditional(ctx context.Context, rawURL string, auth *FetchAuth, prev 
 		return nil, Validators{}, false, fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 
-	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes+1))
+	body, err = io.ReadAll(io.LimitReader(resp.Body, max_body_bytes+1))
 	if err != nil {
 		return nil, Validators{}, false, fmt.Errorf("read body: %w", err)
 	}
 
 	// One byte more than the limit was read: the feed is bigger, and events
 	// past the cut would be dropped without a word (#207).
-	if len(body) > maxBodyBytes {
-		return nil, Validators{}, false, fmt.Errorf("feed is larger than %d MB; it was not read", maxBodyBytes>>20)
+	if len(body) > max_body_bytes {
+		return nil, Validators{}, false, fmt.Errorf("feed is larger than %d MB; it was not read", max_body_bytes>>20)
 	}
 
-	if isHTMLPage(body) {
+	if is_html_page(body) {
 		return nil, Validators{}, false, fmt.Errorf("server returned an HTML page (probably a login redirect)")
 	}
 
@@ -126,20 +136,13 @@ func FetchConditional(ctx context.Context, rawURL string, auth *FetchAuth, prev 
 	return body, next, false, nil
 }
 
-// normalizeURL converts webcal:// to https://.
-func normalizeURL(u string) string {
-	u = strings.TrimSpace(u)
-	if len(u) >= 9 && strings.EqualFold(u[:9], "webcal://") {
-		return "https://" + u[9:]
-	}
-	if len(u) >= 10 && strings.EqualFold(u[:10], "webcals://") {
-		return "https://" + u[10:]
-	}
-	return u
+// normalize_url trims u and converts webcal:// to https://.
+func normalize_url(u string) string {
+	return config.FeedFetchURL(strings.TrimSpace(u))
 }
 
-// isHTMLPage returns true when body starts with an HTML doctype or <html tag.
-func isHTMLPage(body []byte) bool {
+// is_html_page returns true when body starts with an HTML doctype or <html tag.
+func is_html_page(body []byte) bool {
 	trimmed := bytes.TrimSpace(body)
 	lower := strings.ToLower(string(trimmed[:min(512, len(trimmed))]))
 	return strings.HasPrefix(lower, "<!doctype html") ||

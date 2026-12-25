@@ -2,9 +2,9 @@ package calendar
 
 import "time"
 
-// windowsToIANA maps Windows timezone names to IANA names.
+// windows_to_iana maps Windows timezone names to IANA names.
 // Source: CLDR WindowsZones.xml (common subset).
-var windowsToIANA = map[string]string{
+var windows_to_iana = map[string]string{
 	"AUS Central Standard Time":       "Australia/Darwin",
 	"AUS Eastern Standard Time":       "Australia/Sydney",
 	"Afghanistan Standard Time":       "Asia/Kabul",
@@ -123,7 +123,7 @@ func ResolveTimezone(name string, vtimezones map[string]*time.Location) *time.Lo
 	if loc, err := time.LoadLocation(name); err == nil {
 		return loc
 	}
-	if iana, ok := windowsToIANA[name]; ok {
+	if iana, ok := windows_to_iana[name]; ok {
 		if loc, err := time.LoadLocation(iana); err == nil {
 			return loc
 		}

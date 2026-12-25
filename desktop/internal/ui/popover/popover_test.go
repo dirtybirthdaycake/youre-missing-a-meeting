@@ -2,6 +2,7 @@ package popover
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -531,7 +532,7 @@ func TestActionsLayout_DropsCaptionWhenNarrow(t *testing.T) {
 func TestHeight_Capped(t *testing.T) {
 	var many []calendar.Meeting
 	for i := 0; i < 30; i++ {
-		many = append(many, mtg("M"+itoa(i), at(11, i), at(11, i+1)))
+		many = append(many, mtg("M"+strconv.Itoa(i), at(11, i), at(11, i+1)))
 	}
 	h := new_harness(t, many, nil)
 	if h.p.Height() != MaxHeight {

@@ -90,11 +90,11 @@ func TestValidate_CheckIntervalTooLow(t *testing.T) {
 // silently drop the rest on the next load (#209).
 func TestValidate_ListCountCaps(t *testing.T) {
 	s := valid_settings()
-	for i := 0; i < maxListEntries-1; i++ { // valid_settings already has one
+	for i := 0; i < max_list_entries-1; i++ { // valid_settings already has one
 		s.Calendars = append(s.Calendars, CalendarConfig{URL: "https://example.com/cal.ics", ReminderMinutes: []int{5}})
 	}
 	if errs := Validate(s); len(errs) != 0 {
-		t.Errorf("%d calendars must be accepted, got %v", maxListEntries, errs)
+		t.Errorf("%d calendars must be accepted, got %v", max_list_entries, errs)
 	}
 	s.Calendars = append(s.Calendars, CalendarConfig{URL: "https://example.com/cal.ics", ReminderMinutes: []int{5}})
 	if errs := Validate(s); len(errs) == 0 || !strings.Contains(errs[0].Error(), "at most 20 calendars") {
@@ -102,11 +102,11 @@ func TestValidate_ListCountCaps(t *testing.T) {
 	}
 
 	w := valid_settings()
-	for i := 0; i < maxListEntries; i++ {
+	for i := 0; i < max_list_entries; i++ {
 		w.Webhooks = append(w.Webhooks, WebhookConfig{URL: "https://example.com/hook", Format: FormatJSON})
 	}
 	if errs := Validate(w); len(errs) != 0 {
-		t.Errorf("%d webhooks must be accepted, got %v", maxListEntries, errs)
+		t.Errorf("%d webhooks must be accepted, got %v", max_list_entries, errs)
 	}
 	w.Webhooks = append(w.Webhooks, WebhookConfig{URL: "https://example.com/hook", Format: FormatJSON})
 	if errs := Validate(w); len(errs) == 0 || !strings.Contains(errs[0].Error(), "at most 20 webhooks") {
@@ -222,17 +222,17 @@ func TestValidate_WebhookCalendarIdxOutOfRange(t *testing.T) {
 }
 
 func TestValidateCalendarURL_NoHost(t *testing.T) {
-	err := validateCalendarURL("https:///path")
+	err := validate_calendar_url("https:///path")
 	if err == nil {
 		t.Error("expected error for URL with no host")
 	}
 }
 
 func TestValidateCalendarURL_Valid(t *testing.T) {
-	if err := validateCalendarURL("https://example.com/cal.ics"); err != nil {
+	if err := validate_calendar_url("https://example.com/cal.ics"); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
-	if err := validateCalendarURL("webcal://example.com/cal.ics"); err != nil {
+	if err := validate_calendar_url("webcal://example.com/cal.ics"); err != nil {
 		t.Errorf("unexpected error for webcal: %v", err)
 	}
 }
@@ -286,5 +286,21 @@ func TestValidate_ReminderMinutesUpperBound(t *testing.T) {
 	errs := Validate(s)
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "at most") {
 		t.Errorf("past four weeks: %v, want one error", errs)
+	}
+}
+
+func TestFeedFetchURL(t *testing.T) {
+	cases := map[string]string{
+		"webcal://example.com/a.ics":  "https://example.com/a.ics",
+		"WEBCALS://example.com/a.ics": "https://example.com/a.ics",
+		"https://example.com/a.ics":   "https://example.com/a.ics",
+		"http://example.com/a.ics":    "http://example.com/a.ics",
+		"webcal:/":                    "webcal:/",
+		"":                            "",
+	}
+	for in, want := range cases {
+		if got := FeedFetchURL(in); got != want {
+			t.Errorf("FeedFetchURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

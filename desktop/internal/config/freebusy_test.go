@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseLabelRules(t *testing.T) {
-	got := parseLabelRules("Tue 10:00=Sprint planning; monday 09:30/15=Standup; bad; Xyz 10:00=Nope; Fri 25:00=Nope; Wed 10:00=")
+	got := parse_label_rules("Tue 10:00=Sprint planning; monday 09:30/15=Standup; bad; Xyz 10:00=Nope; Fri 25:00=Nope; Wed 10:00=")
 	want := []LabelRule{
 		{Weekday: time.Tuesday, Hour: 10, Minute: 0, Label: "Sprint planning"},
 		{Weekday: time.Monday, Hour: 9, Minute: 30, DurationMinutes: 15, Label: "Standup"},
@@ -27,11 +27,11 @@ func TestFormatLabelRules_RoundTrips(t *testing.T) {
 		{Weekday: time.Tuesday, Hour: 10, Minute: 0, DurationMinutes: 60, Label: "Sprint planning"},
 		{Weekday: time.Sunday, Hour: 7, Minute: 5, Label: "Run"},
 	}
-	text := formatLabelRules(rules)
+	text := format_label_rules(rules)
 	if text != "Tue 10:00/60=Sprint planning; Sun 07:05=Run" {
-		t.Errorf("formatLabelRules = %q", text)
+		t.Errorf("format_label_rules = %q", text)
 	}
-	back := parseLabelRules(text)
+	back := parse_label_rules(text)
 	if len(back) != 2 || back[0] != rules[0] || back[1] != rules[1] {
 		t.Errorf("round trip = %+v", back)
 	}
@@ -40,8 +40,8 @@ func TestFormatLabelRules_RoundTrips(t *testing.T) {
 func TestParseFreeBusyMode(t *testing.T) {
 	cases := map[string]FreeBusyMode{"": FreeBusyAuto, "auto": FreeBusyAuto, "ON": FreeBusyOn, " off ": FreeBusyOff, "maybe": FreeBusyAuto}
 	for in, want := range cases {
-		if got := parseFreeBusyMode(in); got != want {
-			t.Errorf("parseFreeBusyMode(%q) = %q, want %q", in, got, want)
+		if got := parse_free_busy_mode(in); got != want {
+			t.Errorf("parse_free_busy_mode(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -70,17 +70,17 @@ func TestFreeBusySettings_LoadAndSave(t *testing.T) {
 		t.Errorf("calendar 3 should default to auto with no options, got %+v", c3)
 	}
 
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY") != "" || ef.get("OUTLOOK_ALERTS_CALENDAR_3_FREEBUSY_INCLUDE_AWAY") != "" {
 		t.Error("default options should not add keys")
 	}
-	again := settingsFromEnv(ef)
+	again := SettingsFromEnvFile(ef)
 	if again.Calendars[1].FreeBusy != FreeBusyOff || !again.Calendars[1].FirstOfBackToBack || again.Calendars[0].Labels[0] != c1.Labels[0] {
 		t.Errorf("round trip lost free/busy settings: %+v", again.Calendars)
 	}
 
 	s.Calendars = s.Calendars[:1]
-	applySettingsToEnv(ef, s)
+	apply_settings_to_env(ef, s)
 	if ef.get("OUTLOOK_ALERTS_CALENDAR_2_FREEBUSY") != "" {
 		t.Error("removed calendar's FREEBUSY key should be cleared")
 	}
@@ -104,8 +104,8 @@ func TestFormatLabelRules_EscapesSemicolons(t *testing.T) {
 	// A trailing backslash on the last rule is followed by end of string,
 	// so check it in both positions.
 	rules = append(rules, LabelRule{Weekday: time.Friday, Hour: 17, Minute: 0, Label: `end\\`})
-	text := formatLabelRules(rules)
-	back := parseLabelRules(text)
+	text := format_label_rules(rules)
+	back := parse_label_rules(text)
 	if len(back) != len(rules) {
 		t.Fatalf("got %d rules from %q, want %d: %+v", len(back), text, len(rules), back)
 	}
@@ -114,14 +114,14 @@ func TestFormatLabelRules_EscapesSemicolons(t *testing.T) {
 			t.Errorf("rule %d = %+v, want %+v (text %q)", i, back[i], rules[i], text)
 		}
 	}
-	if got := formatLabelRules(rules[:1]); got != `Sun 09:00=Plan\; review` {
-		t.Errorf("formatLabelRules = %q", got)
+	if got := format_label_rules(rules[:1]); got != `Sun 09:00=Plan\; review` {
+		t.Errorf("format_label_rules = %q", got)
 	}
 }
 
 func TestParseLabelRules_LegacyBackslashes(t *testing.T) {
 	// Values written before semicolons were escaped keep their backslashes.
-	got := parseLabelRules(`Tue 10:00=C:\Users\me; Wed 11:00=a\\b; Thu 12:00=x\`)
+	got := parse_label_rules(`Tue 10:00=C:\Users\me; Wed 11:00=a\\b; Thu 12:00=x\`)
 	want := []string{`C:\Users\me`, `a\\b`, `x\`}
 	if len(got) != len(want) {
 		t.Fatalf("got %+v", got)

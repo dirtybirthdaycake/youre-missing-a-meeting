@@ -258,9 +258,9 @@ func TestSend_CancelledContext_NetworkErrorNotRetried(t *testing.T) {
 // (#198).
 func TestSend_RetryAfterIsClamped(t *testing.T) {
 	const clamp = 40 * time.Millisecond
-	old := maxRetryDelay
-	maxRetryDelay = clamp
-	t.Cleanup(func() { maxRetryDelay = old })
+	old := max_retry_delay
+	max_retry_delay = clamp
+	t.Cleanup(func() { max_retry_delay = old })
 
 	var calls int32
 	var first, second atomic.Int64
@@ -292,9 +292,9 @@ func TestSend_RetryAfterIsClamped(t *testing.T) {
 // Retry-After values are left (#198).
 func TestSend_StopsAtItsDeadline(t *testing.T) {
 	deadline := 150 * time.Millisecond
-	old := sendDeadline
-	sendDeadline = deadline
-	t.Cleanup(func() { sendDeadline = old })
+	old := send_deadline
+	send_deadline = deadline
+	t.Cleanup(func() { send_deadline = old })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "30")
@@ -317,9 +317,9 @@ func TestSend_StopsAtItsDeadline(t *testing.T) {
 
 // The caller's own deadline is reported as theirs, not as Send giving up.
 func TestSend_CallersDeadlineIsReportedAsSuch(t *testing.T) {
-	old := sendDeadline
-	sendDeadline = time.Hour
-	t.Cleanup(func() { sendDeadline = old })
+	old := send_deadline
+	send_deadline = time.Hour
+	t.Cleanup(func() { send_deadline = old })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", "30")
@@ -381,8 +381,8 @@ func TestIsTransientNetworkError(t *testing.T) {
 		{"plain error", errors.New("unsupported protocol scheme"), false},
 	}
 	for _, c := range cases {
-		if got := isTransientNetworkError(c.err); got != c.want {
-			t.Errorf("%s: isTransientNetworkError = %v, want %v", c.name, got, c.want)
+		if got := is_transient_network_error(c.err); got != c.want {
+			t.Errorf("%s: is_transient_network_error = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

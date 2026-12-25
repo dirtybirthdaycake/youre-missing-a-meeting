@@ -116,8 +116,8 @@ func TestRecordInstall_LogsAFailedWrite(t *testing.T) {
 
 func TestTagOf(t *testing.T) {
 	for in, want := range map[string]string{"1.2.3": "v1.2.3", "v1.2.3": "v1.2.3", " 1.2.3 ": "v1.2.3"} {
-		if got := tag_of(in); got != want {
-			t.Errorf("tag_of(%q) = %q, want %q", in, got, want)
+		if got := updater.Tag(in); got != want {
+			t.Errorf("updater.Tag(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
