@@ -17,6 +17,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/atomicfile"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/coalesce"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/webhook"
@@ -920,7 +921,7 @@ func agenda_body(today []calendar.Meeting) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d meeting(s) today", len(today))
 	for _, m := range today[:min(len(today), listed)] {
-		when := m.Start.Format("3:04 PM")
+		when := clockfmt.Clock(m.Start)
 		if m.IsAllDay {
 			when = "All day"
 		}

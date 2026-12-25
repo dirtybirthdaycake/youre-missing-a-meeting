@@ -22,6 +22,7 @@ import (
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/assets"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/autostart"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/calendar"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/engine"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/logfile"
@@ -107,6 +108,10 @@ func main() {
 		ef = config.NewEnvFile()
 		cfg = config.DefaultSettings()
 	}
+
+	// Times in the popover, notifications and webhook text follow this from
+	// here on; on_save applies a change.
+	clockfmt.Apply(cfg.TimeFormat)
 
 	state, err := calendar.LoadState(state_dir)
 	if err != nil {
@@ -257,6 +262,14 @@ func main() {
 		// Only restart the engine for settings it uses, and only once edits
 		// settle: a restart refetches every feed, and autosave fires on each
 		// pause in typing.
+		// The time format needs no engine restart: alert text is formatted
+		// as it goes out. Redraw the tray so the popover shows it now.
+		if new_cfg.TimeFormat != old_cfg.TimeFormat {
+			clockfmt.Apply(new_cfg.TimeFormat)
+			if tray_mgr != nil {
+				tray_mgr.Update()
+			}
+		}
 		if engine_settings_changed(old_cfg, new_cfg) {
 			restart.trigger()
 		}

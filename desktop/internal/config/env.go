@@ -367,6 +367,7 @@ func SettingsFromEnvFile(ef *EnvFile) Settings {
 	if v := ef.get("OUTLOOK_ALERTS_TIMEZONE"); v != "" {
 		s.Timezone = v
 	}
+	s.TimeFormat = parse_time_format(ef.get("OUTLOOK_ALERTS_TIME_FORMAT"))
 	if v := ef.get("OUTLOOK_ALERTS_CHECK_INTERVAL"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			s.CheckIntervalSeconds = n
@@ -494,6 +495,7 @@ func apply_settings_to_env(ef *EnvFile, s Settings) {
 	}
 
 	set_or_delete("OUTLOOK_ALERTS_TIMEZONE", s.Timezone)
+	set_or_delete("OUTLOOK_ALERTS_TIME_FORMAT", string(s.TimeFormat))
 	ef.set("OUTLOOK_ALERTS_CHECK_INTERVAL", strconv.Itoa(s.CheckIntervalSeconds))
 	ef.set("OUTLOOK_ALERTS_LATE_WINDOW_MINUTES", strconv.Itoa(s.LateWindowMinutes))
 	ef.set("OUTLOOK_ALERTS_DESKTOP_NOTIFICATIONS", format_bool(s.DesktopNotifications))
@@ -669,5 +671,21 @@ func OverlayEnviron(ef *EnvFile, environ []string) {
 			continue
 		}
 		ef.set(key, value)
+	}
+}
+
+// parse_time_format reads OUTLOOK_ALERTS_TIME_FORMAT. "12", "12h" and
+// "12-hour" (any case) mean 12-hour, likewise for 24; "system" and "" follow
+// the system. Anything else is kept as written, so Validate can report it.
+func parse_time_format(v string) TimeFormat {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "system":
+		return TimeFormatSystem
+	case "12", "12h", "12-hour":
+		return TimeFormat12h
+	case "24", "24h", "24-hour":
+		return TimeFormat24h
+	default:
+		return TimeFormat(v)
 	}
 }

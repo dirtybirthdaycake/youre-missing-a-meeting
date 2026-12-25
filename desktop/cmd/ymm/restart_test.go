@@ -22,6 +22,10 @@ func TestEngineSettingsChanged(t *testing.T) {
 	if engine_settings_changed(a, b) {
 		t.Error("the update settings do not concern the engine")
 	}
+	b.TimeFormat = config.TimeFormat24h
+	if engine_settings_changed(a, b) {
+		t.Error("the time format is applied by the app, not the engine")
+	}
 	b.Calendars = []config.CalendarConfig{{URL: "https://x", ReminderMinutes: []int{10}}}
 	if !engine_settings_changed(a, b) {
 		t.Error("reminder minutes concern the engine")

@@ -14,6 +14,7 @@ import (
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/about"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/assets"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/openurl"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/theme"
 	w "github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/ui/widgets"
@@ -314,7 +315,7 @@ func checked_label(at, current time.Time) string {
 	y1, m1, d1 := at.Date()
 	y2, m2, d2 := current.Date()
 	if y1 == y2 && m1 == m2 && d1 == d2 {
-		return "Checked today at " + at.Format("15:04")
+		return "Checked today at " + clockfmt.Clock(at)
 	}
 	return "Checked " + at.Format("Mon 2 Jan")
 }

@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/about"
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/updater"
 )
@@ -254,7 +255,7 @@ func TestCheckedLabel(t *testing.T) {
 		{time.Time{}, "Not checked yet"},
 		{at.Add(-10 * time.Second), "Checked just now"},
 		{at.Add(-59 * time.Minute), "Checked 59 min ago"},
-		{time.Date(2026, 12, 3, 9, 5, 0, 0, time.Local), "Checked today at 09:05"},
+		{time.Date(2026, 12, 3, 9, 5, 0, 0, time.Local), "Checked today at 9:05 AM"},
 		{time.Date(2026, 11, 30, 9, 5, 0, 0, time.Local), "Checked Mon 30 Nov"},
 	}
 	for _, c := range cases {
@@ -262,6 +263,17 @@ func TestCheckedLabel(t *testing.T) {
 			t.Errorf("checked_label(%v) = %q, want %q", c.when, got, c.want)
 		}
 	}
+	use_24h(t)
+	if got := checked_label(time.Date(2026, 12, 3, 9, 5, 0, 0, time.Local), at); got != "Checked today at 09:05" {
+		t.Errorf("24-hour: %q", got)
+	}
+}
+
+// use_24h switches to 24-hour times until the test ends.
+func use_24h(t *testing.T) {
+	t.Helper()
+	clockfmt.Set24h(true)
+	t.Cleanup(func() { clockfmt.Set24h(false) })
 }
 
 func TestShow_AboutWithUpdatesAndNavigator(t *testing.T) {

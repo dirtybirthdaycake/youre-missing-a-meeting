@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/clockfmt"
 	"github.com/dirtybirthdaycake/youre-missing-a-meeting/internal/config"
 )
 
@@ -126,9 +127,9 @@ func show_as_name(s ShowAs) string {
 	}
 }
 
-// TimeRange formats a block as "10:00 AM–10:30 AM, 30 min".
+// TimeRange formats a block as "10:00 AM–10:30 AM, 30 min" (or 24-hour, as set).
 func TimeRange(m Meeting) string {
-	return fmt.Sprintf("%s–%s, %s", m.Start.Format("3:04 PM"), m.End.Format("3:04 PM"), format_length(m.Duration()))
+	return fmt.Sprintf("%s–%s, %s", clockfmt.Clock(m.Start), clockfmt.Clock(m.End), format_length(m.Duration()))
 }
 
 func format_length(d time.Duration) string {
